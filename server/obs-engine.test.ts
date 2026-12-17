@@ -167,7 +167,7 @@ test('automatic scene setup creates exact LoL capture, muted microphone and HUD 
   assert.equal(indexes.at(-1)!.data.sceneItemIndex, 3);
   assert.ok(!obs.requests.some(request => /^(Start|Stop)(Stream|Record)$/.test(request.type)));
   const saved = JSON.parse(await readFile(path.join(dir, 'data', 'obs-engine.json'), 'utf8'));
-  assert.equal(saved.selection.gameWindow, leagueWindow);
+  assert.equal(saved.selection.gameWindow, '', 'automatic matching stays selected after a successful bind');
   obs.requests = [];
   await engine.setup({ micEnabled: true, desktopDevice: 'device-id' });
   assert.ok(!obs.requests.some(request => request.type === 'CreateInput'));
@@ -214,13 +214,55 @@ test('delayed LoL startup binds only exact enabled executable and preserves a se
   assert.equal(obs.requests.filter(request => request.type === 'SetInputSettings').length, 0);
   obs.windows = [{ itemName: 'Game', itemValue: leagueWindow, itemEnabled: true }];
   await internal.refreshGameWindow();
-  assert.equal(internal.selection.gameWindow, leagueWindow);
+  assert.equal(internal.selection.gameWindow, '');
+  assert.equal(internal.boundGameWindow, leagueWindow);
   const mutations = obs.requests.filter(request => request.type.startsWith('Set'));
   assert.deepEqual(mutations.map(request => request.type), ['SetInputSettings']);
   internal.selection.gameWindow = 'User selected:Class:custom.exe';
   await internal.refreshGameWindow();
   assert.equal(internal.selection.gameWindow, 'User selected:Class:custom.exe');
   assert.equal(obs.requests.filter(request => request.type === 'SetInputSettings').length, 1);
+});
+
+test('auto matching avoids D3D proxy windows and stale audio choices do not block a video-only save',async t=>{
+  const {obs,internal,engine,dir}=await fixture(t);
+  internal.connected=true;
+  internal.selection={gameWindow:'Old:Window:other.exe',desktopDevice:'old-audio',micDevice:'old-mic',micEnabled:false};
+  const proxy='D3DProxyWindow:D3DProxyWindow:League of Legends.exe';
+  const client='League of Legends (TM) Client:RiotWindowClass:League of Legends.exe';
+  obs.windows=[proxy,leagueWindow,client].map(itemValue=>({itemName:itemValue,itemEnabled:true,itemValue}));
+  await engine.setup({gameWindow:'',desktopDevice:'old-audio',micDevice:'old-mic',micEnabled:false});
+  assert.equal(internal.boundGameWindow,client);
+  assert.equal(internal.selection.gameWindow,'');
+  const saved=JSON.parse(await readFile(path.join(dir,'data','obs-engine.json'),'utf8'));
+  assert.equal(saved.selection.gameWindow,'');
+  assert.equal(saved.selection.micDevice,'old-mic');
+  assert.equal(saved.selection.micEnabled,false);
+  assert.ok(!internal.capabilities.gameWindows.some((choice:{value:string})=>choice.value===proxy));
+  obs.requests=[];
+  await internal.refreshGameWindow();
+  assert.ok(!obs.requests.some(r=>r.type==='SetInputSettings'));
+  obs.windows=[{itemName:'Game',itemEnabled:true,itemValue:leagueWindow}];
+  await internal.refreshGameWindow();
+  assert.equal(internal.boundGameWindow,leagueWindow);
+  assert.equal(internal.selection.gameWindow,'');
+  await assert.rejects(engine.setup({micEnabled:true,micDevice:'old-mic'}),/已不可用/);
+  await assert.rejects(engine.setup({desktopDevice:'other-audio'}),/已不可用/);
+});
+
+test('embedded OBS measures the original texture, ignores 1x1 frames and clears it on disconnect',async t=>{
+  const {obs,internal}=await fixture(t);
+  internal.connected=true;
+  const sizes:unknown[]=[];
+  internal.options.onGameCaptureSize=(size:unknown)=>sizes.push(size);
+  for(const [sourceWidth,sourceHeight] of [[0,0],[2880,1800],[2880,1800],[1,1],[2560,1440]]) {
+    obs.sceneItems=[{sourceName:hud,sceneItemTransform:{sourceWidth:1920,sourceHeight:1080}},
+      {sourceName:game,sceneItemTransform:{sourceWidth,sourceHeight,width:1920,height:1080}}];
+    await internal.refreshGameSize();
+  }
+  obs.emit('ConnectionClosed');
+  assert.deepEqual(sizes,[{width:2880,height:1800},{width:2560,height:1440},undefined]);
+  assert.ok(obs.requests.every(r=>r.type==='GetSceneItemList'));
 });
 
 test('lost transport reconnects the owned live OBS without restarting or altering active outputs', async t => {

@@ -45,8 +45,9 @@ public sealed class RiftCastObserverReader : IDisposable {
     }
     static Layout SelectLayout(string hash) {
         if(hash=="EE3C887B4579AEAB12CA77B2A43CC1CC3411A8AA30BC43D2DFEA856F6CE497C8")return new Layout();
-        if(hash=="D47821F560DC6C217695A62CC542C79FE9E54DE44634C0264DF2302AAAAFB0B8")return new Layout {
-            Profile="cn-16.24.847.6386", DecodeExpiry=DecodeBuffExpiry1624, BuffStacks=0x38, BuffName=0x60,
+        bool patch848=hash=="970D2B6BCE9E10B697877500B15BD86A2ABEB1BC7156B0EEC07D77E752BFCD78";
+        if(patch848||hash=="D47821F560DC6C217695A62CC542C79FE9E54DE44634C0264DF2302AAAAFB0B8")return new Layout {
+            Profile=patch848?"cn-16.24.848.5056":"cn-16.24.847.6386", DecodeExpiry=DecodeBuffExpiry1624, BuffStacks=0x38, BuffName=0x60,
             SpellReadyAt=0x38, SpellDuration=0x7c,
             GameTime=0x1cc03c8, Heroes=0x1cb6130, Minions=0x1cb6170,
             Scores=0x1cb61e0, Objectives=0x1cb6058, Turrets=0x1cc0108,
@@ -308,11 +309,15 @@ public sealed class RiftCastObserverReader : IDisposable {
         }
         return new object[]{top,bottom};
     }
-    public object Sample() {
+    public object Sample() {return Sample(0,0);}
+    public object Sample(int expectedPid,long expectedStart) {
         try {
             var processes=Process.GetProcessesByName("League of Legends");
             if(processes.Length!=1) {foreach(var p in processes)p.Dispose();Dispose();return Obj("ok",false,"reason",processes.Length==0?"game-not-running":"ambiguous-process");}
             using(var process=processes[0]) {
+                if(expectedPid!=0&&(process.Id!=expectedPid||process.StartTime.ToUniversalTime().Ticks!=expectedStart)){
+                    Dispose();return Obj("ok",false,"reason","spectator-unconfirmed");
+                }
                 if(handle==IntPtr.Zero||attachedPid!=process.Id||attachedStart!=process.StartTime) {
                     Dispose();var module=process.MainModule;
                     string hash;using(var sha=SHA256.Create())using(var file=File.OpenRead(module.FileName))hash=BitConverter.ToString(sha.ComputeHash(file)).Replace("-","");

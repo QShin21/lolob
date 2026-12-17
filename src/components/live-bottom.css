@@ -1,6 +1,7 @@
 /* Reference five-row roster: 928 × 301 in the 1920 × 1080 output. */
 .live-bottom{position:absolute;inset:0;pointer-events:none;z-index:4;font-family:Arial,'Microsoft YaHei',sans-serif}
-.lb-scoreboard{position:absolute;left:25.83333%;bottom:0;width:48.33333%;height:27.84444%;background:var(--art-c000, #000);opacity:1;overflow:hidden;color:var(--art-cf3f3f1, #f3f3f1);border:1px solid var(--art-c64716f, #64716f)}
+.lb-strip{position:absolute;container-type:inline-size}
+.lb-scoreboard{position:absolute;background:var(--art-c000, #000);opacity:1;overflow:hidden;color:var(--art-cf3f3f1, #f3f3f1);border:1px solid var(--art-c64716f, #64716f)}
 .lb-scoreboard-rows{height:100%;display:grid;grid-template-rows:repeat(5,minmax(0,1fr))}
 .lb-pair{display:grid;grid-template-columns:47% 6% 47%;min-height:0;background:var(--art-c000, #000);border-bottom:1px solid var(--art-c737a74, #737a74)}.lb-pair:last-child{border-bottom:0}
 /* Reallocate only the inside of each fixed row: full-width name, then ability/vitals.
@@ -24,11 +25,19 @@
 .lb-player-row.red .lb-identity-line,.lb-player-row.red .lb-status-line{flex-direction:row-reverse}.lb-player-row.red .lb-meter>i{margin-left:auto}
 .lb-stat-column{display:grid;grid-template-rows:1fr 1fr;height:2.82cqw;align-items:center;min-width:0;padding-right:0.12cqw;text-align:right}.lb-player-row.red .lb-stat-column{padding-right:0;padding-left:0.12cqw;text-align:left}.cast-canvas .lb-cs,.cast-canvas .lb-kda{font:700 1.35cqw/1 Arial,'Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0;letter-spacing:-0.03cqw}.cast-canvas .lb-cs{color:var(--art-cdfb97b, #dfb97b);font-size:1.5cqw}
 .lb-lead{position:relative;display:flex;align-items:center;justify-content:center;white-space:nowrap;background:var(--art-c000, #000);color:var(--art-ceee, #eee);overflow:hidden;border-left:1px solid var(--art-c64716f, #64716f);border-right:1px solid var(--art-c64716f, #64716f)}.cast-canvas .lb-lead>b{font:700 0.996cqw/1 Arial,sans-serif;letter-spacing:-0.042cqw}.lb-lead.unavailable{color:var(--art-c737b78, #737b78)}.lb-lead.blue::before,.lb-lead.red::before{content:'';position:absolute;top:0;bottom:0;width:0.36cqw;background:var(--art-c41a5da, #41a5da);clip-path:polygon(0 0,70% 0,70% 40%,100% 50%,70% 60%,70% 100%,0 100%)}.lb-lead.blue::before{left:0}.lb-lead.red::before{right:0;background:var(--art-cec765b, #ec765b);transform:rotate(180deg)}
-.lb-feed{position:absolute;bottom:0;width:9.895833%;height:27.84444%;overflow:hidden;background:var(--art-c000, #000)}.lb-feed.blue{left:15.9375%}.lb-feed.red{left:74.16667%}.lb-feed.is-camera,.lb-feed.is-empty{background:transparent}.lb-feed.is-empty .lb-nameplate{background:var(--art-c172725dd, #172725dd)}.lb-feed>img{width:100%;height:100%;object-fit:cover;object-position:50% 40%;display:block}.lb-nameplate{position:absolute;left:0;right:0;bottom:0;height:19.2%;display:flex;align-items:center;justify-content:center;background:var(--art-c24272580, #24272580);color:var(--art-cf7f7f3, #f7f7f3);font:400 1.5cqw/1 Arial,'Microsoft YaHei',sans-serif;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 0.36cqw}
-.lb-patch{position:absolute;left:.40625%;bottom:.55556%;width:14.91667%;height:10.18519%;display:flex;align-items:center;justify-content:space-between;padding:.55cqw .8cqw .6cqw .9cqw;gap:.35cqw;color:var(--art-paper, #edf1ed);background:var(--art-panel, #192835);overflow:hidden}
-.lb-patch>div{flex-shrink:0;display:flex;flex-direction:column;gap:.10cqw}.cast-canvas .lb-patch strong{font:900 1.42cqw/1.18 'Microsoft YaHei',sans-serif;letter-spacing:-.04cqw}.lb-patch span{font:400 .94cqw/1 Arial,sans-serif;letter-spacing:-.025cqw}.cast-canvas .lb-patch>b{font:400 3.45cqw/1 'Arial Narrow',Arial,sans-serif;letter-spacing:-.19cqw;white-space:nowrap;min-width:0;flex-shrink:0;margin-left:-.9cqw;transform:scaleX(.88);transform-origin:right center}
+.lb-feed{position:absolute;overflow:hidden;background:var(--art-c000, #000)}.lb-feed.is-camera,.lb-feed.is-empty{background:transparent}.lb-feed.is-empty .lb-nameplate{background:var(--art-c172725dd, #172725dd)}.lb-feed>img{width:100%;height:100%;object-fit:cover;object-position:50% 40%;display:block}.lb-nameplate{position:absolute;left:0;right:0;bottom:0;height:19.2%;display:flex;align-items:center;justify-content:center;background:var(--art-c24272580, #24272580);color:var(--art-cf7f7f3, #f7f7f3);font:400 1.5cqw/1 Arial,'Microsoft YaHei',sans-serif;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 0.36cqw}
+.lb-patch {
+  position:absolute; display:grid; grid-template-columns:44% 56%; align-items:center;
+  container-type:inline-size; color:var(--art-paper,#edf1ed); background:var(--art-panel,#192835);
+}
+.lb-patch>div {display:flex;flex-direction:column;align-items:center;gap:1.2cqw;white-space:nowrap}
+.cast-canvas .lb-patch>div>strong {font:900 9.2cqw/1.1 'Microsoft YaHei',sans-serif;letter-spacing:-.2cqw}
+.lb-patch>div>span {font:400 5.8cqw/1 Arial,sans-serif;letter-spacing:-.15cqw}
+.cast-canvas .lb-patch>b {min-width:0; padding-right:3cqw; font:400 22cqw/1 'Arial Narrow',Arial,sans-serif;letter-spacing:-.7cqw}
+.cast-canvas .lb-patch>b>.fit-name,.cast-canvas .lb-nameplate>.fit-name {font:inherit;letter-spacing:inherit}
+
 /* Keep corner HUD and player-camera regions separate from the roster. */
-.cast-canvas.cast-scene-live>.cast-sponsor{display:none}.cast-canvas.cast-scene-live>.cast-ticker{bottom:27.84444%;left:15.9375%;right:15.9375%;width:auto}.cast-canvas.cast-scene-live>.cast-source-status{bottom:auto;top:12%}.cast-canvas.cast-scene-gold-ranking>.cast-ticker,.cast-canvas.cast-scene-economy>.cast-ticker,.cast-canvas.cast-scene-ranking>.cast-ticker{right:15.3%}
+.cast-canvas.cast-scene-live>.cast-sponsor{display:none}.cast-canvas.cast-scene-live>.cast-ticker{bottom:var(--hud-bottom,27.84444%);left:var(--hud-side,15.9375%);right:var(--hud-side,15.9375%);width:auto}.cast-canvas.cast-scene-live>.cast-source-status{bottom:auto;top:12%}.cast-canvas.cast-scene-gold-ranking>.cast-ticker,.cast-canvas.cast-scene-economy>.cast-ticker,.cast-canvas.cast-scene-ranking>.cast-ticker{right:15.3%}
 
 /* Three independent OCR values retain their native meanings and exact integers. */
 .lb-identity-line{height:1.26cqw;flex:none}.cast-canvas .lb-player-name{font-size:1.26cqw}

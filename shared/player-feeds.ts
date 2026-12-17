@@ -28,12 +28,19 @@ export function resolvedPlayerFeed(state: BroadcastState, side: Side, index = pl
   return { ...feed, label: feed.label || player?.name || member?.name || '', imageUrl: feed.imageUrl || player?.portrait || member?.portrait || '' };
 }
 /** Match pause does not stop player pictures. Each bus follows its own scene. */
+/** The camera sources behind the browser must follow the same on/off
+ * decision as the image frames and the five-row scoreboard. */
+export function showsPlayerStrip(overlay: OverlaySettings) {
+  return !overlay.lFrame && (overlay.analysisMode ?? 'off') === 'off' && (overlay.combatReviewMode ?? 'off') === 'off';
+}
+
 export function playerFeedHoldReason(state: BroadcastState, bus: 'preview' | 'program'): string {
   if (state.production?.feedHold) return '人工保持';
   if (bus === 'program' && state.production?.playingClipId) return '回放播出';
   const scene = bus === 'preview' ? state.previewScene : state.programScene;
   if (scene === 'teamfight') return '团战视图无选手画面';
-  return scene === 'live' ? '' : '当前场景无选手画面';
+  const overlay = bus === 'program' ? state.production?.program?.overlay ?? state.overlay : state.overlay;
+  return scene === 'live' && showsPlayerStrip(overlay) ? '' : '当前场景无选手画面';
 }
 export function tickPlayerFeeds(state: BroadcastState, now = Date.now()): boolean {
   const buses=[{control:state.overlay.playerFeedControl,hold:playerFeedHoldReason(state,'preview')},

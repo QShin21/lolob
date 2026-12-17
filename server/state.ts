@@ -125,6 +125,7 @@ export function resetRuntimeState(s: BroadcastState):void {
   s.overlay.preset='arena';
   initializeDraftHistory(s);
   delete s.nativeHudStatus;
+  delete s.gameCaptureSize;
   delete s.gameClock;
   delete s.settings.obsPassword;
   delete s.economyFeed;
@@ -220,7 +221,10 @@ export function applyAction(current:BroadcastState,input:unknown,installedStyle?
     case 'preview-scene':s.previewScene=validateSceneId(a.scene,s);break;
     case 'take':{
       const scene=validateSceneId(a.scene===undefined?s.previewScene:a.scene,s);
-      if(s.mode==='live'&&['live','teamfight','gold-ranking','economy'].includes(scene)&&(!s.players.length||s.awaitingNextGame||s.phase==='pregame'||s.phase==='draft'))throw new ValidationError('等待本局有效信号并完成进局核对后切入');
+      if(s.mode==='live'&&['live','teamfight','gold-ranking','economy'].includes(scene)){
+        if(!s.players.length||s.awaitingNextGame)throw new ValidationError('等待本局有效信号并完成进局核对后切入');
+        if(s.phase==='pregame'||s.phase==='draft')throw new ValidationError('请先核对本局选手，在导播台顶部选择“局内”，再切入节目');
+      }
       takeProgram(s,scene);s.programScene=scene;delete production.playingClipId;
       if(['economy','gold-ranking','ranking'].includes(scene))production.analysisEndsAt=Date.now()+production.analysisSeconds*1000;else delete production.analysisEndsAt;
       if(scene==='teamfight')production.feedHold=true;
@@ -228,7 +232,7 @@ export function applyAction(current:BroadcastState,input:unknown,installedStyle?
       break;
     }
     case 'production':applyProduction(s,a.command);break;
-    case 'create-tournament': case 'set-tournament-result': case 'update-tournament': case 'reschedule-tournament-match': case 'retry-game-archive': applyTournamentAction(s,a);break;
+    case 'create-tournament': case 'clear-tournament-result': case 'archive-tournament': case 'set-tournament-result': case 'update-tournament': case 'reschedule-tournament-match': case 'retry-game-archive': applyTournamentAction(s,a);break;
     case 'correct-result':correctResult(s,a);break;
     case 'set-overlay': {const p=record(a.patch);if(p.draftStatistics!==undefined)s.overlay.draftStatistics=validateDraftStatistics(p.draftStatistics);if(p.combatReviewMode!==undefined)s.overlay.combatReviewMode=oneOf(p.combatReviewMode,['off','damage-flow','death-recap','objective-dps','fight-history'] as const);if(p.combatMomentId!==undefined){const id=str(p.combatMomentId,300);if(id&&!s.combatReview?.fights.some(f=>f.id===id)&&!s.combatReview?.deaths.some(d=>d.id===id))throw new ValidationError('该战斗片段已失效，请刷新列表');s.overlay.combatMomentId=id;}if(p.draftLayout!==undefined)s.overlay.draftLayout=oneOf(p.draftLayout,['bottom','full-height'] as const);if(p.analysisMode!==undefined)s.overlay.analysisMode=oneOf(p.analysisMode,analysisModes);for(const key of ['killFeed','announcer','inhibitorTimers','fullScoreboard','lFrame','championTabs'] as const)if(p[key]!==undefined)s.overlay[key]=bool(p[key]);if(p.preset!==undefined){oneOf(p.preset,['arena','worlds2025','lpl2025']);s.overlay.preset='arena';}if(p.nativeHud!==undefined)s.overlay.nativeHud=oneOf(p.nativeHud,['auto','mask','off'] as const);for(const k of ['scoreboard','players','objectives','ticker','goldDiff'] as const)if(p[k]!==undefined)s.overlay[k]=bool(p[k]);for(const k of ['sponsor','tickerText'] as const)if(p[k]!==undefined)s.overlay[k]=str(p[k],k==='tickerText'?500:80);if(p.sponsorLogo!==undefined){if(p.sponsorLogo==='')delete s.overlay.sponsorLogo;else s.overlay.sponsorLogo=imageUrl(p.sponsorLogo);}if(p.accent!==undefined){const c=str(p.accent,7);if(!/^#[0-9a-f]{6}$/i.test(c))throw new ValidationError('颜色需使用 #RRGGBB');s.overlay.accent=c;}if(p.scale!==undefined)s.overlay.scale=num(p.scale,.5,2);if(p.countdownEnd!==undefined)s.overlay.countdownEnd=p.countdownEnd===null?null:num(p.countdownEnd);break;}
     case 'set-match': {
@@ -285,7 +289,7 @@ export function applyAction(current:BroadcastState,input:unknown,installedStyle?
   }
   if(type==='set-schedule')for(const match of s.schedule){const result=s.gameResults?.filter(r=>r.matchId===match.id&&r.winnerTeamId).sort((a,b)=>a.game-b.game).at(-1);if(result){if(![result.blueTeamId,result.redTeamId].includes(match.blueTeamId)||![result.blueTeamId,result.redTeamId].includes(match.redTeamId))throw new ValidationError('已归档对阵请新建赛程，结果修订使用纠正流程');match.blueScore=match.blueTeamId===result.blueTeamId?result.match.blueScore:result.match.redScore;match.redScore=match.redTeamId===result.redTeamId?result.match.redScore:result.match.blueScore;match.status=result.seriesComplete?'finished':'live';}}
   try{advanceTournaments(s,true);}catch(e){throw new ValidationError(e instanceof Error?e.message:'赛事晋级失败');}
-  if(['create-tournament','set-tournament-result','update-tournament','reschedule-tournament-match','retry-game-archive','set-style-pack','save-custom-scene','delete-custom-scene','set-overlay','set-match','set-teams','set-schedule','set-settings','set-mode','set-draft','set-player-feed-control','select-player','next-game','load-match','correct-result'].includes(type)||type==='production'&&!['check','mark','confirm-picture','immediate','pause','resume','ack-alert'].includes(String(record(a.command).op)))production.configVersion++;
+  if(['create-tournament','clear-tournament-result','archive-tournament','set-tournament-result','update-tournament','reschedule-tournament-match','retry-game-archive','set-style-pack','save-custom-scene','delete-custom-scene','set-overlay','set-match','set-teams','set-schedule','set-settings','set-mode','set-draft','set-player-feed-control','select-player','next-game','load-match','correct-result'].includes(type)||type==='production'&&!['check','mark','confirm-picture','immediate','pause','resume','ack-alert'].includes(String(record(a.command).op)))production.configVersion++;
   if(type!=='production'&&type!=='set-settings')audit(s,type);
   s.revision=current.revision+1;return s;
 }

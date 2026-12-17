@@ -1,3 +1,4 @@
+import { checkTournamentEdits } from './check-tournament-edits.mjs';
 import { browserExecutable } from './browser-executable.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
@@ -41,7 +42,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }); await nativeRequestGuard(blocked).attach(context);
   page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   await page.goto(base + '/#manage'); await page.getByRole('button', { name: '建立整届赛事', exact: true }).first().click();
-  await page.getByLabel('赛事名称', { exact: true }).fill('秋季邀请赛 · 自动化验收');
+  await page.getByLabel('赛事名称', { exact: true }).fill('冬季邀请赛 · 预选赛');
   await page.getByRole('button', { name: '清空选择', exact: true }).click();
   await page.getByLabel('批量新建战队（每行一队）', { exact: true }).fill('青山\n流水\n星河\n长风\n赤羽\n晴空\n远帆\n白露');
   await page.getByLabel('常规对阵局数', { exact: true }).selectOption('BO1');
@@ -87,6 +88,8 @@ try {
   await page.getByRole('tab', { name: '积分排名', exact: true }).click(); assert.equal(await page.locator('.tournament-content tbody tr').count(), 8);
   for (const width of [1366, 900, 640]) { await page.setViewportSize({ width, height: 900 }); await page.screenshot({ path: path.join(evidence, `standings-${width}.png`) }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false, `page overflow at ${width}`); }
   checks.push('standings and ten-player aggregates render at desktop and narrow widths');
+  const dataSeat = await (await fetch(base + '/api/control/seat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role: 'data', name: '赛务验收席', fresh: true }) })).json();
+  await checkTournamentEdits({ page, action, state, base, evidence, checks, dataToken: dataSeat.token });
   assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
   await writeFile(path.join(evidence, 'report.json'), JSON.stringify({ status: 'passed', version, checks, errors, blocked }, null, 2)); console.log(JSON.stringify({ status: 'passed', checks }));
 } catch(error) {

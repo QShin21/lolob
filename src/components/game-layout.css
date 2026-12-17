@@ -1,0 +1,70 @@
+/* The output remains 16:9. Only the game HUD tracks the fitted game texture.
+   Percentage offsets, including the safe lower corners, come from gameLayout. */
+.broadcast-container.cast-container[data-game-hud] {
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+.broadcast-container.cast-container[data-game-hud] > .broadcast-canvas.cast-canvas {
+  position: absolute;
+  aspect-ratio: auto;
+}
+
+/* The native scoreboard is centred and scales with the height of the game. */
+.cast-canvas .lt-native-extension {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  width: var(--native-width, 100%);
+  container-type: inline-size;
+}
+[data-game-hud] .neutral-timers {
+  max-width: 14%;
+  scale: var(--hud-zoom);
+  transform-origin: top left;
+  flex-wrap: wrap;
+}
+[data-game-hud="narrow"] .neutral-timers {
+  top: 9%;
+}
+.cast-canvas .fit-name.hud-centered {
+  height: 1.15em;
+  line-height: 1.15;
+  text-align: center;
+  overflow: visible;
+}
+.cast-canvas .fit-name.hud-centered > span {
+  left: 50%;
+  right: auto;
+  top: 50%;
+  translate: -50% -50%;
+  transform-origin: center;
+}
+
+/* Rankings, review cards and tickers use the same protected corners. */
+[data-game-hud] .cast-canvas > :is(.cast-gold-ranking,.cast-analysis,.pb-output,.broadcast-analysis,.combat-review-overlay) {
+  left: var(--panel-side);
+  right: var(--panel-side);
+  width: auto;
+  scale: var(--hud-zoom);
+  transform-origin: bottom center;
+}
+[data-game-hud] .cast-canvas:is(.cast-scene-gold-ranking,.cast-scene-economy,.cast-scene-ranking) > .cast-ticker {
+  right: var(--hud-side);
+}
+
+/* Keep five champion cards above the map, including in letterboxed games. */
+[data-game-hud] .ct-team {
+  top: calc(8cqw * var(--hud-zoom));
+  scale: calc(.95 * var(--hud-zoom));
+  transform-origin: top left;
+  line-height: 1.15;
+}
+[data-game-hud] .ct-team.red { transform-origin: top right; }
+[data-game-hud="narrow"] .ct-team { top: 18%; }
+.cast-canvas .ba-global-team .fit-name { flex: 0 1 8cqw; min-width: 0; }
+[data-game-hud] .cast-canvas:has(> .ba-global-scoreboard) .neutral-timers {
+  max-width: 11%;
+}
+[data-game-hud] .cast-canvas.cast-scene-live:has(> .broadcast-analysis, > .combat-review-overlay) > .cast-ticker {
+  bottom: 0;
+}

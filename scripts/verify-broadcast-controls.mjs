@@ -80,6 +80,8 @@ return gallery?<div className="fixture-gallery">{champions.slice(gallery.start,g
 const vite = await createServer({
   root,
   configFile: false,
+  // Ignore unrelated HTML and React installations in prior test output.
+  resolve: { dedupe: ['react', 'react-dom'] }, optimizeDeps: { entries: ['index.html'] },
   appType: "custom",
   plugins: [
     react(),

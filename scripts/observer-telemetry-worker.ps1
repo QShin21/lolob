@@ -9,6 +9,7 @@ try {
   Add-Type -Path (Join-Path $PSScriptRoot 'native/observer-reader.cs')
   $reader=New-Object RiftCastObserverReader
   $sourceSession=''
+  $confirmedLive=''
   $replayPath=$null
   $observerSession=$null
   Respond @{type='ready';protocol=1}
@@ -17,7 +18,32 @@ try {
     $request=$line|ConvertFrom-Json
     if($request.type -eq 'shutdown'){break}
     if($request.type -ne 'read' -or $request.id -isnot [int] -or $request.id -le 0){throw 'Invalid request'}
-    $result=$reader.Sample()
+    # Live spectating can run with Replay API disabled. Bind the listener to a
+    # unique spectator process and its creation time before the first read.
+    $liveOnly=($request.args.Count -eq 1 -and $request.args[0] -eq 'live-observer')
+    if($liveOnly){
+      try {
+        $games=@(Get-Process -Name 'League of Legends' -ErrorAction Stop)
+        if($games.Count -ne 1){throw 'ambiguous'}
+        $gamePid=$games[0].Id
+        $started=$games[0].StartTime.ToUniversalTime().Ticks
+        $session=[string]$gamePid+':'+[string]$started
+        if($confirmedLive -ne $session){
+          $listener=@(Get-CimInstance -Namespace 'root/StandardCimv2' -ClassName MSFT_NetTCPConnection -Filter 'LocalPort=2999 AND State=2' -OperationTimeoutSec 2 | Where-Object {$_.LocalAddress -eq '127.0.0.1'})
+          if($listener.Count -ne 1 -or $listener[0].OwningProcess -ne $gamePid){throw 'listener'}
+          $owner=Get-CimInstance Win32_Process -Filter ('ProcessId='+$gamePid) -OperationTimeoutSec 2
+          if($owner.Name -ne 'League of Legends.exe' -or $owner.CommandLine -notmatch '"spectator [^"\r\n]+"' -or $owner.CommandLine -match '\.rofl"'){throw 'not-spectating'}
+          $confirmedLive=$session
+        }
+        $result=$reader.Sample($gamePid,$started)
+        if($result.ok){$result['liveObserverVerified']=$true}
+      } catch {
+        $confirmedLive=''
+        $result=@{ok=$false;reason='spectator-unconfirmed'}
+      }
+    } else {
+      $result=$reader.Sample()
+    }
     if($result.ok) {
       $currentSession=[string]$result.pid+':'+[string]$result.processSession
       if($currentSession -ne $sourceSession) {

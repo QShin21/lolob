@@ -9,7 +9,11 @@ const {neutralObjectives}=await tsImport('../server/neutral-objectives.ts',impor
 const version=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 const requireDamage=process.argv.includes('--require-damage');
 const observer=new ObserverTelemetry(localJson),samples=[];
-const playback=await localJson(2999,'/replay/playback');
+const {LocalApiError}=await tsImport('../server/replay.ts',import.meta.url);
+const playback=await localJson(2999,'/replay/playback').catch(error=>{
+ if(error instanceof LocalApiError&&error.kind==='http'&&error.statusCode===404&&error.port===2999&&error.endpoint==='/replay/playback')return null;
+ throw error;
+});
 try {
  for(let i=0;i<25&&samples.length<3;i++){
   if(i)await new Promise(resolve=>setTimeout(resolve,1000));

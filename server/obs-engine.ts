@@ -15,6 +15,7 @@ import { VirtualAudioDriver } from './virtual-audio-driver';
 import { CompanionAudio } from './companion-audio';
 import { ObsMusic } from './obs-music';
 import type { OutputDestination } from '../shared/obs-output';
+import { captureSize, type GameCaptureSize } from '../shared/game-layout';
 export { emergencyScene } from './obs-emergency';
 
 const runFile = promisify(execFile);
@@ -31,12 +32,24 @@ type Choice = { name: string; value: string };
 type Selection = { gameWindow: string; desktopDevice: string; micDevice: string; micEnabled: boolean; outputFps?: 30 | 60; destination?: OutputDestination };
 type InputSettings = NonNullable<OBSRequestTypes['CreateInput']['inputSettings']>;
 const isRunning = (child?: ChildProcess): child is ChildProcess => Boolean(child && child.exitCode === null && child.signalCode === null);
-const isLeagueWindow = (value: string) => /(?:^|:)League of Legends\.exe$/i.test(value);
+const isProxyWindow = (value: string) => /(?:^|:)D3DProxyWindow:League of Legends\.exe$/i.test(value);
+const isLeagueWindow = (value: string) => /(?:^|:)League of Legends\.exe$/i.test(value) && !isProxyWindow(value);
+function preferredLeagueWindow(choices: Choice[]) {
+  const games = choices.filter(({value}) => isLeagueWindow(value));
+  return (games.find(({value}) => /:RiotWindowClass:/i.test(value)) ?? games[0])?.value ?? '';
+}
+function gameSettings(window: string) {
+  return { capture_mode: 'window', window, priority: /:RiotWindowClass:/i.test(window) ? 0 : 2 };
+}
 function processExists(pid: unknown) {
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid < 1 || pid > 2147483647) return false;
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
 }
-export interface ObsEngineOptions { root: string; dataDir: string; overlayUrl: string; onConnection: (status: 'connected' | 'disconnected' | 'connecting' | 'error', detail: string) => void }
+export interface ObsEngineOptions {
+  root: string; dataDir: string; overlayUrl: string;
+  onConnection: (status: 'connected' | 'disconnected' | 'connecting' | 'error', detail: string) => void;
+  onGameCaptureSize?: (size?: GameCaptureSize) => void;
+}
 
 /** An isolated official OBS process, controlled entirely through the director UI. */
 export class ObsEngine {
@@ -50,6 +63,9 @@ export class ObsEngine {
   private stopping?: Promise<void>;
   private windowTimer?: ReturnType<typeof setInterval>;
   private windowPolling?: Promise<void>;
+  private sizePolling?: Promise<void>;
+  private boundGameWindow = '';
+  private gameSize?: GameCaptureSize;
   private busy = false;
   private operation?: Promise<unknown>;
   private closing = false;
@@ -79,6 +95,7 @@ export class ObsEngine {
     this.companionAudio = new CompanionAudio(obs, new VirtualAudioDriver(options.root, options.dataDir), options.dataDir);
     this.music = new ObsMusic(obs, options.dataDir);
     obs.on('ConnectionClosed', () => { this.connectionGeneration++; this.virtualCameraAvailable = undefined; this.connected = false; this.customPreview = undefined; this.previewCache = undefined; this.liveProgramScene = undefined; this.livePreviewPrepared = false; this.videoSettings = undefined; this.performanceMonitor.reset(); });
+    obs.on('ConnectionClosed', () => { this.boundGameWindow = ''; this.clearGameSize(); });
     obs.on('Identified', () => { this.connectionGeneration++; this.connected = true; });
     obs.on('CurrentProgramSceneChanged', event => { this.previewCache = undefined; this.liveProgramScene = event.sceneName; });
     obs.on('StudioModeStateChanged', event => { if (!event.studioModeEnabled) this.livePreviewPrepared = false; });
@@ -93,6 +110,7 @@ export class ObsEngine {
       if (process.env.RIFTCAST_OBS_MODE === undefined && saved.mode === 'external') this.mode = 'external';
       const selection = record(saved.selection);
       for (const key of ['gameWindow', 'desktopDevice', 'micDevice'] as const) if (typeof selection[key] === 'string') this.selection[key] = str(selection[key], 1024);
+      if (isProxyWindow(this.selection.gameWindow)) this.selection.gameWindow = '';
       if (typeof selection.micEnabled === 'boolean') this.selection.micEnabled = selection.micEnabled;
       if (selection.outputFps === 30 || selection.outputFps === 60) this.selection.outputFps = selection.outputFps;
       if (selection.destination === 'rtmp' || selection.destination === 'douyin') this.selection.destination = selection.destination;
@@ -503,7 +521,7 @@ export class ObsEngine {
     this.videoSettings = { fps, encoder };
     this.performanceMonitor.reset(); this.previewCache = undefined; this.livePreviewPrepared = false;
     const { inputs } = await this.call('GetInputList');
-    await this.ensureInput(gameInput, 'game_capture', { capture_mode: 'window', window: this.selection.gameWindow, priority: 2, capture_cursor: false, anti_cheat_hook: true, limit_framerate: true }, inputs);
+    await this.ensureInput(gameInput, 'game_capture', { ...gameSettings(this.selection.gameWindow || this.boundGameWindow), capture_cursor: false, anti_cheat_hook: true, limit_framerate: true }, inputs);
     await this.ensureInput(desktopInput, 'wasapi_output_capture', { device_id: this.selection.desktopDevice, use_device_timing: false }, inputs);
     await this.ensureInput(micInput, 'wasapi_input_capture', { device_id: this.selection.micDevice, use_device_timing: false }, inputs);
     await this.ensureInput(hudInput, 'browser_source', { url: this.options.overlayUrl, width: 1920, height: 1080, fps, fps_custom: true, css: 'body { background: rgba(0,0,0,0); margin: 0; overflow: hidden; }', reroute_audio: false, shutdown: false, restart_when_active: false }, inputs);
@@ -519,23 +537,27 @@ export class ObsEngine {
         for(const item of teamItems.sceneItems)if(item.sourceName===teamInput)await this.call('SetSceneItemEnabled',{sceneName:engineScene,sceneItemId:Number(item.sceneItemId),sceneItemEnabled:false});
       }
     }
-    this.capabilities = { gameWindows: await this.choices(gameInput, 'window'), audioOutputs: await this.choices(desktopInput, 'device_id'), audioInputs: await this.choices(micInput, 'device_id') };
+    this.capabilities = { gameWindows: await this.gameWindows(), audioOutputs: await this.choices(desktopInput, 'device_id'), audioInputs: await this.choices(micInput, 'device_id') };
     const next = { ...this.selection };
     for (const [key, choices] of [['gameWindow', this.capabilities.gameWindows], ['desktopDevice', this.capabilities.audioOutputs], ['micDevice', this.capabilities.audioInputs]] as const) {
       if (body[key] !== undefined) {
         const value = str(body[key], 1024);
         const allowedDefault = key === 'gameWindow' ? value === '' : value === 'default';
-        if (!allowedDefault && !choices.some(choice => choice.value === value)) throw new ValidationError('选择的窗口或音频设备已不可用，请刷新后重试');
+        // A video-only save must not be blocked by an unchanged, unplugged
+        // audio device. Enabling a microphone still requires a usable input.
+        const unchangedAudio = key !== 'gameWindow' && this.selection[key] === value &&
+          !(key === 'micDevice' && body.micEnabled === true && !this.selection.micEnabled);
+        if (!allowedDefault && !unchangedAudio && !choices.some(choice => choice.value === value)) throw new ValidationError('选择的窗口或音频设备已不可用，请刷新后重试');
         next[key] = value;
       }
     }
     if (body.micEnabled !== undefined) next.micEnabled = body.micEnabled as boolean;
     if (body.outputFps !== undefined) next.outputFps = body.outputFps as 30 | 60;
-    if (!next.gameWindow) {
-      const league = this.capabilities.gameWindows.find(choice => isLeagueWindow(choice.value));
-      if (league) next.gameWindow = league.value;
-    }
-    await this.call('SetInputSettings', { inputName: gameInput, inputSettings: { capture_mode: 'window', window: next.gameWindow, priority: 2 }, overlay: true });
+    // Keep '' as a durable auto-match preference. The current OBS binding
+    // belongs to this session only and may change with the next game.
+    const target = next.gameWindow || preferredLeagueWindow(this.capabilities.gameWindows);
+    await this.call('SetInputSettings', { inputName: gameInput, inputSettings: gameSettings(target), overlay: true });
+    this.boundGameWindow = target;
     await this.call('SetInputSettings', { inputName: desktopInput, inputSettings: { device_id: next.desktopDevice }, overlay: true });
     await this.call('SetInputSettings', { inputName: micInput, inputSettings: { device_id: next.micDevice }, overlay: true });
     await this.call('SetInputMute', { inputName: micInput, inputMuted: !next.micEnabled });
@@ -549,14 +571,40 @@ export class ObsEngine {
     if (hud) { await this.call('SetSceneItemIndex', { sceneName: engineScene, sceneItemId: Number(hud.sceneItemId), sceneItemIndex: items.sceneItems.length - 1 }); await this.call('SetSceneItemTransform', { sceneName: engineScene, sceneItemId: Number(hud.sceneItemId), sceneItemTransform: { positionX: 0, positionY: 0, scaleX: 1, scaleY: 1, alignment: 5, boundsType: 'OBS_BOUNDS_NONE' } }); }
     await this.call('SetCurrentProgramScene', { sceneName: engineScene });
     this.selection = next;
+    this.observeGameSize(game?.sceneItemTransform);
     await this.save();
+  }
+  private async gameWindows() {
+    return (await this.choices(gameInput, 'window')).filter(({value}) => !isProxyWindow(value));
+  }
+  private clearGameSize() {
+    if (!this.gameSize) return;
+    this.gameSize = undefined;
+    this.options.onGameCaptureSize?.();
+  }
+  private observeGameSize(transform: unknown) {
+    if (!transform || typeof transform !== 'object') return;
+    const { sourceWidth, sourceHeight } = transform as Record<string, unknown>;
+    const size = captureSize(sourceWidth, sourceHeight);
+    if (!size || (size.width === this.gameSize?.width && size.height === this.gameSize.height)) return;
+    this.gameSize = size;
+    this.options.onGameCaptureSize?.(size);
+  }
+  private async refreshGameSize() {
+    const items = await this.monitorCall(this.connectionGeneration, 'GetSceneItemList', { sceneName: engineScene });
+    this.observeGameSize(items.sceneItems.find(item => item.sourceName === gameInput)?.sceneItemTransform);
   }
   private beginWindowRefresh() {
     if (this.windowTimer) return;
+    let nextWindowCheck = 0;
     this.windowTimer = setInterval(() => {
-      if (this.closing || this.mode !== 'embedded' || !this.connected || this.busy || this.starting || this.windowPolling) return;
+      if (this.closing || this.mode !== 'embedded' || !this.connected || this.busy || this.starting) return;
+      // Source dimensions are available without reading back any video pixels.
+      if (!this.sizePolling) this.sizePolling = this.refreshGameSize().catch(() => {}).finally(() => { this.sizePolling = undefined; });
+      if (Date.now() < nextWindowCheck || this.windowPolling) return;
+      nextWindowCheck = Date.now() + 5000;
       this.windowPolling = this.exclusive(() => this.refreshGameWindow()).catch(() => {}).finally(() => { this.windowPolling = undefined; });
-    }, 5000);
+    }, 1000);
     this.windowTimer.unref();
   }
   private endWindowRefresh() {
@@ -565,15 +613,14 @@ export class ObsEngine {
   }
   private async refreshGameWindow() {
     if (this.closing || this.mode !== 'embedded' || !this.connected) return;
-    const windows = await this.choices(gameInput, 'window');
+    const windows = await this.gameWindows();
     this.capabilities.gameWindows = windows;
     // A user-selected target is stable; OBS matches its executable if the title changes.
     if (this.selection.gameWindow) return;
-    const league = windows.find(choice => isLeagueWindow(choice.value));
-    if (!league || this.closing || !this.connected) return;
-    await this.call('SetInputSettings', { inputName: gameInput, inputSettings: { capture_mode: 'window', window: league.value, priority: 2 }, overlay: true });
-    this.selection.gameWindow = league.value;
-    await this.save();
+    const league = preferredLeagueWindow(windows);
+    if (!league || league === this.boundGameWindow || this.closing || !this.connected) return;
+    await this.call('SetInputSettings', { inputName: gameInput, inputSettings: gameSettings(league), overlay: true });
+    this.boundGameWindow = league;
   }
   async setup(input: unknown) {
     if (this.mode !== 'embedded' || !this.connected) throw new ValidationError('请先启动内置 OBS 引擎');
@@ -688,7 +735,7 @@ export class ObsEngine {
   /** Sample the original game source at its own resolution, before any broadcast HUD. */
   async spectatorFrame():Promise<Buffer> {
     if(this.mode!=='embedded'||!this.connected||this.closing||this.busy||this.starting)throw new ValidationError('内置游戏捕获尚未就绪');
-    if(!isLeagueWindow(this.selection.gameWindow))throw new ValidationError('当前游戏捕获未绑定英雄联盟进程');
+    if(!isLeagueWindow(this.selection.gameWindow || this.boundGameWindow))throw new ValidationError('当前游戏捕获未绑定英雄联盟进程');
     const generation=this.connectionGeneration;
     const capture=this.liveCapture.catch(()=>{}).then(async()=>{
       const input=await this.monitorCall(generation,'GetInputSettings',{inputName:gameInput});

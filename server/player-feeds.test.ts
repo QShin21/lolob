@@ -109,3 +109,21 @@ test('preview rotation continues while program shows teamfight or a replay clip'
  tickPlayerFeeds(s,at+10999);assert.equal(s.production!.program!.overlay.playerFeedControl!.activeIndex,0);
  tickPlayerFeeds(s,at+11000);assert.equal(s.production!.program!.overlay.playerFeedControl!.activeIndex,1);
 });
+
+test('preview and programme stop rotating hidden feeds independently during analysis and L-frame layouts', () => {
+  let s = applyAction(createSeed(), {type:'set-player-feed-control',mode:'auto',activeIndex:0});
+  s.previewScene='live'; s=applyAction(s,{type:'take'});
+  const at=s.overlay.playerFeedControl!.nextSwitchAt!;
+  s.overlay.analysisMode='participation';
+  assert.ok(playerFeedHoldReason(s,'preview'));
+  assert.equal(playerFeedHoldReason(s,'program'),'');
+  tickPlayerFeeds(s,at);
+  assert.equal(s.overlay.playerFeedControl!.activeIndex,0);
+  assert.equal(s.production!.program!.overlay.playerFeedControl!.activeIndex,1);
+  s.overlay.analysisMode='off';
+  s.production!.program!.overlay.combatReviewMode='death-recap';
+  assert.ok(playerFeedHoldReason(s,'program'));
+  assert.equal(playerFeedHoldReason(s,'preview'),'');
+  s.overlay.lFrame=true;
+  assert.ok(playerFeedHoldReason(s,'preview'));
+});

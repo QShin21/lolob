@@ -1,5 +1,6 @@
 import type { OBSRequestTypes, OBSResponseTypes } from 'obs-websocket-js';
 import { randomUUID, createHash } from 'node:crypto';
+import { gameLayout, type GameCaptureSize } from '../shared/game-layout';
 import type { PlayerFeedSettings, Side } from '../shared/types';
 import { record, str, ValidationError } from './state';
 import { ObsLFrame } from './obs-l-frame';
@@ -12,8 +13,7 @@ const transparentCss='body { background-color: rgba(0, 0, 0, 0); margin: 0px aut
 const finite=(value:unknown):number=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:0;
 const cameraNames={blue:'RiftCast 蓝方选手摄像头',red:'RiftCast 红方选手摄像头'} as const;
 export const playerCameraName=(device:string)=>'RiftCast 选手摄像头 '+createHash('sha256').update(device).digest('hex').slice(0,16);
-const cameraPanels={blue:{x:306,y:779.28,width:190,height:300.72},red:{x:1424,y:779.28,width:190,height:300.72}} as const;
-export interface CameraScene { sceneName:string; hudName:string; visible:boolean; lFrame?:boolean }
+export interface CameraScene { sceneName:string; hudName:string; visible:boolean; lFrame?:boolean; gameCaptureSize?:GameCaptureSize }
 type CameraDevice={name:string;id:string};
 
 function streamDestination(input:unknown):{server:string;key:string}{
@@ -216,7 +216,7 @@ export class ObsBroadcast {
           }
           const sceneItemId=Number(item.sceneItemId),sceneName=target.scene.sceneName;
           claimed.add(sceneItemId);
-          const panel=cameraPanels[side],scale=Math.min(video!.baseWidth/1920,video!.baseHeight/1080);
+          const panel=gameLayout(target.scene.gameCaptureSize)[side],scale=Math.min(video!.baseWidth/1920,video!.baseHeight/1080);
           await this.call('SetSceneItemTransform',{sceneName,sceneItemId,sceneItemTransform:{positionX:(video!.baseWidth-1920*scale)/2+panel.x*scale,positionY:(video!.baseHeight-1080*scale)/2+panel.y*scale,alignment:5,rotation:0,scaleX:1,scaleY:1,boundsType:'OBS_BOUNDS_SCALE_OUTER',boundsWidth:panel.width*scale,boundsHeight:panel.height*scale,boundsAlignment:0,cropToBounds:true,cropLeft:0,cropRight:0,cropTop:0,cropBottom:0}});
           // Place cameras above the game. The browser gets the highest index below.
           await this.call('SetSceneItemIndex',{sceneName,sceneItemId,sceneItemIndex:target.items.length-1});

@@ -7,6 +7,7 @@ import { rankingGold } from '../../shared/gold-ranking';
 import { powerPlayRows } from '../../shared/power-play';
 import { championFor, getTeam, time } from '../lib';
 import { useGameClock } from './GameTime';
+import { FitName } from './FitName';
 import './broadcast-analysis.css';
 import './task-panels.css';
 import './broadcast-analysis-controls.css';
@@ -86,7 +87,7 @@ export function GlobalScoreboard({ state }: { state: BroadcastState }) {
     const roster = state.players.filter(p => p.team === side), values = roster.map(p => rankingGold(state, p, now));
     const gold = ready && roster.length === 5 && values.every(v => v !== null) ? values.reduce<number>((sum, v) => sum + v!, 0) : null;
     const stats = state.stats[side], objectives = ready && stats.objectivesAvailable === true && (!stats.objectivesExpiresAt || Date.parse(stats.objectivesExpiresAt) > now);
-    return <div className={`ba-global-team ${side}`} key={side}><strong>{getTeam(state, side)?.tag ?? side}</strong><span>胜 {state.match[`${side}Score`]}</span><b>{ready && roster.length === 5 && roster.every(p => p.statsAvailable !== false) ? roster.reduce((sum, p) => sum + p.kills, 0) : '—'}</b><span>经济 <em>{gold === null ? '—' : `${(gold / 1000).toFixed(1)}k`}</em></span><span>塔 {objectives ? stats.towers : '—'}</span><span>龙 {objectives ? stats.dragons : '—'}</span></div>;
+    return <div className={`ba-global-team ${side}`} key={side}><FitName className="hud-centered">{getTeam(state, side)?.tag ?? side}</FitName><span>胜 {state.match[`${side}Score`]}</span><b>{ready && roster.length === 5 && roster.every(p => p.statsAvailable !== false) ? roster.reduce((sum, p) => sum + p.kills, 0) : '—'}</b><span>经济 <em>{gold === null ? '—' : `${(gold / 1000).toFixed(1)}k`}</em></span><span>塔 {objectives ? stats.towers : '—'}</span><span>龙 {objectives ? stats.dragons : '—'}</span></div>;
   })}<time>{time(gameTime)}</time>{powerPlays.length > 0 && <div className="ba-power-plays" aria-label="资源增益经济收益">{powerPlays.map(row => <div className={row.side} key={row.id} title={row.reason || `收益 = 本队金币增长 − 对方金币增长；起点采样 ${time(row.baseline!.time)}`}><strong>{getTeam(state,row.side)?.tag} · {row.kind === 'baron' ? '男爵' : '远古龙'} POWER PLAY</strong><b>{row.value === null ? '—' : `${row.value >= 0 ? '+' : '−'}${Math.round(Math.abs(row.value)).toLocaleString('en-US')}`}</b><span>{row.value === null ? '采样不完整' : '净经济收益'}{row.expiresAt ? ` · ${time(Math.max(0,row.expiresAt-gameTime))}` : ''}</span></div>)}</div>}</section>;
 }
 export function LiveLFrame({ state, champions }: { state: BroadcastState; champions: Champion[] }) {

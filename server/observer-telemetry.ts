@@ -9,6 +9,7 @@ import { LiveDamageStream } from './live-damage-stream';
 import { liveChampionId } from '../shared/champion-identity';
 import { selectedRuneIds } from '../shared/lineup-runes';
 import { ReplayDirector } from './replay-director';
+import { LocalApiError, type LocalRequest } from './replay';
 import {recoverFightBaseline} from './replay-sampling';
 import type {BroadcastState} from '../shared/types';
 
@@ -89,7 +90,21 @@ export function mergeObserverTelemetry(data: Json, sample: Json, now = Date.now(
   return true;
 }
 
-/** The sampler starts only with a complete spectator API roster and matching replay process. */
+/** A disabled playback endpoint is common for a live spectator. Only its exact
+ * 404 permits the worker to verify the listener and spectator launch instead. */
+export async function observerProcess(request:LocalRequest):Promise<number|null> {
+  try {
+    const game=await request(2999,'/replay/game');
+    if(!Number.isInteger(game?.processID)||game.processID<=0)throw Error('无法确认观战进程');
+    return game.processID;
+  } catch(error) {
+    if(error instanceof LocalApiError&&error.kind==='http'&&error.statusCode===404&&
+      error.port===2999&&error.endpoint==='/replay/game')return null;
+    throw error;
+  }
+}
+
+/** The sampler starts only with a complete spectator API roster. */
 export class ObserverTelemetry {
   readonly director=new ReplayDirector();
   private worker?: SpectatorOcrWorker;
@@ -109,10 +124,10 @@ export class ObserverTelemetry {
     }
     if(Date.now()<this.retryAt)return;
     try {
-      const game=await this.request(2999,'/replay/game');
-      if(!Number.isInteger(game.processID)||game.processID<=0)throw Error('无法确认观战进程');
+      const pid=await observerProcess(this.request);
+      if(!current())return;
       this.worker??=new SpectatorOcrWorker({spawn:()=>spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script],{windowsHide:true,stdio:'pipe'}),timeoutMs:6000});
-      const sample=await this.worker.request([]) as Json;
+      const sample=await this.worker.request(pid===null?['live-observer']:[]) as Json;
       if(!current())return;
       if(!sample.ok) {
         if(sample.reason==='sample-discontinuity'){data._observerIncoherent=true;throw Error('等待同一画面的完整遥测样本');}
@@ -124,7 +139,7 @@ export class ObserverTelemetry {
       if(after.activePlayer?.summonerName||after.activePlayer?.riotId||!after.activePlayer?.error||after.allPlayers?.length!==10)throw Error('等待同一画面的完整遥测样本');
       invalidateChangedItemSlots(data,after,sample);
       Object.assign(data,after);
-      if(sample.pid!==game.processID)throw Error('等待同一画面的完整遥测样本');
+      if(pid===null?sample.liveObserverVerified!==true||!!sample.replayPath:sample.pid!==pid)throw Error('等待同一画面的完整遥测样本');
       const replayDamage=this.damage.enrich(sample),streamDamage=this.liveDamage.enrich(sample);
       if(!mergeObserverTelemetry(data,sample)){data._observerIncoherent=true;throw Error('等待同一画面的完整遥测样本');}
       const stream=this.liveDamage.timeline();

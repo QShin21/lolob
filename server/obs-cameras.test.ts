@@ -87,6 +87,19 @@ test('device enumeration reuses an existing DirectShow source and cleans a probe
   assert.ok(!failed.inputs.some(input=>input.inputKind==='dshow_input'));
 });
 
+test('16:10 camera transforms respect the game edges on both preview and programme',async()=>{
+  const obs=new CameraObs(),controller=new ObsBroadcast(()=>true,obs.call);
+  const targets=scenes.map(scene=>({...scene,visible:true,gameCaptureSize:{width:2880,height:1800}}));
+  assert.equal((await controller.applyPlayerFeeds(feeds,targets)).applied,true);
+  for(const scene of targets)for(const side of ['blue','red'] as const){
+    const item=obs.items.get(scene.sceneName)!.find(i=>i.sourceName===names[side])!;
+    const transform=obs.requests.find(r=>r.type==='SetSceneItemTransform'&&r.data.sceneName===scene.sceneName&&r.data.sceneItemId===item.sceneItemId)!.data.sceneItemTransform;
+    assert.equal(side==='blue'?transform.positionX:1920-transform.positionX-transform.boundsWidth,402);
+    assert.equal(transform.positionY+transform.boundsHeight,1080);
+    assert.equal(transform.cropToBounds,true);
+  }
+});
+
 test('two cameras cover only their exact panels, mute camera audio and sit under both browser buses',async()=>{
   const obs=new CameraObs();const controller=new ObsBroadcast(()=>true,obs.call);
   assert.deepEqual(await controller.applyPlayerFeeds(feeds,scenes),{applied:true,scenes:[engineScene,enginePreviewScene]});

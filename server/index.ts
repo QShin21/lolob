@@ -68,7 +68,7 @@ function persist():Promise<void>{
     dirty=false;const revision=state.revision;
     ensureProduction(state).persistence={status:'saving',at:new Date().toISOString(),revision};
     try{
-      const value=publicState(state);ensureProduction(value).persistence={status:'saved',at:new Date().toISOString(),revision};
+      const value=publicState(state);delete value.gameCaptureSize;ensureProduction(value).persistence={status:'saved',at:new Date().toISOString(),revision};
       await writeDurableState(stateFile,value);
       ensureProduction(state).persistence={status:'saved',at:new Date().toISOString(),revision};
     }catch{

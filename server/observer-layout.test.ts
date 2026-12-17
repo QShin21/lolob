@@ -39,12 +39,16 @@ $select=[RiftCastObserverReader].GetMethod('SelectLayout',[Reflection.BindingFla
 $hash='D47821F560DC6C217695A62CC542C79FE9E54DE44634C0264DF2302AAAAFB0B8'
 $layout=$select.Invoke($null,@($hash))
 $unknown=$select.Invoke($null,@($hash.Substring(0,63)+'0'))
+$hotfixHash='970D2B6BCE9E10B697877500B15BD86A2ABEB1BC7156B0EEC07D77E752BFCD78'
+$hotfix=$select.Invoke($null,@($hotfixHash))
+$nearMiss=$select.Invoke($null,@($hotfixHash.Substring(0,63)+'0'))
 $deadlines=@(0x6923bd2cL,0x6063bf6cL,0x7af3bef6L,0x2f7bbebeL) | ForEach-Object { $layout.DecodeExpiry.Invoke([uint32]$_) }
 $rejected=0
 foreach($bits in @(0xd5db69b2L,0xd5db67b2L)) {
   try {$null=$layout.DecodeExpiry.Invoke([uint32]$bits)} catch {$rejected++}
 }
 @{
+  hotfix=$hotfix.Profile; sameHeroes=($layout.Heroes -eq $hotfix.Heroes); nearMiss=($null -eq $nearMiss)
   profile=$layout.Profile; unknown=($null -eq $unknown); deadlines=$deadlines; rejected=$rejected
   globals=@($layout.GameTime,$layout.Heroes,$layout.Minions,$layout.Scores,$layout.Objectives,$layout.Turrets)
   identity=@($layout.Champion,$layout.Team,$layout.NetworkId,$layout.Runes)
@@ -57,6 +61,9 @@ foreach($bits in @(0xd5db69b2L,0xd5db67b2L)) {
   const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:20000});
   const layout=JSON.parse(stdout);
   assert.equal(layout.profile,'cn-16.24.847.6386');
+  assert.equal(layout.hotfix,'cn-16.24.848.5056');
+  assert.equal(layout.sameHeroes,true);
+  assert.equal(layout.nearMiss,true);
   assert.equal(layout.unknown,true);
   assert.deepEqual(layout.globals,[0x1cc03c8,0x1cb6130,0x1cb6170,0x1cb61e0,0x1cb6058,0x1cc0108]);
   assert.deepEqual(layout.identity,[0x38b8,0x154,0x78,0x43e0]);

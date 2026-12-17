@@ -27,7 +27,7 @@ import type { TransitionConfig } from '../shared/broadcast-transitions';
 import { ObsEngine, engineScene, enginePreviewScene, type ObsEngineOptions } from './obs-engine';
 import { LocalApiError, diagnoseReplay, validPlayback, type ReplayDiagnostics } from './replay';
 import { EconomyBridge } from './economy';
-import { activePlayerFeedPair, playerFeedPairs, playerFeedControl, resolvedPlayerFeed } from '../shared/player-feeds';
+import { activePlayerFeedPair, playerFeedPairs, playerFeedControl, resolvedPlayerFeed, showsPlayerStrip } from '../shared/player-feeds';
 import { normalizePlayerDetails } from './player-details';
 import { absorbTerminalGameSample, acceptNextGameSample, explicitWinner, finalizeGame, lcuWinner, matchingTerminalGameSample, sourceGameId } from './game-results';
 import { currentGameResult } from '../shared/game-results';
@@ -193,7 +193,11 @@ export class Adapters {
     try{const value=await this.request(2999,'/replay/playback');return validPlayback(value)?{value,at:performance.now()}:undefined;}catch{return;}
   }
   async spectatorFrame():Promise<Buffer>{return captureGameFrame(()=>this.requireEngine().spectatorFrame());}
-  async initializeObsEngine(options:Omit<ObsEngineOptions,'onConnection'>){this.transitionDataDir=options.dataDir;this.customScenes=new ObsCustomScenes((request,data)=>this.obs.call(request,data),options.dataDir);this.obs.on('Identified',()=>{this.customScenes?.reset();this.customPreviewActive=false;});this.engine=new ObsEngine(this.obs,{...options,onConnection:(status,detail)=>{this.requested.add('obs');this.status('obs',status,detail);}});await this.engine.initialize();}
+  async initializeObsEngine(options:Omit<ObsEngineOptions,'onConnection'|'onGameCaptureSize'>){this.transitionDataDir=options.dataDir;this.customScenes=new ObsCustomScenes((request,data)=>this.obs.call(request,data),options.dataDir);this.obs.on('Identified',()=>{this.customScenes?.reset();this.customPreviewActive=false;});this.engine=new ObsEngine(this.obs,{...options,onGameCaptureSize:size=>{
+    const current=this.get().gameCaptureSize;
+    if(size?.width===current?.width&&size?.height===current?.height)return;
+    this.commit(s=>{if(size)s.gameCaptureSize=size;else delete s.gameCaptureSize;});
+  },onConnection:(status,detail)=>{this.requested.add('obs');this.status('obs',status,detail);}});await this.engine.initialize();}
   private status(target:'lcu'|'live'|'replay'|'obs',status:BroadcastState['connections']['lcu']['status'],detail:string){this.commit(s=>{const updatedAt=status==='connected'?new Date().toISOString():s.connections[target].updatedAt;s.connections[target]={status,detail,...(updatedAt?{updatedAt}:{})};});}
   async connect(target:'lcu'|'live'|'replay'|'obs'){this.requested.add(target);this.status(target,'connecting','正在连接本地服务');try{if(target==='obs'){if(this.engine?.mode==='embedded'){await this.engine.start();this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});await this.restoreCustomProgram();return;}await this.obs.disconnect().catch(()=>{});await this.obs.connect(this.get().settings.obsUrl,this.obsPassword,{rpcVersion:1,eventSubscriptions:131071});this.status('obs','connected','外部 OBS WebSocket 5.x 已连接');await this.syncPlayerFeeds().catch(()=>{});return;}
       if(target==='lcu'){this.credentials=await discoverLcu(this.get().settings.lockfilePath,this.get().settings.gamePath);await this.pollLcu();return;}if(target==='live'){await this.pollLive();return;}await this.pollReplay();
@@ -218,7 +222,12 @@ export class Adapters {
     if(!current())return;
     const after=before?await this.playbackMark():undefined;
     if(!current())return;
-    if(before&&(!after||!coherentPlayback(before,after,data.gameData?.gameTime))||data._observerIncoherent){
+    if(!before&&data._observerIncoherent){
+      // A kill/level-up may land between the two live reads. Drop only that
+      // sample. A spectator without a Replay API cannot confirm a replay seek.
+      this.status('live','connected','等待下一帧完整观战数据');return;
+    }
+    if(before&&(!after||!coherentPlayback(before,after,data.gameData?.gameTime)||data._observerIncoherent)){
       if(after)this.sampleReplay(after.value);
       this.markSeek();this.status('live','connected','正在同步回放位置与选手数据');return;
     }
@@ -281,9 +290,13 @@ export class Adapters {
     if(force)this.playerFeedsRetry=undefined;
     if(this.get().connections.obs.status!=='connected')return {applied:false,detail:'摄像头配置已保存，连接 OBS 引擎后自动应用'};
     const state=target??this.get();
-    const program=programState(state);const programLFrame=state.programScene==='live'&&program.overlay.lFrame===true&&!state.production?.playingClipId,previewLFrame=state.previewScene==='live'&&state.overlay.lFrame===true;const programVisible=state.programScene==='live'&&!state.production?.playingClipId&&!programLFrame,previewVisible=state.previewScene==='live'&&!previewLFrame;
+    const program=programState(state);
+    const live=state.programScene==='live'&&!state.production?.playingClipId, preview=state.previewScene==='live';
+    const programLFrame=live&&program.overlay.lFrame===true, previewLFrame=preview&&state.overlay.lFrame===true;
+    const programVisible=live&&showsPlayerStrip(program.overlay)&&!program.gameClock?.awaitingLiveSample;
+    const previewVisible=preview&&showsPlayerStrip(state.overlay)&&!state.gameClock?.awaitingLiveSample;
     const activeFeeds=activePlayerFeedPair(program.overlay),previewFeeds=activePlayerFeedPair(state.overlay);
-    const signature=JSON.stringify({feeds:(['blue','red']as const).map(side=>({side,mode:activeFeeds[side].mode,device:activeFeeds[side].cameraDeviceId})),previewFeeds,program:programVisible,preview:previewVisible,programLFrame,previewLFrame});
+    const signature=JSON.stringify({gameCaptureSize:state.gameCaptureSize,feeds:(['blue','red']as const).map(side=>({side,mode:activeFeeds[side].mode,device:activeFeeds[side].cameraDeviceId})),previewFeeds,program:programVisible,preview:previewVisible,programLFrame,previewLFrame});
     if(signature===this.playerFeedsSignature)return {applied:true};
     if(this.playerFeedsRetry?.signature===signature&&Date.now()<this.playerFeedsRetry.after)return {applied:false,detail:this.playerFeedsRetry.detail};
     if(this.playerFeedsSync){await this.playerFeedsSync.catch(()=>{});return this.syncPlayerFeeds(force,target,exclusive,previousScene);}
@@ -292,8 +305,8 @@ export class Adapters {
       if(target){const selected=[...(programVisible?Object.values(feeds):[]),...(previewVisible?Object.values(previewFeeds):[])].filter(f=>f.mode==='camera');if(selected.length){const available=await this.broadcastOutput.cameraDevices();if(selected.some(f=>!available.devices.some(d=>d.id===f.cameraDeviceId)))throw new ValidationError('预监或节目摄像头设备已不可用，请核对两路配置后 TAKE');}}
       const available=await this.obs.call('GetSceneList');
       const programName=available.scenes.some(scene=>scene.sceneName===engineScene)?engineScene:previousScene??available.currentProgramSceneName;
-      const scenes=[{sceneName:programName,hudName:'RiftCast HUD',visible:programVisible,lFrame:programLFrame}];
-      if(available.scenes.some(scene=>scene.sceneName===enginePreviewScene))scenes.push({sceneName:enginePreviewScene,hudName:'RiftCast 预监 HUD',visible:previewVisible,lFrame:previewLFrame});
+      const scenes=[{sceneName:programName,hudName:'RiftCast HUD',visible:programVisible,lFrame:programLFrame,gameCaptureSize:state.gameCaptureSize}];
+      if(available.scenes.some(scene=>scene.sceneName===enginePreviewScene))scenes.push({sceneName:enginePreviewScene,hudName:'RiftCast 预监 HUD',visible:previewVisible,lFrame:previewLFrame,gameCaptureSize:state.gameCaptureSize});
       let result=await this.broadcastOutput.applyPlayerFeeds(programVisible?feeds:undefined,[scenes[0]]);if(scenes.length>1){const preview=await this.broadcastOutput.applyPlayerFeeds(previewVisible?previewFeeds:undefined,[scenes[1]]);if(!preview.applied)result=preview;}
       if(result.applied)this.playerFeedsSignature=signature;
       return result;
@@ -346,7 +359,7 @@ export class Adapters {
   private lastCameraHealthAt=0;
   async productionStatus(){
     const view=programState(this.get()), feeds=activePlayerFeedPair(view.overlay);
-    if(this.get().programScene==='live'&&Object.values(feeds).some(f=>f.mode==='camera')&&Date.now()-this.lastCameraHealthAt>10000){
+    if(this.get().programScene==='live'&&showsPlayerStrip(view.overlay)&&Object.values(feeds).some(f=>f.mode==='camera')&&Date.now()-this.lastCameraHealthAt>10000){
       this.lastCameraHealthAt=Date.now();
       const available=await this.obsCameraDevices().catch(()=>undefined);
       if(available){const missing=(['blue','red']as const).filter(side=>feeds[side].mode==='camera'&&!available.devices.some(d=>d.id===feeds[side].cameraDeviceId));

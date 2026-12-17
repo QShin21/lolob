@@ -1,3 +1,5 @@
+import { showsPlayerStrip } from '../../shared/player-feeds';
+import { gameLayout, relativeRect } from '../../shared/game-layout';
 import { DraftStatisticsOverlay } from './DraftStatistics';
 import { CombatReviewOverlay } from './CombatReview';
 import { FullHeightDraft, ChampionTabs } from './ProgramLayouts';
@@ -24,6 +26,7 @@ import './broadcast-skins.css';
 import './program/program-scenes.css';
 import './observer-graphics.css';
 import './style-pack-surfaces.css';
+import './game-layout.css';
 export { ChampionImage } from './program/ProgramPrimitives';
 export { EconomyChart, economySource } from './EconomyChart';
 
@@ -39,15 +42,31 @@ export function BroadcastCanvas({state:sourceState,champions,scene,output=false,
  if(scene.startsWith('custom:')){const custom=state.customScenes?.find(s=>s.id===scene);return <div className={`broadcast-container cast-container ${output?'is-output':''}`}><div className="broadcast-canvas cast-canvas">{custom&&<CustomSceneLayout scene={custom} state={state} placeholders={!output}/>}</div></div>;}
  const telemetryReady=!state.gameClock?.awaitingLiveSample;
  const liveScene=['live','teamfight','gold-ranking','economy','ranking'].includes(scene);
+ // Only game graphics follow the captured texture. Other scenes and the
+ // separate L-frame composition keep the complete programme canvas.
+ const gameHud=liveScene&&!(scene==='live'&&state.overlay.lFrame);
+ const layout=gameLayout(gameHud?state.gameCaptureSize:undefined);
+ const {game,blue,native}=layout;
+ const canvasStyle={
+   '--hud-scale':state.overlay.scale,
+   ...(gameHud?{
+     ...relativeRect(game),
+     '--hud-side':(blue.x-game.x)/game.width*100+'%',
+     '--hud-zoom':Math.min(1,1920*native/game.width),
+     '--panel-side':Math.max(.16,layout.reserve/game.width)*100+'%',
+     '--hud-bottom':blue.height/game.height*100+'%',
+     '--native-width':Math.min(1.56,1920*native/game.width)*100+'%',
+   }:{}),
+ } as CSSProperties;
  const overlayScene=['draft','live','teamfight','gold-ranking','economy','ranking','interview'].includes(scene),selected=state.players.some(p=>p.id===state.selectedPlayerId);
  const feed=scene==='draft'||scene==='lineup'?state.connections.lcu:state.connections.live;
  const sourceIssue=!frozenResult&&state.mode==='live'&&['live','teamfight','gold-ranking','draft','lineup','economy','ranking'].includes(scene)&&feed.status!=='connected';
- return <StyleTextProvider value={{state,appearance:mergeAppearance(look.pack.appearance,look.pack.scenes[scene as BuiltinScene].appearance)}}><div className={`broadcast-container cast-container skin-arena ${output?'is-output':''}`} data-style-pack={look.pack.id} data-style-revision={look.pack.revision} data-style-status={look.error?'error':look.loading?'loading':'ready'} data-pack-background={appearance.background} data-pack-textures={appearance.textures} data-pack-elements={appearance.elements} data-pack-body={look.pack.fonts.body} data-pack-display={look.pack.fonts.display} style={appearance.style}><div className={`broadcast-canvas cast-canvas cast-scene-${scene} ${state.overlay.ticker?'has-ticker':''} ${overlayScene&&output?'transparent cast-transparent':''}`} style={{'--hud-scale':state.overlay.scale} as CSSProperties}>
+ return <StyleTextProvider value={{state,appearance:mergeAppearance(look.pack.appearance,look.pack.scenes[scene as BuiltinScene].appearance)}}><div className={`broadcast-container cast-container skin-arena ${output?'is-output':''}`} data-game-hud={gameHud?(game.width/game.height<1.55?'narrow':'fit'):undefined} data-style-pack={look.pack.id} data-style-revision={look.pack.revision} data-style-status={look.error?'error':look.loading?'loading':'ready'} data-pack-background={appearance.background} data-pack-textures={appearance.textures} data-pack-elements={appearance.elements} data-pack-body={look.pack.fonts.body} data-pack-display={look.pack.fonts.display} style={appearance.style}><div className={`broadcast-canvas cast-canvas cast-scene-${scene} ${state.overlay.ticker?'has-ticker':''} ${overlayScene&&output?'transparent cast-transparent':''}`} style={canvasStyle}>
  {overlayScene&&!output&&<CapturePreview scene={scene}/>}
  {liveScene&&<NativeHudLayer state={state}/>}
  {liveScene&&telemetryReady&&<NeutralTimers state={state}/>}
  {scene==='teamfight'&&telemetryReady&&<TeamfightOverlay state={state} champions={champions} version={version}/> }
- {scene==='live'&&!state.overlay.lFrame&&(!state.overlay.combatReviewMode||state.overlay.combatReviewMode==='off')&&(!state.overlay.analysisMode||state.overlay.analysisMode==='off')&&telemetryReady&&<LiveBottom state={state} champions={champions} items={items} version={version}/>}
+ {scene==='live'&&showsPlayerStrip(state.overlay)&&telemetryReady&&<LiveBottom state={state} champions={champions} items={items} version={version} layout={layout}/>}
  {scene==='standby'&&<Standby state={state} now={now}/>}
  {scene==='draft'&&(state.overlay.draftLayout==='full-height'?<FullHeightDraft state={state} champions={champions}/>:<DraftOverlay state={state} champions={champions}/>)}
  {scene==='draft'&&<DraftStatisticsOverlay state={state} champions={champions}/>}

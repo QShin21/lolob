@@ -1,4 +1,5 @@
 import { browserExecutable } from './browser-executable.mjs';
+import { checkGameLayout } from './check-game-layout.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
@@ -35,7 +36,10 @@ const entryPath=path.join(root,'_telemetry-fixture.tsx').replaceAll('\\','/');
 const entry=`import React,{useState}from'react';import{createRoot}from'react-dom/client';import{BroadcastCanvas}from'/src/components/BroadcastCanvas.tsx';import'/src/styles.css';
 const initial=await fetch('/fixture/state').then(r=>r.json()),champions=await fetch('/fixture/champions').then(r=>r.json());
 function App(){const[state,setState]=useState(initial);window.hudFixture={setState};return <div className="fixture-stage" style={{width:'100vw',height:'56.25vw',position:'relative',background:'#17313a'}}><BroadcastCanvas state={state} champions={champions} scene="live" output/></div>};createRoot(document.getElementById('root')).render(<App/>);`;
-const vite=await createServer({root,configFile:false,appType:'custom',plugins:[react(),{name:'telemetry-fixture',resolveId:id=>id==='/_telemetry-fixture.tsx'?entryPath:undefined,load:id=>id===entryPath?entry:undefined}],server:{middlewareMode:true,hmr:false}});
+const vite=await createServer({root,configFile:false,
+  // Ignore unrelated HTML and React installations in prior test output.
+  resolve: { dedupe: ['react', 'react-dom'] }, optimizeDeps: { entries: ['index.html'] },
+  appType:'custom',plugins:[react(),{name:'telemetry-fixture',resolveId:id=>id==='/_telemetry-fixture.tsx'?entryPath:undefined,load:id=>id===entryPath?entry:undefined}],server:{middlewareMode:true,hmr:false}});
 const server=http.createServer(async(req,res)=>{
  if(req.url?.startsWith('/api/resources/asset?')){try{const asset=await resources.read(new URL(req.url,'http://localhost').searchParams.get('url'));res.setHeader('Content-Type',asset.type);res.end(asset.bytes);}catch{res.statusCode=404;res.end();}return;}
  if(req.url==='/fixture/state'||req.url==='/fixture/champions'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(req.url==='/fixture/state'?state:champions));return;}
@@ -76,5 +80,8 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.lb-cooldown-mask,.lb-champion.has-baron,.lb-champion.has-elder').length===0);checks.push('stale data hides cooldowns, bars and buff assertions');
  assert.equal(await page.locator('.lb-meter.is-unavailable').count(),30);
  await page.setViewportSize({width:1280,height:720});await page.screenshot({path:path.join(dir,'stale-1280.png')});assert.deepEqual(errors,[]);
- await writeFile(path.join(dir,'report.json'),JSON.stringify({status:'passed',checks,errors,geometry},null,2));console.log(JSON.stringify({status:'passed',checks}));
+ const gameLayouts=await checkGameLayout(page,dir);
+ checks.push('seven output/texture pairs: camera and image edges, fitted text, uninterrupted minimap pixels');
+ assert.deepEqual(errors,[]);
+ await writeFile(path.join(dir,'report.json'),JSON.stringify({status:'passed',checks,errors,geometry,gameLayouts},null,2));console.log(JSON.stringify({status:'passed',checks}));
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));await vite.close();}

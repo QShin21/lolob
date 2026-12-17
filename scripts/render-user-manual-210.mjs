@@ -5,7 +5,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { browserExecutable } from './browser-executable.mjs';
 
-const version = '2.1.0';
+const version = process.argv[2] ?? '2.1.0';
+assert.ok(['2.1.0', '2.1.2'].includes(version), 'Choose the manual revision to render');
+const expanded = version === '2.1.2';
 const root = path.resolve('docs', `user-manual-${version}`);
 const evidence = path.resolve('verification-output', `user-manual-${version}`);
 const name = `观澜-${version}-用户使用手册`;
@@ -17,7 +19,7 @@ const browser = await chromium.launch({ headless: true, ...browserExecutable({ c
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 1500 } });
   await page.context().setOffline(true);
-  await page.goto(pathToFileURL(path.join(root, name + '.html')).href);
+  await page.goto(pathToFileURL(path.join(expanded ? evidence : root, name + '.html')).href);
   assert.equal(await page.title(), `观澜 ${version} 用户使用手册`);
   assert.equal(await page.locator('#p5 a[href^="https://github.com/QShin21/lolob/releases/tag/"]').getAttribute('href'),
     `https://github.com/QShin21/lolob/releases/tag/v${version}`);
@@ -28,7 +30,7 @@ try {
   const directory = page.locator('#p2 table a');
   assert.equal(await directory.count(), 8);
   const links = await directory.evaluateAll(items => items.map(a => a.getAttribute('href')));
-  assert.deepEqual(links, ['#p3', '#p4', '#p8', '#p16', '#p22', '#p31', '#p39', '#p44']);
+  assert.deepEqual(links, ['#p3', '#p4', '#p8', '#p16', '#p22', '#p31', '#p39', expanded ? '#p46' : '#p44']);
   for (const [index, link] of links.entries()) {
     assert.equal(await page.locator(link).count(), 1, link);
     await directory.nth(index).click();
@@ -73,7 +75,7 @@ try {
   }
   await writeFile(path.join(evidence, 'layout.json'), JSON.stringify({ pages, links, unresolvedLinks, mobile }, null, 2) + '\n');
   assert.deepEqual(unresolvedLinks, []);
-  assert.equal(pages.length, 47);
+  assert.equal(pages.length, expanded ? 49 : 47);
   assert.deepEqual(pages.filter(item => item.overlap || item.horizontalOverflow), []);
   for (const [i, item] of pages.entries()) {
     assert.equal(item.pageNumber, `${String(i + 1).padStart(2, '0')} / ${pages.length}`);

@@ -2,8 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {cooldownView,telemetryFresh,activeBuffs} from '../shared/player-telemetry';
 import {normalizeTelemetry,normalizeCooldown,normalizeDamage} from './telemetry-normalize';
-import {mergeObserverTelemetry,invalidateChangedItemSlots} from './observer-telemetry';
-import {normalizeLive} from './adapters';
+import {mergeObserverTelemetry,invalidateChangedItemSlots,observerProcess,ObserverTelemetry} from './observer-telemetry';
+import {Adapters,ChampionCatalog,normalizeLive} from './adapters';
+import {LocalApiError} from './replay';
 import {bottomEquipment} from './bottom-scoreboard';
 import {createFixture} from './test-support/fixture';
 import {finalizeGame,absorbTerminalGameSample} from './game-results';
@@ -44,6 +45,62 @@ function fixture(){
  const sample={ok:true,gameTime:120,sampledAt:stamp.sampledAt,players:allPlayers.map((p,i)=>({champion:`Hero${i}`,team:i<5?'blue':'red',level:3,health:600,maxHealth:800,resource:200,maxResource:300,experienceTotal:700,currentGold:100,totalGold:900,buffs:{baron:true},spells:Array.from({length:13},(_,slot)=>({level:slot===3?0:1,readyAt:slot===4?145:slot===9?126:0,totalCooldown:slot===4?300:120,state:slot===3?'unlearned':'cooldown'}))})).reverse()};
  return {data:{allPlayers,gameData:{gameTime:120},activePlayer:{error:'no active player'},events:{Events:[]}},sample};
 }
+test('only the loopback replay game 404 permits live spectator verification', async()=>{
+ const missing=new LocalApiError('disabled','http',2999,'/replay/game',404);
+ assert.equal(await observerProcess(async()=>{throw missing;}),null);
+ assert.equal(await observerProcess(async()=>({processID:123})),123);
+ for(const processID of [0,undefined,-2,1.5,'123'])await assert.rejects(observerProcess(async()=>({processID})),/无法确认/);
+ for(const error of [
+  new LocalApiError('denied','http',2999,'/replay/game',403),
+  new LocalApiError('other','http',2999,'/replay/playback',404),
+  new LocalApiError('other','http',8080,'/replay/game',404),
+  new LocalApiError('network','timeout',2999,'/replay/game'),
+  new Error('404')
+ ])await assert.rejects(observerProcess(async()=>{throw error;}),err=>err===error);
+});
+
+test('live mode needs the spectator worker binding and rejects a replay path or active player',{skip:process.platform!=='win32'},async()=>{
+ for(const kind of ['verified','unconfirmed','replay','playing']){
+  const {data,sample}=fixture();
+  Object.assign(sample,{profile:'cn-16.24.848.5056',pid:123,liveObserverVerified:kind!=='unconfirmed',
+    replayPath:kind==='replay'?'test.rofl':undefined,sampledAt:new Date().toISOString()});
+  if(kind==='playing')Object.assign(data.activePlayer,{summonerName:'current player'});
+  const calls:string[][]=[];
+  const observer=new ObserverTelemetry(async(port,route)=>{
+   if(route==='/replay/game')throw new LocalApiError('disabled','http',port,route,404);
+   return structuredClone(data);
+  });
+  Object.assign(observer,{worker:{request:async(args:string[])=>{calls.push(args);return sample;},close:async()=>{}}});
+  try{
+   await observer.enrich(data);
+   assert.deepEqual(calls,kind==='playing'?[]:[['live-observer']]);
+   assert.equal(observer.status.status,kind==='verified'?'connected':'unavailable');
+   assert.equal(normalizeLive(data,[]).players.every(p=>p.goldSource==='memory'),kind==='verified');
+  }finally{await observer.close();}
+ }
+});
+
+test('an incoherent live frame does not leave the next spectator sample waiting for a replay seek',async()=>{
+ const state=createFixture();
+ state.mode='live';state.phase='live';state.gameTime=119;
+ let reads=0;
+ const adapters=new Adapters(()=>state,work=>work(state),new ChampionCatalog('.'),async(port,route)=>{
+  if(route==='/replay/playback')throw new LocalApiError('disabled','http',port,route,404);
+  const {data}=fixture();data.gameData.gameTime=120+reads++;return data;
+ });
+ const live=adapters as any;
+ live.observer.enrich=async(data:any)=>{if(reads===1)data._observerIncoherent=true;};
+ try{
+  await live.pollLive();
+  assert.equal(state.gameTime,119);
+  assert.equal(live.awaitingLiveAfterSeek,false);
+  await live.pollLive();
+  assert.equal(state.gameTime,121);
+  assert.equal(state.players.length,10);
+  assert.ok(!state.gameClock?.awaitingLiveSample);
+ }finally{await adapters.close();}
+});
+
 test('complete rune pages join reordered ten-player roster and reject mismatching keystone or trees',()=>{
  const ids=[8437,8446,8473,8451,8345,8347],alternate=[8010,9111,9105,8014,8347,8321];
  const {data,sample}=fixture();

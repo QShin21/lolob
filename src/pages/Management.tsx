@@ -15,18 +15,13 @@ import type { Match, StateContext, Team } from "../../shared/types";
 import { programState } from "../../shared/production";
 import { HoldButton } from "../components/ProductionDesk";
 import { AssetLibrary } from "../components/AssetLibrary";
-import { BusTag, CountTabs, MatchForm, TeamForm, scheduleBus } from "./ManagementEditors";
+import { BusTag, CountTabs, MatchForm, TeamForm, scheduleBus, rosterRoles as roles, managementId as id } from "./ManagementEditors";
 import { ManagementRecords, HeroLibrary } from "./ManagementRecords";
 import "../components/domain-workspace.css";
 import "./management-workspace.css";
 
 export type ManagementTab = "schedule" | "matches" | "teams" | "assets" | "recordings" | "season" | "archive-graphics";
 type Draft<T> = { value: T; version?: number };
-const roles = ["上单", "打野", "中单", "下路", "辅助"];
-const id = () =>
-  typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `local-${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(16)}`;
 export const dateLabel = (value: string) =>
   Number.isFinite(Date.parse(value))
     ? new Date(value).toLocaleString("zh-CN", {
@@ -203,6 +198,10 @@ export function Management(
       name: teamEdit.value.name.trim(),
       tag: teamEdit.value.tag.trim().toUpperCase(),
     };
+    if (value.players.some(p => !p.name.trim())) {
+      setError("请填写选手播出名称，或移除空白行。");
+      return;
+    }
     if (!value.name || !value.tag) {
       setError("请填写战队名称和缩写。");
       return;

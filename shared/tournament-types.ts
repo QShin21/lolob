@@ -35,12 +35,18 @@ export interface TournamentMatch {
   loserTeamId?: string;
   resetOf?: string;
   pairingWarning?: string;
+  /** The title stem is independent of the event name and the generated round. */
+  customLabel?: string;
+  venue?: string;
+  note?: string;
+  sidesSwapped?: boolean;
   manualResult?: { blue: number; red: number; reason: string; at: string };
 }
 export interface Tournament {
   id: string;
   config: TournamentConfig;
   createdAt: string;
+  archivedAt?: string;
   teams: Team[];
   groups: { id: string; teamIds: string[] }[];
   assetIds: string[];
@@ -48,7 +54,15 @@ export interface Tournament {
   status: 'scheduled' | 'live' | 'finished';
   championTeamId?: string;
   blockedReason?: string;
-  history: { at: string; matchId: string; reason: string; before?: [number, number]; after: [number, number] }[];
+  history: { at: string; matchId: string; reason: string; before?: [number, number]; after: [number, number]; cleared?: boolean; label?: string }[];
+}
+export interface TournamentBatch {
+  matchIds: string[];
+  startAt?: string;
+  intervalMinutes?: number;
+  shiftMinutes?: number;
+  format?: BestOf;
+  venue?: string;
 }
 export interface Standing {
   teamId: string; rank: number; played: number; wins: number; losses: number;

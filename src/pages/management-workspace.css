@@ -149,10 +149,19 @@
 
 /* Roster editor: one row of fields per player. */
 .manage-team-form > .manage-roster { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--gl-line); }
-.manage-team-form > .manage-roster h3 { margin: 0 0 10px; font-size: var(--gl-fs-md); font-weight: 600; }
-.manage-roster-header, .manage-roster-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.6fr); align-items: start; gap: 8px; min-width: 0; }
+.manage-roster-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.manage-team-form > .manage-roster h3 { margin: 0; font-size: var(--gl-fs-md); font-weight: 600; }
+.manage-roster-header, .manage-roster-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.6fr) 36px; align-items: start; gap: 8px; min-width: 0; }
 .manage-roster-header { padding-bottom: 6px; color: var(--gl-text-3); font-size: var(--gl-fs-xs); font-weight: 500; }
 .manage-roster-row { margin: 0; padding: 0 0 8px; border: 0; }
+.manage-team-form { container: team-form / inline-size; }
+@container team-form (max-width: 610px) {
+  .manage-team-form > .manage-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .manage-team-form .manage-roster-header { display: none; }
+  .manage-team-form .manage-roster-row { grid-template-columns: 80px minmax(0, 1fr) 36px; padding: 10px 0; border-bottom: 1px solid var(--gl-line); }
+  .manage-roster-row input:nth-child(3), .manage-roster-row .manage-roster-photo { grid-column: 1 / -1; }
+  .manage-roster-row button { grid-column: 3; grid-row: 1; }
+}
 .manage-roster-row :is(input, select) { width: 100%; min-width: 0; }
 .manage-roster-photo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
 .manage-roster-photo img { flex: none; width: 28px; height: 34px; border-radius: 6px; background: var(--gl-media); object-fit: cover; }
@@ -238,7 +247,7 @@
 /* ── Responsive steps ───────────────────────────────────────────────────── */
 @container body (max-width: 1120px) {
   .manage-team-form > .manage-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .manage-roster-header, .manage-roster-row { grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr); }
+  .manage-roster-header, .manage-roster-row { grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 36px; }
   .manage-versus { column-gap: 12px; }
   .manage-versus strong { font-size: 28px; }
 }

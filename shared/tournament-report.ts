@@ -1,6 +1,6 @@
 import type { BroadcastState, GameResult } from './types';
 import type { Tournament } from './tournament-types';
-import { tournamentStandings } from './tournaments';
+import { tournamentStandings, tournamentStates } from './tournaments';
 import { reportDamage } from './postgame-damage';
 
 export function tournamentResults(s: BroadcastState, t: Tournament): GameResult[] {
@@ -36,9 +36,14 @@ export function tournamentReport(s: BroadcastState, t: Tournament) {
     assets: tournamentAssets(s, t) };
 }
 export function tournamentCsv(s: BroadcastState, t: Tournament): string {
-  const data = tournamentReport(s, t), teamName = (id: string) => t.teams.find(team => team.id === id)?.name ?? s.teams.find(team => team.id === id)?.name ?? id;
+  const data = tournamentReport(s, t), teamName = (id: string) => s.teams.find(team => team.id === id)?.name ?? t.teams.find(team => team.id === id)?.name ?? id;
   const rows: unknown[][] = [['赛事', t.config.name], ['积分规则', '胜 3 分；负 0 分；瑞士轮轮空 3 分'], ['排序规则', t.config.format === 'swiss' ? '积分、对手积分和、净胜局、胜局、两队相互战绩、种子顺序' : '积分、净胜局、胜局、两队相互战绩、种子顺序'], [], ['战队', '排名', '场次', '胜', '负', '积分', '胜局', '负局', '对手积分和', '轮空'], ...data.standings.map(r => [teamName(r.teamId), r.rank, r.played, r.wins, r.losses, r.points, r.gameWins, r.gameLosses, r.buchholz, r.byes]), [], ['逐局选手数据'], ['对阵', '局号', '对局 ID', '战队', '选手', '位置', '英雄', '胜方', '击杀', '死亡', '助攻', '补刀', '金币', '英雄伤害', '承受伤害', '视野得分', '装备', '符文', '终局完整']];
   for (const r of data.results) for (const p of r.snapshot.players) rows.push([r.match.title, r.game, r.sourceGameId, teamName(r[`${p.team}TeamId`]), p.name, p.role, p.championName, r.winnerTeamId ? teamName(r.winnerTeamId) : '待确认', ...(['kills', 'deaths', 'assists', 'cs'] as const).map(k => p.statsAvailable === false ? '' : p[k]), p.gold, reportDamage(p, 'damageDealt'), reportDamage(p, 'damageTaken'), p.visionScore, JSON.stringify(p.itemSlots ?? p.items), JSON.stringify(p.fullRuneIds ?? p.runeIds ?? p.runes ?? []), r.terminalSampleComplete ? '是' : '含缺失']);
+  rows.push([], ['赛程与赛果'], ['场次', '对阵', '开始时间', '场地 / 直播台', '局数', '蓝方', '蓝方胜局', '红方胜局', '红方', '状态', '场次备注']);
+  for (const m of data.matches) {
+    const meta = m.tournament!;
+    rows.push([meta.order + 1, m.title, m.scheduledAt, meta.venue, m.format, teamName(m.blueTeamId), m.blueScore, m.redScore, teamName(m.redTeamId), tournamentStates[meta.state], meta.note]);
+  }
   const quote = (value: unknown) => { let text = String(value ?? ''); if (/^\s*[=+@\-\t\r]/.test(text)) text = `'${text}`; return `"${text.replaceAll('"', '""')}"`; };
   return '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n');
 }

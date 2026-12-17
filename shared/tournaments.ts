@@ -1,4 +1,5 @@
 import type { BroadcastState, Match, Team } from './types';
+import { protectedMatchIds } from './tournament-edit';
 import type { Standing, Tournament, TournamentConfig, TournamentEntry, TournamentMatch } from './tournament-types';
 
 export const tournamentFormats = {
@@ -193,7 +194,7 @@ export function advanceTournaments(state: BroadcastState, strict = false): boole
     for (const result of state.gameResults ?? []) if (result.matchId && byId.has(result.matchId)) {
       const rows = resultsByMatch.get(result.matchId) ?? []; rows.push(result); resultsByMatch.set(result.matchId, rows);
     }
-    const locked = (m: Match) => !!m.tournament?.manualResult || m.status === 'live' || state.gameResults?.some(r => r.matchId === m.id) || state.match.seriesId === `live:schedule:${m.id}`;
+    const locked = protectedMatchIds(state, t);
     const conflict = (m: Match) => { const message = `「${m.title}」已经载入或记录赛果，前序修订会改变其对阵；请先处理该场结果`; if (strict) throw new Error(message); t.blockedReason = message; };
     const resolve = (e: TournamentEntry): string | null | undefined => {
       if (e.kind === 'team') return e.teamId;
@@ -230,9 +231,10 @@ export function advanceTournaments(state: BroadcastState, strict = false): boole
         if (meta.resetOf) {
           const final = byId.get(meta.resetOf)!;
           if (!done(final)) { a = undefined; b = undefined; }
-          else if (final.tournament!.winnerTeamId === final.blueTeamId) { a = null; b = null; skip = true; }
+          else if (final.tournament!.winnerTeamId === (final.tournament!.sidesSwapped ? final.redTeamId : final.blueTeamId)) { a = null; b = null; skip = true; }
         }
-        if ((m.blueTeamId !== (a ?? '') || m.redTeamId !== (b ?? '')) && locked(m)) { conflict(m); continue; }
+        if (meta.sidesSwapped) [a,b]=[b,a];
+        if ((m.blueTeamId !== (a ?? '') || m.redTeamId !== (b ?? '')) && locked.has(m.id)) { conflict(m); continue; }
         m.blueTeamId = a ?? ''; m.redTeamId = b ?? '';
         delete meta.winnerTeamId; delete meta.loserTeamId;
         if (a === undefined || b === undefined) { meta.state = 'waiting'; m.status = 'scheduled'; m.blueScore = 0; m.redScore = 0; }

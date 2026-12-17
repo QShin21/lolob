@@ -1,5 +1,5 @@
 import { parseRiotId } from '../../shared/player-identity';
-import { Save, Trash2 } from "lucide-react";
+import { Plus, Save, Trash2 } from "lucide-react";
 import type { BroadcastState, Match, Team } from "../../shared/types";
 
 type FormProps<T> = {
@@ -18,7 +18,12 @@ const localDate = (value: string) => {
         .slice(0, 16)
     : "";
 };
-const roles = ["上单", "打野", "中单", "下路", "辅助"];
+export const rosterRoles = ["上单", "打野", "中单", "下路", "辅助"];
+export const managementId = () =>
+  typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `local-${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(16)}`;
+
 
 /** Task tabs whose trailing count reads as a quiet figure. The accessible name stays "label · count". */
 export function CountTabs<T extends string>({
@@ -252,6 +257,12 @@ export function TeamForm({
   state,
   ...actions
 }: FormProps<Team> & { state: BroadcastState }) {
+  const missing = rosterRoles.filter(role => !value.players.some(p => p.role === role));
+  const append = (positions: string[]) => {
+    if (!positions.length || value.players.length + positions.length > 20) return;
+    onChange({ ...value, players: [...value.players,
+      ...positions.map(role => ({ id: managementId(), name: "", role }))] });
+  };
   const update = (index: number, patch: Partial<Team["players"][number]>) =>
     onChange({
       ...value,
@@ -314,12 +325,22 @@ export function TeamForm({
           </label>
         </fieldset>
         <div className="manage-roster">
-          <h3>选手名单</h3>
+          <div className="manage-roster-actions">
+            <h3>选手名单 · {value.players.length} / 20</h3>
+            <div className="domain-actions">
+              <button type="button" className="button small" disabled={actions.disabled || !missing.length || value.players.length + missing.length > 20}
+                onClick={() => append(missing)}>补齐五路</button>
+              <button type="button" className="button small" disabled={actions.disabled || value.players.length >= 20}
+                onClick={() => append([missing[0] ?? rosterRoles[0]])}><Plus size={14} />添加选手</button>
+            </div>
+          </div>
+          {!value.players.length && <p className="manage-form-note">还没有选手。可一次添加五个位置，也可以逐个添加首发与替补。</p>}
           <div className="manage-roster-header">
             <span>位置</span>
             <span>播出名称</span>
             <span>游戏账号 / ID</span>
             <span>照片 / 当前匹配</span>
+            <span />
           </div>
           {value.players.map((p, i) => (
             <fieldset
@@ -332,7 +353,7 @@ export function TeamForm({
                 value={p.role}
                 onChange={(e) => update(i, { role: e.target.value })}
               >
-                {roles.map((r) => (
+                {rosterRoles.map((r) => (
                   <option key={r}>{r}</option>
                 ))}
               </select>
@@ -373,6 +394,10 @@ export function TeamForm({
                     : "填写游戏账号用于识别"}
                 </small>
               </div>
+              <button type="button" className="button small danger" aria-label={`移除选手 ${i + 1}`} title="从草稿移除选手"
+                onClick={() => onChange({ ...value, players: value.players.filter((_, index) => index !== i) })}>
+                <Trash2 size={14} />
+              </button>
             </fieldset>
           ))}
         </div>
