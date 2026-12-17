@@ -131,6 +131,46 @@ try {
   await until(async () => !!(await state()).production.control, 'control claimed');
   passed('control', 'actual collaboration form claims the disposable service control seat');
 
+  const oldSelection = {
+    gameWindow: '上局:RiotWindowClass:League of Legends.exe', desktopDevice: 'old-speaker',
+    micDevice: 'old-mic', micEnabled: true, outputFps: 60,
+  };
+  const engine = {
+    mode: 'embedded', available: true, running: true, connected: true, version: '32.2.2',
+    streamActive: false, recordActive: false, virtualCamActive: false, sceneName: '', inputs: [],
+    capabilities: { gameWindows: [], audioOutputs: [], audioInputs: [] }, selection: oldSelection,
+  };
+  let submitted;
+  const reportEngine = request => request.fulfill({ json: engine });
+  const setupEngine = request => {
+    submitted = request.request().postDataJSON();
+    engine.selection = submitted;
+    return reportEngine(request);
+  };
+  await page.route('**/api/obs/engine', reportEngine);
+  await page.route('**/api/obs/engine/setup', setupEngine);
+  try {
+    await settingsTask('video');
+    const windowSelect = page.getByLabel('游戏窗口', { exact: true });
+    await page.locator('select[aria-label="游戏窗口"]:enabled').waitFor();
+    for (const [name, value] of [['游戏窗口', oldSelection.gameWindow], ['系统声音', oldSelection.desktopDevice], ['麦克风设备', oldSelection.micDevice]]) {
+      const field = page.getByLabel(name, { exact: true });
+      assert.equal(await field.inputValue(), value);
+      assert.match(await field.locator('option:checked').textContent(), /不可用/);
+    }
+    // Native keyboard navigation only raises change when the visible option really changes.
+    await windowSelect.press('Home');
+    assert.equal(await windowSelect.inputValue(), '');
+    await page.getByRole('button', { name: '应用来源修改', exact: true }).click();
+    await page.getByRole('button', { name: '应用画面与音频', exact: true }).waitFor();
+    assert.deepEqual(submitted, { ...oldSelection, gameWindow: '' });
+    assert.equal(await windowSelect.inputValue(), '');
+    passed('capture-auto', 'unavailable sources stay distinct from defaults; returning to automatic capture preserves disconnected audio choices');
+  } finally {
+    await page.unroute('**/api/obs/engine', reportEngine);
+    await page.unroute('**/api/obs/engine/setup', setupEngine);
+  }
+
   const taskIds = ['data', 'video', 'audio', 'output', 'graphics', 'transitions', 'cinematics', 'vdo', 'resources', 'audience', 'integrations', 'demo', 'collaboration', 'diagnostics', 'appearance'];
   const graphicsTasks = ['身份与品牌', '局内与分析', '赛前倒计时', '选手画面', '原生 HUD', '临场图形'];
   for (const theme of ['dark', 'light']) {

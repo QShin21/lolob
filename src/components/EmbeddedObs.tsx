@@ -224,10 +224,26 @@ export function EmbeddedObs({ section='video',onSection,controlReason='',notify,
           {mode === 'embedded' ? <>
             <div className="engine-section-heading"><h3>{section === 'audio' ? '采集设备' : '游戏画面与声音来源'}</h3><span data-dirty={dirty}>{dirty ? '有未应用修改' : '来源配置'}</span></div>
             <div className="engine-source-fields">
-              {section === 'video' && <label className="field"><span><Monitor size={14} />游戏窗口</span><select aria-label="游戏窗口" value={gameWindow} disabled={!canConfigure} onChange={event => editSelection(() => setGameWindow(event.target.value))}><option value="">自动匹配英雄联盟</option>{options?.gameWindows.map(option => <option key={option.value} value={option.value}>{option.name}</option>)}</select></label>}
-              <label className="field"><span><Volume2 size={14} />系统声音</span><select aria-label="系统声音" value={desktopDevice} disabled={!canConfigure} onChange={event => editSelection(() => setDesktopDevice(event.target.value))}><option value="default">系统默认输出设备</option>{options?.audioOutputs.filter(option => option.value !== 'default').map(option => <option key={option.value} value={option.value}>{option.name}</option>)}</select><small>保留原游戏输出，避免采集 CABLE 混音形成反馈。</small></label>
+              {section === 'video' && <label className="field">
+                <span><Monitor size={14} />游戏窗口</span>
+                <select aria-label="游戏窗口" value={gameWindow} disabled={!canConfigure} onChange={event => editSelection(() => setGameWindow(event.target.value))}>
+                  <SourceOptions selected={gameWindow} choices={options?.gameWindows} fallback={{ value: '', name: '自动匹配英雄联盟' }} unavailable="原窗口暂不可用" />
+                </select>
+              </label>}
+              <label className="field">
+                <span><Volume2 size={14} />系统声音</span>
+                <select aria-label="系统声音" value={desktopDevice} disabled={!canConfigure} onChange={event => editSelection(() => setDesktopDevice(event.target.value))}>
+                  <SourceOptions selected={desktopDevice} choices={options?.audioOutputs} fallback={{ value: 'default', name: '系统默认输出设备' }} unavailable="原设备暂不可用" />
+                </select>
+                <small>保留原游戏输出，避免采集 CABLE 混音形成反馈。</small>
+              </label>
               <label className="engine-mic-toggle"><span>采集解说麦克风<small>使用真实麦克风输入设备</small></span><input aria-label="解说麦克风" type="checkbox" checked={micEnabled} disabled={!canConfigure} onChange={event => editSelection(() => setMicEnabled(event.target.checked))} /></label>
-              {micEnabled && <label className="field"><span><Mic size={14} />麦克风设备</span><select aria-label="麦克风设备" value={micDevice} disabled={!canConfigure} onChange={event => editSelection(() => setMicDevice(event.target.value))}><option value="default">系统默认输入设备</option>{options?.audioInputs.filter(option => option.value !== 'default').map(option => <option key={option.value} value={option.value}>{option.name}</option>)}</select></label>}
+              {micEnabled && <label className="field">
+                <span><Mic size={14} />麦克风设备</span>
+                <select aria-label="麦克风设备" value={micDevice} disabled={!canConfigure} onChange={event => editSelection(() => setMicDevice(event.target.value))}>
+                  <SourceOptions selected={micDevice} choices={options?.audioInputs} fallback={{ value: 'default', name: '系统默认输入设备' }} unavailable="原设备暂不可用" />
+                </select>
+              </label>}
               {section === 'video' && <label className="field"><span>视频输出目标帧率</span><select aria-label="输出帧率" value={outputFps} disabled={!canConfigure} onChange={event => editSelection(() => setOutputFps(Number(event.target.value) as 30 | 60))}><option value={60}>60 帧 / 优先硬件编码</option><option value={30}>30 帧 / 降低显卡负荷</option></select><small>软件编码时引擎采用 30 帧；实际表现见输出统计。</small></label>}
             </div>
             <div className="engine-source-apply" data-blocked={!!sourceBlockReason}><p>{sourceBlockReason || '应用来源会更新引擎配置；启动输出仍需单独操作。'}</p><button className={'button small' + (dirty ? ' primary' : '')} disabled={!canConfigure} onClick={() => void run('setup', '/api/obs/engine/setup', { gameWindow, desktopDevice, micDevice, micEnabled, outputFps }, '游戏捕获与音频设置已应用')}><Save size={14} />{pending === 'setup' ? '正在应用…' : dirty ? '应用来源修改' : '应用画面与音频'}</button></div>
@@ -249,4 +265,18 @@ export function EmbeddedObs({ section='video',onSection,controlReason='',notify,
     </>}
   </section>;
 }
+// A saved value can disappear between games or when a device is unplugged.
+// Keep it selected so choosing the first (automatic/default) option fires change.
+function SourceOptions({ selected, choices = [], fallback, unavailable }: {
+  selected: string; choices?: DeviceOption[]; fallback: DeviceOption; unavailable: string;
+}) {
+  const missing = selected !== fallback.value && !choices.some(option => option.value === selected);
+  return <>
+    <option value={fallback.value}>{fallback.name}</option>
+    {missing && <option value={selected} disabled>{unavailable}</option>}
+    {choices.filter(option => option.value !== fallback.value).map(option =>
+      <option key={option.value} value={option.value}>{option.name}</option>)}
+  </>;
+}
+
 function LayersIcon({ kind }: { kind: string }) { return kind.includes('audio') || kind.includes('wasapi') ? <Volume2 size={13} /> : <Monitor size={13} />; }
