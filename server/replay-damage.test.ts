@@ -11,6 +11,7 @@ const current=JSON.parse(await readFile(new URL('./fixtures/cn-damage-16.21.json
 const patch832=JSON.parse(await readFile(new URL('./fixtures/cn-damage-16.21.832.json',import.meta.url),'utf8'));
 const patch1622=JSON.parse(await readFile(new URL('./fixtures/cn-damage-16.22.json',import.meta.url),'utf8'));
 const patch1623=JSON.parse(await readFile(new URL('./fixtures/cn-damage-16.23.json',import.meta.url),'utf8'));
+const patch1624=JSON.parse(await readFile(new URL('./fixtures/cn-damage-16.24.json',import.meta.url),'utf8'));
 const heroes:DamageHero[]=Array.from({length:10},(_,i)=>({networkId:1073741998+i,champion:`Hero${i}`,team:i<5?'blue':'red',officialTotal:0}));
 const events=fixture.samples.map((s:any)=>({time:s.time,source:s.source,target:s.target,amount:s.amount,type:s.type}));
 function block(id:number,param:number,time:number,payload:number[]=[],secondaryTime=false){
@@ -26,16 +27,17 @@ function chunk(id:number,type:number,blocks:Buffer[],marker=false){
 }
 function replay(extraGameChunk?:Buffer,input=fixture,roster=heroes){
   const version=Buffer.from(input.build),header=Buffer.alloc(15);header.write('RIOT');header.writeUInt16LE(2,4);header[14]=version.length;
-  const newest=input.build===patch1623.build,newer=input.build.startsWith('16.22.'),modern=input.build.startsWith('16.21.');
-  const marker=input.build==='16.21.832.5350'||newer||newest;
-  const [avatar,statsId,damage]=newest?[282,726,840]:newer?[1205,1036,12]:modern?[929,267,978]:[1093,853,359];
-  const keyframe=chunk(1,2,roster.flatMap(h=>[block(avatar,h.networkId,0,[],newest),block(statsId,h.networkId,0,[],newest)]),marker);
-  const game=chunk(1,1,input.samples.map((s:any)=>block(damage,s.param,s.time,s.payload,newest)),marker);
+  const secondary=input.build===patch1623.build||input.build===patch1624.build;
+  const newer=input.build.startsWith('16.22.'),modern=input.build.startsWith('16.21.');
+  const marker=input.build==='16.21.832.5350'||newer||secondary;
+  const [avatar,statsId,damage]=input.build===patch1624.build?[36,608,128]:secondary?[282,726,840]:newer?[1205,1036,12]:modern?[929,267,978]:[1093,853,359];
+  const keyframe=chunk(1,2,roster.flatMap(h=>[block(avatar,h.networkId,0,[],secondary),block(statsId,h.networkId,0,[],secondary)]),marker);
+  const game=chunk(1,1,input.samples.map((s:any)=>block(damage,s.param,s.time,s.payload,secondary)),marker);
   const events=input.samples;
   const stats=roster.map(h=>({SKIN:h.champion,TEAM:h.team==='blue'?100:200,
     TOTAL_DAMAGE_TAKEN:Math.floor(events.filter((e:any)=>e.target===h.networkId).reduce((sum:number,e:any)=>sum+e.amount,0)),
     TOTAL_DAMAGE_DEALT_TO_CHAMPIONS:Math.floor(events.filter((e:any)=>e.source===h.networkId).reduce((sum:number,e:any)=>sum+e.amount,0))}));
-  const footer=Buffer.from(JSON.stringify({gameLength:newer||newest?3000000:modern?600000:200000,statsJson:JSON.stringify(stats)})),size=Buffer.alloc(4);size.writeUInt32LE(footer.length);
+  const footer=Buffer.from(JSON.stringify({gameLength:newer||secondary?3000000:modern?600000:200000,statsJson:JSON.stringify(stats)})),size=Buffer.alloc(4);size.writeUInt32LE(footer.length);
   return Buffer.concat([header,version,keyframe,game,...extraGameChunk?[extraGameChunk]:[],Buffer.alloc(256),footer,size]);
 }
 test('captured CN packets decode physical, magic and true damage with exact source and target',()=>{
@@ -87,19 +89,41 @@ test('16.22 captured damage validates real packet types and exact-build replay c
   assert.equal(damageBuildCompatible('cn-16.22.834.9083','16.22.836.1077'),false);
 });
 
-test('16.23 ROFL validates its two identity packets, secondary time and official terminal damage',async()=>{
+for (const patch of [patch1623,patch1624])
+test(`${patch.build} ROFL validates its two identity packets, secondary time and official terminal damage`,async()=>{
   const roster=heroes.map((h,i)=>({...h,networkId:1073742161+i,champion:`Hero${i%5}`}));
-  const bytes=replay(undefined,patch1623,roster);
+  const bytes=replay(undefined,patch,roster);
   const index=await parseReplayDamage(bytes);
   assert.deepEqual(index.heroes.map(h=>[h.networkId,h.team,h.champion]),roster.map(h=>[h.networkId,h.team,h.champion]));
-  assert.equal(index.damageEvents.length,patch1623.samples.length);
-  const times=patch1623.samples.map((s:{time:number})=>s.time).sort((a:number,b:number)=>a-b);
+  assert.equal(index.damageEvents.length,patch.samples.length);
+  const times=patch.samples.map((s:{time:number})=>s.time).sort((a:number,b:number)=>a-b);
   assert(index.damageEvents.every((e,i)=>Math.abs(e.time-times[i])<.001));
-  assert(damageBuildCompatible(`cn-${patch1623.build}`,index.build));
-  assert.equal(damageBuildCompatible('cn-16.23.840.0000',index.build),false);
+  assert(damageBuildCompatible(`cn-${patch.build}`,index.build));
+  assert.equal(damageBuildCompatible(`cn-${patch.build.slice(0,-1)}0`,index.build),false);
+  const other=patch===patch1624?patch1623:patch1624;
+  assert.equal(damageBuildCompatible(`cn-${other.build}`,index.build),false);
+  const first=patch.samples[0];
+  assert.equal(index.at(first.source,0)?.toChampions,0);
+  assert(index.at(first.source,index.duration)!.toChampions!>=first.amount);
+  assert.equal(index.at(first.source,0)?.toChampions,0);
+  const badTotals=structuredClone(patch);
+  badTotals.samples[0].amount+=10;
+  await assert.rejects(parseReplayDamage(replay(undefined,badTotals,roster)),/与官方赛后数据不一致/);
   const mismatchedRoster=Buffer.from(bytes);
   mismatchedRoster.writeUInt16LE(1036,15+Buffer.byteLength(index.build)+18+19+13);
   await assert.rejects(parseReplayDamage(mismatchedRoster),/英雄标识/);
+});
+
+test('16.24 rejects malformed or cross-build packet 128 payloads',()=>{
+  for(const sample of patch1624.samples){
+    const packet={id:128,param:sample.param,time:sample.time,payload:Uint8Array.from(sample.payload)};
+    assert.equal(decodeDamageBlock(packet,patch1623.build),undefined);
+    for(let end=0;end<packet.payload.length;end++){
+      assert.throws(()=>decodeDamageBlock({...packet,payload:packet.payload.subarray(0,end)},patch1624.build),/truncated/);
+    }
+  }
+  // Selector zero reads a target varuint32. Encoded byte 0 maps to 203, with continuation set.
+  assert.throws(()=>decodeDamageBlock({id:128,param:0,time:10,payload:new Uint8Array(9)},patch1624.build),/overflow/);
 });
 
 test('16.21 captured damage matches native deserialization for all three damage types and proxy targets',()=>{

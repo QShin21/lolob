@@ -30,3 +30,40 @@ $unknown=$select.Invoke($null,@('6CA9446AC4E65A311CB0796B72A459097CDF912A337619D
   assert.equal(result.latest,'cn-16.23.840.6595');assert.equal(result.latestHeroes,0x1cd0b70);
   assert.equal(result.latestBuffDuration,0x20);assert.equal(result.latestSpellReadyAt,0x3c);
 });
+
+test('CN 16.24 selects the exact replay layout and retains absolute buff deadlines across seeks', {skip:process.platform!=='win32'}, async()=>{
+  const script=`
+$ErrorActionPreference='Stop'
+Add-Type -Path './scripts/native/observer-reader.cs'
+$select=[RiftCastObserverReader].GetMethod('SelectLayout',[Reflection.BindingFlags]'NonPublic,Static')
+$hash='D47821F560DC6C217695A62CC542C79FE9E54DE44634C0264DF2302AAAAFB0B8'
+$layout=$select.Invoke($null,@($hash))
+$unknown=$select.Invoke($null,@($hash.Substring(0,63)+'0'))
+$deadlines=@(0x6923bd2cL,0x6063bf6cL,0x7af3bef6L,0x2f7bbebeL) | ForEach-Object { $layout.DecodeExpiry.Invoke([uint32]$_) }
+$rejected=0
+foreach($bits in @(0xd5db69b2L,0xd5db67b2L)) {
+  try {$null=$layout.DecodeExpiry.Invoke([uint32]$bits)} catch {$rejected++}
+}
+@{
+  profile=$layout.Profile; unknown=($null -eq $unknown); deadlines=$deadlines; rejected=$rejected
+  globals=@($layout.GameTime,$layout.Heroes,$layout.Minions,$layout.Scores,$layout.Objectives,$layout.Turrets)
+  identity=@($layout.Champion,$layout.Team,$layout.NetworkId,$layout.Runes)
+  vitals=@($layout.Health,$layout.MaxHealth,$layout.Resource,$layout.MaxResource,$layout.Level,$layout.Experience)
+  economy=@($layout.CurrentGold,$layout.TotalGold,$layout.Vision)
+  timers=@($layout.Spells,$layout.SpellReadyAt,$layout.SpellDuration,$layout.BuffStart,$layout.BuffEnd,$layout.BuffDuration)
+  position=@($layout.PositionX,$layout.PositionZ)
+} | ConvertTo-Json -Compress
+`;
+  const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:20000});
+  const layout=JSON.parse(stdout);
+  assert.equal(layout.profile,'cn-16.24.847.6386');
+  assert.equal(layout.unknown,true);
+  assert.deepEqual(layout.globals,[0x1cc03c8,0x1cb6130,0x1cb6170,0x1cb61e0,0x1cb6058,0x1cc0108]);
+  assert.deepEqual(layout.identity,[0x38b8,0x154,0x78,0x43e0]);
+  assert.deepEqual(layout.vitals,[0x928,0x950,0x238,0x260,0x40a8,0x4080]);
+  assert.deepEqual(layout.economy,[0x2058,0x2080,0x4850]);
+  assert.deepEqual(layout.timers,[0x33b0,0x38,0x7c,0x2620,0x2628,0]);
+  assert.deepEqual(layout.position,[0xf0,0xf8]);
+  [581.28864,1610.60364,1732.64832,1852.91553].forEach((value,i)=>assert(Math.abs(layout.deadlines[i]-value)<.001));
+  assert.equal(layout.rejected,2);
+});

@@ -12,7 +12,7 @@ import { stylePackFixture } from './style-pack-fixture.mjs';
 import { checkDeletedAfterRestart, checkStyleDeletion } from './style-deletion-checks.mjs';
 import { reportFixture, amounts, counts } from './report-093-fixture.mjs';
 
-const version = '2.1.0';
+const version = '2.1.1';
 const defaultPack = 'qinghua-celestial';
 const damage = [12400, 7600, 16900, 14000, 4300, 29600, 16000, 15200, 24700, 5000];
 const damageTypes = [6400, 5000, 1000];
@@ -241,7 +241,7 @@ async function main() {
   const sourceRevision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const dir = path.resolve('verification-output', `release-${version}`);
   await mkdir(dir, { recursive: true });
-  const sandbox = await mkdtemp(path.join(tmpdir(), 'riftcast-210-package-'));
+  const sandbox = await mkdtemp(path.join(tmpdir(), 'riftcast-211-package-'));
   const appRoot = path.join(sandbox, 'app'), userData = path.join(sandbox, 'user');
   // The portable build uses the same executable name that the legacy updater restarts.
   const data = path.join(userData, 'data'), executable = path.join(appRoot, 'RiftCast.exe');

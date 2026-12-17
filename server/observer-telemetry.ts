@@ -59,7 +59,9 @@ export function mergeObserverTelemetry(data: Json, sample: Json, now = Date.now(
   if(Array.isArray(sample.neutralObjectives))data._observerObjectives={gameTime:sample.gameTime,sampledAt:sample.sampledAt,validForMs:3000,profile:sample.profile,objectives:sample.neutralObjectives};
   for(const {api,memory:m} of pairs) {
     const stamp={source:'memory',gameTime:sample.gameTime,sampledAt:sample.sampledAt,validForMs:3000};
-    Object.assign(api,{health:m.health,maxHealth:m.maxHealth,resource:m.resource,maxResource:m.maxResource,
+    // Bonus health from purchases can appear in memory during the respawn countdown.
+    const health=api.isDead===true&&api.respawnTimer>0&&nonnegative(m.health)?0:m.health;
+    Object.assign(api,{health,maxHealth:m.maxHealth,resource:m.resource,maxResource:m.maxResource,
       resourceType:energy.has(m.champion)?'ENERGY':otherResource.has(m.champion)?'OTHER':'MANA',
       totalGold:m.totalGold,currentGold:m.currentGold,ultimate:m.spells[3],_observerStamp:stamp});
     if(object(m.scores)&&['kills','deaths','assists','creepScore'].every(k=>Number.isInteger(m.scores[k])&&m.scores[k]>=0)&&

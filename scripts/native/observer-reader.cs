@@ -15,7 +15,7 @@ public sealed class RiftCastObserverReader : IDisposable {
     // Keep previous builds explicit so a patch never reuses another build's offsets.
     sealed class Layout {
         public string Profile = "cn-16.20.824.8524";
-        public bool EncodedBuffExpiry;
+        public Func<uint,float> DecodeExpiry;
         public int BuffDuration, BuffStacks = 0x38, BuffName = 8;
         public int SpellReadyAt = 0x30, SpellDuration = 0x74;
         public int GameTime = 0x1efa788;
@@ -45,6 +45,17 @@ public sealed class RiftCastObserverReader : IDisposable {
     }
     static Layout SelectLayout(string hash) {
         if(hash=="EE3C887B4579AEAB12CA77B2A43CC1CC3411A8AA30BC43D2DFEA856F6CE497C8")return new Layout();
+        if(hash=="D47821F560DC6C217695A62CC542C79FE9E54DE44634C0264DF2302AAAAFB0B8")return new Layout {
+            Profile="cn-16.24.847.6386", DecodeExpiry=DecodeBuffExpiry1624, BuffStacks=0x38, BuffName=0x60,
+            SpellReadyAt=0x38, SpellDuration=0x7c,
+            GameTime=0x1cc03c8, Heroes=0x1cb6130, Minions=0x1cb6170,
+            Scores=0x1cb61e0, Objectives=0x1cb6058, Turrets=0x1cc0108,
+            Champion=0x38b8, Team=0x154, NetworkId=0x78,
+            Health=0x928, MaxHealth=0x950, Resource=0x238, MaxResource=0x260,
+            Level=0x40a8, Experience=0x4080, CurrentGold=0x2058, TotalGold=0x2080,
+            Vision=0x4850, Spells=0x33b0, BuffStart=0x2620, BuffEnd=0x2628,
+            Runes=0x43e0, PositionX=0xf0, PositionZ=0xf8,
+        };
         if(hash=="D98CCE8AD7863925C3B85D19A2F7C573506B08A738B5547A37697838E6060A5E")return new Layout {
             Profile="cn-16.23.840.6595", BuffDuration=0x20, BuffStacks=0x38, BuffName=0x60,
             SpellReadyAt=0x3c, SpellDuration=0x80,
@@ -70,7 +81,7 @@ public sealed class RiftCastObserverReader : IDisposable {
         if(hash=="6CA9446AC4E65A311CB0796B72A459097CDF912A337619D1D1FD207E01AEDD6F" || hash=="8DD49307106F45F65288425CE5291B9DE4D0AD50E721D9255C0F63B888BAF0EE") {
             bool patch832=hash=="8DD49307106F45F65288425CE5291B9DE4D0AD50E721D9255C0F63B888BAF0EE";
             return new Layout {
-            Profile=patch832?"cn-16.21.832.5350":"cn-16.21.829.9102", EncodedBuffExpiry=true, SpellReadyAt=0x38, SpellDuration=0x80,
+            Profile=patch832?"cn-16.21.832.5350":"cn-16.21.829.9102", DecodeExpiry=DecodeBuffExpiry, SpellReadyAt=0x38, SpellDuration=0x80,
             GameTime=patch832?0x1c87618:0x1c88618,
             Heroes=patch832?0x1c7afb0:0x1c7bfb0,
             Minions=patch832?0x1c7aff0:0x1c7bff0,
@@ -106,13 +117,23 @@ public sealed class RiftCastObserverReader : IDisposable {
             float from=Range(buff+0x18,0,200000), duration=Range(buff+layout.BuffDuration,0,1000000);
             return from+duration;
         }
-        if(!layout.EncodedBuffExpiry)return Float(buff+0x1c);
-        return DecodeBuffExpiry(BitConverter.ToUInt32(Read(buff+0x1c,4),0));
+        if(layout.DecodeExpiry==null)return Float(buff+0x1c);
+        return layout.DecodeExpiry(BitConverter.ToUInt32(Read(buff+0x1c,4),0));
+    }
+    static float DecodeBuffExpiry1624(uint bits) {
+        // A seek shortens +0x20 to the duration left at the keyframe, but +0x18 still
+        // holds the original start. Use the absolute end from +0x1c (RVA 0x709010).
+        const uint mask=0x72995e27;
+        unchecked {bits=RotateLeft(RotateLeft(bits+mask,1)^mask,12)^mask;}
+        return FiniteBuffExpiry(bits);
     }
     static float DecodeBuffExpiry(uint bits) {
         // Inverse of the 16.21 BuffInstance expiry setter at RVA 0x732bd8.
         // Decode the copied four bytes locally; the observer process remains read-only.
         unchecked {bits=RotateLeft(bits^0x496e69c7,4)^0x496e69c7;bits=RotateLeft(bits-0x7fefb89b,18)-0x0b5af6f5;}
+        return FiniteBuffExpiry(bits);
+    }
+    static float FiniteBuffExpiry(uint bits) {
         float value=BitConverter.ToSingle(BitConverter.GetBytes(bits),0);
         // Permanent cosmetic/system buffs use very distant finite expiry times.
         if(float.IsNaN(value)||float.IsInfinity(value))throw new InvalidDataException("buff-expiry");

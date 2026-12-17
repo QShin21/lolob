@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { api, apiRoot, assertAssets, findRelease, gh, repository } from './release-api-093.mjs';
 
-const version = '2.1.0', tag = `v${version}`;
-const title = '观澜 2.1.0 ·「墨与信号」界面重做';
+const version = '2.1.1', tag = `v${version}`;
+const title = '观澜 2.1.1 · 国服 16.24 观战与回放适配';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const evidence = path.join(root, 'verification-output');
 const releaseEvidence = path.join(evidence, `release-${version}`);
@@ -19,7 +19,7 @@ const prefix = `GuanLan-${version}`;
 const setupName = `RiftCast-${version}-Setup-x64.exe`;
 const portableName = `${prefix}-Windows-x64.zip`;
 const manualName = `${prefix}-User-Manual.pdf`;
-const manualSource = `docs/user-manual-${version}/观澜-${version}-用户使用手册.pdf`;
+const manualSource = 'docs/user-manual-2.1.0/观澜-2.1.0-用户使用手册.pdf';
 const artifactNames = [
   setupName, `${setupName}.blockmap`, portableName, manualName,
   ...['glacier-aurora', 'regalia', 'neon-pulse', 'vermilion-ink', 'porcelain-racing', 'qinghua-celestial']
@@ -132,7 +132,7 @@ function assertBranchTip(sha) {
 
 async function main() {
   const flags = process.argv.slice(2);
-  assert.ok(flags.length === 0 || flags.length === 1 && flags[0] === '--preflight', 'Usage: publish-release-210.mjs [--preflight]');
+  assert.ok(flags.length === 0 || flags.length === 1 && flags[0] === '--preflight', 'Usage: publish-release-211.mjs [--preflight]');
   const sha = git(['rev-parse', 'HEAD']);
   assert.equal((await json(path.join(root, 'package.json'))).version, version);
   const reportCount = await verifySourceEvidence(sha);
@@ -218,7 +218,7 @@ async function main() {
   }
   assert.equal(latest.id, published.id, 'Verified release did not become latest');
 
-  const downloaded = await mkdtemp(path.join(tmpdir(), 'riftcast-210-download-'));
+  const downloaded = await mkdtemp(path.join(tmpdir(), 'riftcast-211-download-'));
   try {
     gh(['release', 'download', tag, '--repo', repository, '--pattern', manualName, '--dir', downloaded]);
     assert.deepEqual(await describeAsset(path.join(downloaded, manualName)), { ...manual, name: manualName });

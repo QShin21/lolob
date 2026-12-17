@@ -84,6 +84,17 @@ test('join reordered objects by champion and side; preserve equipment slot throu
  assert.equal(bottomEquipment(p,{3157:{gold:3250},1001:{gold:300}})[0].slot,3);
  assert.equal(p.experience,40);assert.equal(p.maxExperience,480);
 });
+test('a dead observer target has an empty health bar until respawn even after bonus health is granted',()=>{
+ const {data,sample}=fixture();
+ const player=data.allPlayers[0];
+ Object.assign(player,{isDead:true,respawnTimer:1.65});
+ assert(mergeObserverTelemetry(data,sample,now));
+ const dead=normalizeLive(data,[]).players[0];
+ assert.equal(dead.health,0);assert.equal(dead.maxHealth,800);assert.equal(dead.respawnAt,121.65);
+ Object.assign(player,{isDead:false,respawnTimer:0});
+ assert(mergeObserverTelemetry(data,sample,now));
+ assert.equal(normalizeLive(data,[]).players[0].health,600);
+});
 test('reject partial, duplicate, different-level and stale samples before mutating API data',()=>{
  for(const mutate of [(s:any)=>s.players.pop(),(s:any)=>s.players[0]=s.players[1],(s:any)=>s.players[0].level=5,(s:any)=>s.gameTime=124,(s:any)=>s.sampledAt=new Date(now-4000).toISOString()]){
   const {data,sample}=fixture(),original=structuredClone(data);mutate(sample);assert.equal(mergeObserverTelemetry(data,sample,now),false);assert.deepEqual(data,original);

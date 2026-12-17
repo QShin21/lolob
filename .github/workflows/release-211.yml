@@ -1,4 +1,4 @@
-name: GuanLan 2.1.0 Release
+name: GuanLan 2.1.1 Release
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-2.1.0
+  group: release-2.1.1
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
           cache: npm
       - name: Verify version, platform and exact new revision
         run: |
-          node -e "const a = require('node:assert/strict'); a.equal(require('./package.json').version, '2.1.0'); a.equal(process.platform, 'win32'); a.equal(process.arch, 'x64')"
+          node -e "const a = require('node:assert/strict'); a.equal(require('./package.json').version, '2.1.1'); a.equal(process.platform, 'win32'); a.equal(process.arch, 'x64')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git fetch origin refs/heads/new:refs/remotes/origin/new
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -44,9 +44,9 @@ jobs:
       - name: Windows tests including the OCR worker
         timeout-minutes: 15
         run: |
-          New-Item -ItemType Directory -Force verification-output/release-2.1.0 | Out-Null
+          New-Item -ItemType Directory -Force verification-output/release-2.1.1 | Out-Null
           $tests = @(Get-ChildItem server -File -Filter '*.test.ts' | ForEach-Object FullName)
-          node --import tsx --test --test-concurrency=1 @tests 2>&1 | Tee-Object verification-output/release-2.1.0/tests.txt
+          node --import tsx --test --test-reporter=tap --test-concurrency=1 @tests 2>&1 | Tee-Object verification-output/release-2.1.1/tests.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify the Windows update handoff and relaunch
         run: npm run verify:update
@@ -150,7 +150,7 @@ jobs:
       - name: Verify teamfights, objectives and third report page
         run: ./scripts/ci-retry.ps1 node scripts/verify-combat-112.mjs
       - name: Check verification reports and committed manual
-        run: node scripts/publish-release-210.mjs --preflight
+        run: node scripts/publish-release-211.mjs --preflight
       - name: Select the runner's Windows x64 MinGW compiler
         run: |
           $compiler = 'C:/mingw64/bin/g++.exe'
@@ -162,22 +162,22 @@ jobs:
       - name: Verify the installed executable, uninstaller and shortcuts
         run: ./scripts/install-local-release.ps1 -SkipLaunch
       - name: Smoke-test the isolated packaged application
-        run: ./scripts/ci-retry.ps1 node scripts/verify-packaged-report-210.mjs
+        run: ./scripts/ci-retry.ps1 node scripts/verify-packaged-report-211.mjs
       - name: Upload and verify the draft, then publish as latest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/publish-release-210.mjs
+        run: node scripts/publish-release-211.mjs
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: verification-2.1.0
+          name: verification-2.1.1
           retention-days: 30
           path: |
             verification-output/**/*.json
             verification-output/**/*.png
-            verification-output/release-2.1.0/tests.txt
-            verification-output/release-2.1.0/packaged-startup.log
-            verification-output/release-2.1.0/release-notes.md
-            release/2.1.0/release-manifest.json
-            release/2.1.0/SHA256SUMS.txt
+            verification-output/release-2.1.1/tests.txt
+            verification-output/release-2.1.1/packaged-startup.log
+            verification-output/release-2.1.1/release-notes.md
+            release/2.1.1/release-manifest.json
+            release/2.1.1/SHA256SUMS.txt

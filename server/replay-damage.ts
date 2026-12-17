@@ -5,6 +5,7 @@ import { decodeCnDamageParameters } from './protocol/cn-16.20-damage';
 import { decodeCn1621DamageParameters } from './protocol/cn-16.21-damage';
 import { decodeCn1622DamageParameters } from './protocol/cn-16.22-damage';
 import { decodeCn1623DamageParameters } from './protocol/cn-16.23-damage';
+import { decodeCn1624DamageParameters } from './protocol/cn-16.24-damage';
 
 export const DAMAGE_BUILD = '16.20.824.8524';
 type DamageProtocol = {
@@ -28,6 +29,9 @@ const damageProtocols = new Map<string,DamageProtocol>([
   ['16.23.840.6595', {build:'16.23.840.6595', packet:840, secondaryTime:true, includeFriendlyDamage:true,
     replay:{avatar:282,stats:726,chunkMarker:4},
     decode:decodeCn1623DamageParameters, target:4, source:3, amount:9, type:2}],
+  ['16.24.847.6386', {build:'16.24.847.6386', packet:128, secondaryTime:true, includeFriendlyDamage:true,
+    replay:{avatar:36,stats:608,chunkMarker:4},
+    decode:decodeCn1624DamageParameters, target:0, source:3, amount:7, type:1}],
 ]);
 export const damageProtocolForProfile = (profile:unknown) =>
   typeof profile==='string'&&profile.startsWith('cn-')?damageProtocols.get(profile.slice(3)):undefined;
@@ -51,7 +55,7 @@ export function* damageBlocks(data: Uint8Array, secondaryTime = false): Generato
     need(marker&128?1:4);
     if(marker&128)time+=b[cursor++]/1000;else{time=b.readFloatLE(cursor);cursor+=4;}
     if(!Number.isFinite(time)||time<0||time>200000)throw Error('观战时间无效');
-    // CN 16.23 chunks add an independent time field when either low flag is set.
+    // CN 16.23 and 16.24 add an independent time field when either low flag is set.
     if(secondaryTime&&marker&3){
       need(4);const secondary=b.readFloatLE(cursor);cursor+=4;
       if(!Number.isFinite(secondary)||secondary<0||secondary>200000)throw Error('观战分片辅助时间无效');
