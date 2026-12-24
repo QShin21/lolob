@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>观澜 · 中转状态</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.6 system-ui;--accent:light-dark(#006455,#64dbc6)}
+body{margin:4vh auto;padding:0 1.2rem;max-width:44rem}
+header,section{padding:1rem 0;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+h1,h2,p{margin:.35rem 0}h1{font-size:1.65rem}h2{font-size:1.1rem}
+strong,.ok{color:var(--accent)}.warn{color:light-dark(#865500,#f9cb72)}.fail{color:light-dark(#ae2737,#ff9da7)}
+button{margin:.3rem .4rem .3rem 0;border:1px solid var(--accent);border-radius:.45rem;background:transparent;color:var(--accent);padding:.35em 1em;font:inherit;cursor:pointer}
+code,h1{overflow-wrap:anywhere}code{user-select:all}ul{list-style:none;padding:0;margin:.4rem 0}
+</style>
+<header><strong>观澜 · 中转状态</strong><h1 id="machine">正在读取…</h1><p id="roles"></p></header>
+<section><p id="entry"></p><p id="turn"></p><p id="traffic"></p></section>
+<section><h2>连接码</h2><p>仅在主控端导入，请勿分享或录屏。</p>
+<button id="show">显示</button><button id="copy" hidden>复制</button><p><code id="code">••••••••</code></p></section>
+<section><h2>本机自检</h2><ul id="checks"></ul><p id="notice"></p></section>
+<p id="update"></p>
+<script>
+const el=id=>document.getElementById(id)
+async function refresh(){
+ try{
+  const s=await (await fetch('/api/status')).json()
+  el('machine').textContent=s.name
+  el('roles').textContent=s.roles.join(' · ')
+  el('entry').textContent=s.roles.includes('网页入口')?'主控端'+(s.hostOnline?'在线':'离线')+'　在线远端 '+s.remotes:''
+  el('turn').textContent=s.roles.includes('媒体中转')?'媒体中转'+(s.turnListening?'监听正常':'未监听')+'　公网地址 '+(s.publicAddress||'待解析'):''
+  el('traffic').textContent=s.turnListening?'活动分配 '+s.allocations+'　上行 '+s.upload.toLocaleString()+' 字节　下行 '+s.download.toLocaleString()+' 字节':''
+  el('checks').replaceChildren(...s.checks.map(c=>{
+   const li=document.createElement('li')
+   li.className=c.level
+   li.textContent=({ok:'通过',warn:'注意',fail:'失败'})[c.level]+'　'+c.detail
+   return li
+  }))
+  el('notice').textContent=s.notice
+  el('update').textContent='更新于 '+new Date().toLocaleTimeString()
+ }catch{el('update').textContent='无法读取本机状态，正在重试…'}
+ setTimeout(refresh,2000)
+}
+el('show').onclick=async()=>{
+ const reveal=el('copy').hidden
+ el('show').disabled=true
+ try{
+  if(reveal){
+   const r=await fetch('/api/code',{headers:{'X-Guanlan-Local':'1'}})
+   if(!r.ok)throw Error()
+   el('code').textContent=await r.text()
+  }else el('code').textContent='••••••••'
+  el('copy').hidden=!reveal
+  el('copy').textContent='复制'
+  el('show').textContent=reveal?'隐藏':'显示'
+ }catch{el('code').textContent='无法读取，请使用回环 IP 地址打开状态页。'}
+ finally{el('show').disabled=false}
+}
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(el('code').textContent);el('copy').textContent='已复制'}
+ catch{el('copy').textContent='请手动复制'}
+}
+refresh()
+</script>
+</html>
