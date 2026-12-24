@@ -6,8 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { browserExecutable } from './browser-executable.mjs';
 
 const version = process.argv[2] ?? '2.1.0';
-assert.ok(['2.1.0', '2.1.2'].includes(version), 'Choose the manual revision to render');
-const expanded = version === '2.1.2';
+assert.ok(['2.1.0', '2.1.2', '2.2.0'].includes(version), 'Choose the manual revision to render');
+const expanded = version !== '2.1.0';
+const pageCount = { '2.1.0': 47, '2.1.2': 49, '2.2.0': 51 }[version];
 const root = path.resolve('docs', `user-manual-${version}`);
 const evidence = path.resolve('verification-output', `user-manual-${version}`);
 const name = `观澜-${version}-用户使用手册`;
@@ -30,7 +31,7 @@ try {
   const directory = page.locator('#p2 table a');
   assert.equal(await directory.count(), 8);
   const links = await directory.evaluateAll(items => items.map(a => a.getAttribute('href')));
-  assert.deepEqual(links, ['#p3', '#p4', '#p8', '#p16', '#p22', '#p31', '#p39', expanded ? '#p46' : '#p44']);
+  assert.deepEqual(links, ['#p3', '#p4', '#p8', '#p16', '#p22', '#p31', '#p39', `#p${pageCount - 3}`]);
   for (const [index, link] of links.entries()) {
     assert.equal(await page.locator(link).count(), 1, link);
     await directory.nth(index).click();
@@ -75,7 +76,7 @@ try {
   }
   await writeFile(path.join(evidence, 'layout.json'), JSON.stringify({ pages, links, unresolvedLinks, mobile }, null, 2) + '\n');
   assert.deepEqual(unresolvedLinks, []);
-  assert.equal(pages.length, expanded ? 49 : 47);
+  assert.equal(pages.length, pageCount);
   assert.deepEqual(pages.filter(item => item.overlap || item.horizontalOverflow), []);
   for (const [i, item] of pages.entries()) {
     assert.equal(item.pageNumber, `${String(i + 1).padStart(2, '0')} / ${pages.length}`);
