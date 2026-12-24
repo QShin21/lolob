@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useConfigDraft } from "../useConfigDraft";
 import type { StateContext } from "../../shared/types";
 import { getTeam } from "../lib";
@@ -14,7 +14,7 @@ const emptyInterview = {
   topic: "赛后采访",
   dock: "left" as const,
 };
-export function GraphicControls({ state, send, notify }: StateContext) {
+export function GraphicControls({ state, send, notify, onDirty }: StateContext & { onDirty?: (dirty: boolean) => void }) {
   const editor = useConfigDraft(
     {
       interview: state.overlay.interview ?? emptyInterview,
@@ -29,6 +29,7 @@ export function GraphicControls({ state, send, notify }: StateContext) {
   const { interview, view } = editor.draft,
     dirty = editor.dirty,
     [busy, setBusy] = useState(false);
+  useEffect(() => onDirty?.(dirty), [dirty]);
   const setInterview = (value: typeof interview) =>
       editor.setDraft((d) => ({ ...d, interview: value })),
     setView = (value: typeof view) =>

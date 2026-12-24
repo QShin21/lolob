@@ -992,7 +992,7 @@ function IncidentTask(ctx: TaskContext) {
   );
 }
 
-function RundownTask(ctx: TaskContext) {
+export function RundownTask(ctx: TaskContext) {
   const { state, send, notify, status, busy, command, obs, run } = ctx,
     p = state.production!,
     currentKey = productionKey(state),

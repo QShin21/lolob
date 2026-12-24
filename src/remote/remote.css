@@ -1,0 +1,182 @@
+/* 观澜 2.1 · remote collaboration page. Built from the shared tokens and components only. */
+.remote-notice-page { display: grid; place-items: center; min-height: 100dvh; padding: 24px; }
+.remote-notice-page > section { display: grid; justify-items: center; gap: 12px; max-width: 46ch; text-align: center; }
+.remote-notice-page h1 { font-size: var(--gl-fs-title); }
+.remote-notice-page p { color: var(--gl-text-2); text-wrap: pretty; }
+.remote-notice-page .button { margin-top: 8px; }
+.remote-spinner { width: 20px; height: 20px; border: 2px solid var(--gl-line-strong); border-top-color: var(--gl-text); border-radius: 50%; animation: gl-spin 900ms linear infinite; }
+@media (prefers-reduced-motion: reduce) { .remote-spinner { animation-duration: 3s; } }
+
+/* ── Before joining ── */
+.remote-join { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: center; gap: 48px; width: min(100%, 980px); min-height: 100dvh; margin: 0 auto; padding: 24px; }
+.remote-join-match { display: grid; justify-items: start; gap: 12px; min-width: 0; }
+.remote-join-match h1 { font-size: var(--gl-fs-display); overflow-wrap: anywhere; text-wrap: balance; }
+.remote-join-match p { color: var(--gl-text-2); text-wrap: pretty; }
+.remote-join-match .remote-identity-line { color: var(--gl-text); font-size: var(--gl-fs-lg); overflow-wrap: anywhere; }
+.remote-join-devices { display: grid; gap: 16px; padding: 20px; }
+.remote-join-devices h2 { font-size: var(--gl-fs-lg); }
+.remote-join-devices footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
+.remote-join-button { min-width: 120px; min-height: var(--gl-h-large); }
+.remote-join-hint { margin-top: -8px; text-align: right; }
+
+.remote-devices { display: grid; gap: 16px; }
+.remote-device { display: grid; gap: 8px; }
+.remote-device select { width: 100%; min-width: 0; }
+.remote-device small { color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.remote-output { display: flex; gap: 8px; min-width: 0; }
+.remote-devices .gl-callout > div { flex: 1; min-width: 0; }
+.remote-check { display: flex; align-items: flex-start; gap: 10px; min-height: 32px; color: var(--gl-text); font-size: var(--gl-fs-sm); cursor: pointer; }
+.remote-check input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; }
+.remote-check small { display: block; color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.remote-level { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: var(--gl-well); }
+.remote-level > span { display: block; height: 100%; border-radius: 3px; background: var(--gl-pvw); transform: scaleX(0); transform-origin: left; }
+
+/* ── Desk ── */
+.remote-desk > main, .remote-desk > aside { position: relative; }
+.remote-desk { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); height: 100dvh; }
+.remote-desk[data-sidebar="true"] { grid-template-columns: minmax(0, 1fr) 312px; }
+.remote-desk > .remote-topbar { grid-column: 1 / -1; grid-row: 1; }
+.remote-desk > .remote-banner { grid-column: 1 / -1; }
+.remote-desk > main { grid-column: 1; grid-row: 3; display: flex; flex-direction: column; gap: var(--gl-gap); min-width: 0; min-height: 0; padding: 0 0 var(--gl-gap) var(--gl-gap); }
+.remote-desk[data-sidebar="false"] > main { padding-right: var(--gl-gap); }
+.remote-desk > aside { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; gap: 20px; min-height: 0; margin: 0 var(--gl-gap) var(--gl-gap); padding: 16px; overflow-y: auto; border-radius: var(--gl-r-panel); background: var(--gl-panel); }
+
+.remote-topbar { display: flex; align-items: center; gap: 16px; min-width: 0; min-height: var(--gl-topbar); padding: 0 12px 0 16px; }
+.remote-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.remote-brand strong { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.remote-link-status { display: inline-flex; align-items: center; gap: 7px; flex: none; color: var(--gl-text-2); font-size: var(--gl-fs-xs); }
+.remote-topbar nav { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
+.remote-banner { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0 var(--gl-gap) var(--gl-gap); padding: 4px 12px; border-radius: var(--gl-r-control); background: var(--gl-warn-wash); color: var(--gl-warn); font-size: var(--gl-fs-sm); }
+.remote-banner > span { flex: 1; min-width: 0; }
+
+.remote-picture { position: relative; display: grid; place-items: center; min-width: 0; overflow: hidden; border-radius: var(--gl-r-panel); background: var(--gl-media); color: var(--gl-on-media); }
+.remote-picture > video { width: 100%; height: 100%; object-fit: contain; }
+.remote-picture > video, .remote-picture > p { grid-area: 1 / 1; }
+.remote-picture > p { z-index: 1; padding: 8px 14px; border-radius: var(--gl-r-control); background: rgb(5 6 7 / .72); font-size: var(--gl-fs-md); }
+.remote-picture[data-dim="true"] > video { opacity: .4; }
+.remote-delay { position: absolute; top: 10px; right: 10px; padding: 3px 8px; border-radius: var(--gl-r-chip); background: rgb(5 6 7 / .66); font-size: var(--gl-fs-xs); }
+.remote-desk-commentator .remote-picture { flex: 1; min-height: 0; }
+
+.remote-score { display: flex; align-items: center; justify-content: center; gap: 14px; min-width: 0; min-height: 44px; }
+.remote-score > b { font-size: var(--gl-fs-xl); white-space: nowrap; }
+.remote-score-team { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.remote-score-team[data-side="red"] { flex-direction: row-reverse; }
+.remote-score-team img { width: 28px; height: 28px; object-fit: contain; }
+.remote-score-team strong { overflow: hidden; max-width: 12em; text-overflow: ellipsis; white-space: nowrap; }
+.remote-score-team[data-side="blue"] strong { color: var(--gl-blue); }
+.remote-score-team[data-side="red"] strong { color: var(--gl-red); }
+.remote-score-meta { color: var(--gl-text-2); font-size: var(--gl-fs-sm); white-space: nowrap; }
+
+/* ── My microphone ── */
+.remote-mic { display: grid; gap: 10px; flex: none; }
+.remote-mic-button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; border-radius: var(--gl-r-control); background: var(--gl-control); color: var(--gl-text); text-align: left; transition: background var(--gl-fast) var(--gl-ease); }
+.remote-mic-button:hover:not(:disabled) { background: var(--gl-control-hover); }
+.remote-mic-button svg { flex: none; }
+.remote-mic-button span { display: grid; gap: 2px; min-width: 0; }
+.remote-mic-button strong { font-size: var(--gl-fs-lg); }
+.remote-mic-button small { font-size: var(--gl-fs-xs); }
+.remote-mic-button[data-tone="air"] { background: var(--gl-pgm-solid); color: var(--gl-on-signal); }
+.remote-mic-button[data-tone="air"]:hover:not(:disabled) { background: color-mix(in srgb, var(--gl-pgm-solid) 90%, #000); }
+.remote-mic-button[data-tone="open"] { background: var(--gl-solid); color: var(--gl-on-solid); }
+.remote-mic-button[data-tone="held"], .remote-mic-button[data-tone="blocked"] { background: var(--gl-warn-wash); color: var(--gl-warn); }
+.remote-mic-help { color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.remote-mic[data-compact="true"] { position: absolute; bottom: 12px; left: 12px; z-index: 2; }
+.remote-mic[data-compact="true"] .remote-mic-button { width: auto; min-height: 48px; box-shadow: var(--gl-shadow-float); }
+
+.remote-side-section { display: grid; gap: 6px; min-width: 0; flex: none; }
+.remote-side-section h2 { display: flex; align-items: center; justify-content: space-between; color: var(--gl-text-2); font-size: var(--gl-fs-sm); font-weight: 600; }
+.remote-side-section .gl-list { margin: 0; padding: 0; list-style: none; }
+.remote-side-section .gl-row { min-height: 36px; padding: 4px 0; gap: 9px; }
+.remote-side-section .gl-row > small { color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.remote-side-section .gl-row > svg { flex: none; color: var(--gl-text-3); }
+.remote-person-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-person-name small { margin-left: 6px; color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.remote-volume { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 2.2em; align-items: center; gap: 10px; min-height: 36px; font-size: var(--gl-fs-sm); }
+.remote-volume small { grid-column: 1 / -1; margin-top: -8px; color: var(--gl-text-3); }
+.remote-volume input { width: 100%; min-width: 0; }
+.remote-volume output { color: var(--gl-text-2); font-size: var(--gl-fs-xs); text-align: right; }
+.remote-volume[data-off="true"] { color: var(--gl-text-3); }
+
+.remote-players table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--gl-fs-xs); }
+.remote-players th, .remote-players td { padding: 5px 0; text-align: right; font-family: var(--gl-font-mono); font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+.remote-players thead th { color: var(--gl-text-3); font-family: var(--gl-font); }
+.remote-players th:first-child { width: 42%; overflow: hidden; text-align: left; text-overflow: ellipsis; font-family: var(--gl-font); }
+.remote-players tbody th span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.remote-players tbody th small { display: block; overflow: hidden; color: var(--gl-text-3); font-size: var(--gl-fs-xs); font-weight: 400; text-overflow: ellipsis; }
+.remote-players tbody tr { border-top: 1px solid var(--gl-line); }
+.remote-players tbody[data-side="blue"] th { box-shadow: inset 2px 0 var(--gl-blue-solid); padding-left: 8px; }
+.remote-players tbody[data-side="red"] th { box-shadow: inset 2px 0 var(--gl-red-solid); padding-left: 8px; }
+.remote-players tr[data-dead="true"] { color: var(--gl-text-3); }
+
+/* ── Director ── */
+.remote-desk-director > main { overflow-y: auto; overscroll-behavior: contain; }
+.remote-desk-director > main > * { flex: none; }
+.remote-monitor-head { display: flex; align-items: center; gap: 12px; }
+.remote-monitor-head .remote-score { flex: 1; justify-content: flex-start; padding-left: 8px; }
+.remote-monitors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gl-gap); }
+.remote-monitors[hidden] { display: none; }
+.remote-monitor-pane { display: grid; gap: 6px; min-width: 0; margin: 0; }
+.remote-monitor-pane figcaption { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--gl-fs-sm); }
+.remote-monitor-pane figcaption strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-monitor-pane .remote-picture { aspect-ratio: 16 / 9; border-radius: 6px; box-shadow: 0 0 0 2px var(--gl-pgm-solid); margin: 2px; }
+.remote-monitor-pane[data-bus="pvw"] .remote-picture { box-shadow: 0 0 0 2px var(--gl-pvw-solid); place-items: stretch; }
+.remote-receipt-line { color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.remote-receipt-line[data-failed="true"] { color: var(--gl-error); }
+.remote-take { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.remote-take > div:not([popover]) { flex: 1; min-width: 0; }
+.remote-take > div:not([popover]) > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-take > p { color: var(--gl-text-2); font-size: var(--gl-fs-sm); }
+.remote-take > p[data-error="true"] { color: var(--gl-error); }
+.remote-take .broadcast-popover .button { width: 100%; }
+.remote-scenes { display: grid; gap: 8px; padding: 12px; }
+.remote-scenes h2 { display: flex; align-items: baseline; gap: 8px; font-size: var(--gl-fs-sm); }
+.remote-scenes h2 small { color: var(--gl-text-3); font-size: var(--gl-fs-xs); font-weight: 400; }
+.remote-scenes > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; }
+.remote-scenes button { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: var(--gl-r-control); background: var(--gl-control); font-size: var(--gl-fs-sm); text-align: left; }
+.remote-scenes button:hover:not(:disabled) { background: var(--gl-control-hover); }
+.remote-scenes button[aria-pressed="true"] { background: var(--gl-pvw-wash); }
+.remote-scenes button > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-work { display: grid; gap: 12px; padding: 12px; }
+.remote-work .task-tabs { overflow-x: auto; }
+.remote-work .gl-callout { margin-bottom: 12px; align-items: center; }
+.remote-work .gl-callout p { flex: 1; min-width: 0; }
+/* The BP workbench fills a page of its own in the console; here it gets a bounded area. */
+.remote-work > [data-tab="draft"]:not([hidden]) { display: grid; grid-template-rows: minmax(0, 1fr); height: min(720px, calc(100dvh - 140px)); min-height: 520px; }
+.remote-readonly-note { padding: 24px; text-align: center; }
+.remote-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.remote-form .save-bar { padding: 8px 0 0; }
+.remote-onair-text { display: flex; align-items: flex-start; gap: 8px; color: var(--gl-text-2); font-size: var(--gl-fs-sm); overflow-wrap: anywhere; }
+.remote-inline-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.remote-inline-form .field { flex: 1 1 220px; }
+.remote-clips { display: grid; grid-template-columns: minmax(0, 1fr); }
+.remote-clip { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--gl-line); }
+.remote-clip header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.remote-clip header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-clip header small { flex: none; color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.remote-clip-edit { display: grid; grid-template-columns: repeat(3, minmax(0, 160px)); gap: 12px; }
+.remote-buses { display: grid; margin: 0; padding: 0; list-style: none; }
+.remote-bus { display: grid; grid-template-columns: minmax(110px, 1.2fr) minmax(120px, 3fr) 76px minmax(60px, 1fr) 104px; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--gl-line); }
+.remote-bus strong { min-width: 0; overflow: hidden; font-size: var(--gl-fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.remote-bus strong small { display: block; color: var(--gl-text-3); font-size: var(--gl-fs-xs); font-weight: 400; }
+.remote-bus output { font-size: var(--gl-fs-xs); text-align: right; }
+.remote-bus .error { grid-column: 1 / -1; padding-bottom: 8px; }
+.remote-toast { position: fixed; bottom: 16px; left: 50%; z-index: 40; transform: translateX(-50%); }
+
+.remote-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 0; overflow: auto; border: 0; border-radius: var(--gl-r-panel); background: var(--gl-panel); color: var(--gl-text); box-shadow: var(--gl-shadow-pop); }
+.remote-dialog::backdrop { background: var(--gl-scrim); }
+.remote-dialog-body { display: grid; gap: 14px; padding: 20px; }
+.remote-dialog header { display: flex; align-items: center; justify-content: space-between; }
+.remote-dialog h2 { font-size: var(--gl-fs-lg); }
+.remote-dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+
+@media (max-width: 1023px) {
+  .remote-join { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 28px; }
+  .remote-desk, .remote-desk[data-sidebar="true"] { display: flex; flex-direction: column; height: auto; min-height: 100dvh; }
+  .remote-desk > main { padding-right: var(--gl-gap); overflow: visible; }
+  .remote-desk > aside { order: 2; overflow: visible; }
+  .remote-desk-commentator .remote-picture { flex: none; aspect-ratio: 16 / 9; }
+  .remote-monitors, .remote-clip-edit { grid-template-columns: minmax(0, 1fr); }
+  .remote-topbar { flex-wrap: wrap; padding-block: 8px; }
+  .remote-score, .remote-take { flex-wrap: wrap; }
+  .remote-bus { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; }
+}

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell, ipcMain, screen, globalShortcut, desktopCapturer } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, ipcMain, screen, session, globalShortcut, desktopCapturer } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,6 +30,10 @@ const closingProjectors = new Map();
 let previewOperations = Promise.resolve();
 let projectorHelperPromise;
 const programWindow = require('./program-window.cjs').createProgramWindow({ monitor: monitorRequest, command: projectorCommand });
+const remoteEngine = require('./remote-engine.cjs').createRemoteEngine({
+  BrowserWindow, session, desktopCapturer, serviceOrigin, exclusive: previewOperation, log: text => log(text),
+  returnWindow: require('./program-window.cjs').createProgramWindow({ monitor: monitorRequest, command: projectorCommand, kind: 'return' }),
+});
 const sendToRenderer = require('./renderer-messages.cjs').createRendererMessenger({ getWindow: () => mainWindow, trusted: contents => trustedRenderer(contents) });
 const backgroundKeys = require('./global-shortcuts.cjs').createGlobalShortcuts({
   registry: globalShortcut,
@@ -222,6 +226,14 @@ function installPreviewBridge() {
   ipcMain.handle('riftcast:global-shortcuts', (event, request) => {
     if (!trustedRenderer(event.sender, event.senderFrame)) throw new Error('后台快捷键请求来源无效');
     return backgroundKeys.configure(request);
+  });
+  remoteEngine.register(ipcMain);
+  // A service started outside this window cannot reach it, so the workbench asks for the engine instead.
+  ipcMain.handle('riftcast:remote-engine', async event => {
+    if (!trustedRenderer(event.sender, event.senderFrame)) throw new Error('通话引擎请求来源无效');
+    if (remoteEngine.running) return;
+    const response = await fetch(`${serviceOrigin}/api/remote/engine`, { signal: AbortSignal.timeout(4000) });
+    if (response.ok) remoteEngine.set(true, String((await response.json()).url));
   });
   ipcMain.handle('riftcast:program-window', (event, action) => {
     if (!trustedRenderer(event.sender, event.senderFrame) || !['open', 'close', 'status'].includes(action)) throw new Error('节目窗口请求无效');
@@ -450,9 +462,13 @@ async function ensureService() {
   let exited = false;
   serviceProcess.stdout.on('data', (chunk) => log(`服务: ${chunk.toString().trimEnd()}`));
   serviceProcess.stderr.on('data', (chunk) => log(`服务: ${chunk.toString().trimEnd()}`));
+  serviceProcess.on('message', message => {
+    if (message && message.type === 'riftcast-remote-engine' && mainWindow && !quitting) remoteEngine.set(message.active === true, String(message.url ?? ''));
+  });
   serviceProcess.on('error', (error) => { startupError = error; log(`服务启动失败: ${error.message}`); });
   serviceProcess.on('exit', (code) => {
     exited = true;
+    void remoteEngine.stop();
     log(`本窗口启动的服务已退出，代码 ${code ?? 'unknown'}。`);
     if (!quitting && mainWindow && !mainWindow.isDestroyed()) {
       dialog.showMessageBox(mainWindow, {
@@ -572,6 +588,7 @@ function createWindow() {
   });
   mainWindow.on('closed', () => {
     mainWindow = undefined;
+    void remoteEngine.stop();
     backgroundKeys.disable();
     void previewOperation(() => programWindow.close()).catch(error => log(error.message));
     const projectors = [...nativePreviewSources.values()];

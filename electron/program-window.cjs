@@ -1,10 +1,11 @@
 // Serialized by the desktop's projector queue, independently of embedded monitors.
-function createProgramWindow({ monitor, command }) {
+// kind "output" is the director's own programme window, "return" the one captured for remote ends.
+function createProgramWindow({ monitor, command, kind = 'output' }) {
   let owned;
-  const args = p => ['--pid', p.obsProcessId, '--kind', 'output', '--hwnd', p.hwnd];
+  const args = p => ['--pid', p.obsProcessId, '--kind', kind, '--hwnd', p.hwnd];
   async function status() {
     if (!owned) return { open: false };
-    const result = await command('find', ['--pid', owned.obsProcessId, '--kind', 'output']).catch(error => {
+    const result = await command('find', ['--pid', owned.obsProcessId, '--kind', kind]).catch(error => {
       if (error.code === 'process_unavailable' || error.code === 'process_is_not_obs') return null;
       throw error;
     });
@@ -23,7 +24,7 @@ function createProgramWindow({ monitor, command }) {
   }
   async function open() {
     if ((await status()).open) {
-      await command('show-output', args(owned));
+      await command(`show-${kind}`, args(owned));
       return status();
     }
     const metadata = await monitor('program', false);
@@ -37,7 +38,7 @@ function createProgramWindow({ monitor, command }) {
       const window = found.windows.find(w => !existing.has(w.hwnd) && w.visible && !w.minimized);
       if (window) {
         try {
-          await command('make-output', ['--pid', pid, '--kind', 'program', '--hwnd', window.hwnd]);
+          await command(`make-${kind}`, ['--pid', pid, '--kind', 'program', '--hwnd', window.hwnd]);
           owned = { obsProcessId: pid, hwnd: window.hwnd };
           return status();
         } catch (error) {
@@ -49,6 +50,6 @@ function createProgramWindow({ monitor, command }) {
     }
     throw new Error('独立节目窗口创建超时，请刷新引擎后重试');
   }
-  return { status, open, close, get owned() { return !!owned; } };
+  return { status, open, close, get owned() { return !!owned; }, get hwnd() { return owned?.hwnd; } };
 }
 module.exports = { createProgramWindow };
