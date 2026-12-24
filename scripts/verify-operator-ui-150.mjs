@@ -212,8 +212,8 @@ try {
   assert.equal(await page.locator('#settings-nav-audio').evaluate(el => el === document.activeElement), true, 'filtered result remains keyboard reachable');
   await page.keyboard.press('Enter'); assert.equal(await page.locator('#settings-nav-audio').getAttribute('aria-selected'), 'true');
   await page.getByLabel('清空任务搜索', { exact: true }).click();
-  assert.equal(await page.getByRole('tablist', { name: '连接与输出任务' }).getByRole('tab').count(), 15);
-  passed('UI-03', 'all fifteen settings tasks in four groups, search, keyboard Home/End and current item visibility in both themes');
+  assert.equal(await page.getByRole('tablist', { name: '连接与输出任务' }).getByRole('tab').count(), 16);
+  passed('UI-03', 'all sixteen settings tasks in four groups, search, keyboard Home/End and current item visibility in both themes');
   passed('UI-05', 'programme mixer fits first screen; collection devices expand separately in both themes');
 
   // Keep a shared draft open while an independent editor commits its own fields.

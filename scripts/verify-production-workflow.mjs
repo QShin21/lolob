@@ -363,7 +363,7 @@ try {
     .click();
   const settingsTabs = page.getByRole("tablist", { name: "连接与输出任务" });
   await settingsTabs.waitFor();
-  const expectedSettingsTasks = ["数据连接","画面","声音","输出","节目包装","诊断","协作","镜头制作","资源维护","转场与事件","远程选手画面","图形演示","观众互动","数据集成","工作台外观"];
+  const expectedSettingsTasks = ["数据连接","画面","声音","输出","节目包装","诊断","远端协作","本地与局域网","镜头制作","资源维护","转场与事件","远程选手画面","图形演示","观众互动","数据集成","工作台外观"];
   assert.equal(await settingsTabs.getByRole('tab').count(), expectedSettingsTasks.length);
   for (const name of expectedSettingsTasks) assert.equal(await settingsTabs.getByRole('tab', { name, exact: true }).count(), 1, 'settings task: ' + name);
   for (const tab of await settingsTabs.getByRole("tab").all()) {

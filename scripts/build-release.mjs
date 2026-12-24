@@ -32,6 +32,9 @@ await require('./build-audio-bridge.cjs').ensureAudioBridge();
 await require('./ensure-vbcable.cjs').ensureVbCable();
 run(path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), ['--noEmit']);
 run(path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), ['build']);
+// The pages for remote guests are a second build into the same folder.
+run(path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), ['build', '--mode', 'remote']);
+for (const page of ['remote.html', 'remote-engine.html', 'remote-slot.html']) if (!fs.existsSync(path.join(root, 'dist', page))) throw new Error(`远端页面未生成：${page}`);
 const serviceBundle = await bundle({ entryPoints: [path.join(root, 'server/index.ts')], outfile: path.join(buildRoot, 'service/index.mjs'), bundle: true, packages: 'external', platform: 'node', format: 'esm', target: 'node22', sourcemap: false, legalComments: 'eof', metafile: true });
 if (Object.keys(serviceBundle.metafile.inputs).some(file => /(?:test-support|\.test\.[cm]?[jt]sx?$)/.test(file))) throw new Error('测试文件进入服务打包输入，已阻止发布。');
 const runtimeImports = [...new Set(Object.values(serviceBundle.metafile.outputs).flatMap(output => output.imports).filter(item => item.external && !item.path.startsWith('node:')).map(item => item.path.startsWith('@') ? item.path.split('/').slice(0, 2).join('/') : item.path.split('/')[0]))];
@@ -79,6 +82,7 @@ const { builtinStyleArchive } = await tsImport('../server/style-packs.ts', impor
 const { BUILTIN_RUNTIME_STYLES } = await tsImport('../shared/style-packs.ts', import.meta.url);
 for (const pack of BUILTIN_RUNTIME_STYLES) await writeFile(path.join(output, `GuanLan-${pkg.version}-${pack.id}.riftstyle.zip`), builtinStyleArchive(pack));
 run(path.join(root,'scripts/export-draft-art.mjs'),[output]);
+await (await import('./build-relay.mjs')).buildRelay(output, pkg.version);
 const manualAsset = `GuanLan-${pkg.version}-User-Manual.pdf`;
 // 2.1.1 changes the spectator reader only. Ship the reviewed 2.1.0 PDF byte for byte.
 const manualVersion = pkg.version === '2.1.1' ? '2.1.0' : pkg.version;

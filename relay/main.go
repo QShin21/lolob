@@ -14,6 +14,9 @@ import (
 	"strings"
 )
 
+// 发布时由链接参数写入。
+var version = "dev"
+
 const usage = "用法：guanlan-relay [--config 文件] init --role entry|turn|both --domain 域名或IP [--name 名称] [--listen 地址] [--force]，或 run、code、rotate、status [--json]、install、uninstall、version"
 
 func main() {
@@ -132,7 +135,7 @@ func command(args []string, input *bufio.Reader) error {
 	}
 	switch cmd {
 	case "version":
-		fmt.Println("guanlan-relay 1.0.0")
+		fmt.Println("guanlan-relay " + version)
 		return nil
 	case "install", "uninstall":
 		return service(cmd, exe, path)
