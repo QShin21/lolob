@@ -1,0 +1,36 @@
+name: Build the native window helper
+
+# Run after changing scripts/native/obs-projector-window.cpp, then commit the two files of the artifact to scripts/bin.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile and self-test
+        run: |
+          $compiler = 'C:/mingw64/bin/g++.exe'
+          $target = & $compiler -dumpmachine
+          if ($LASTEXITCODE -ne 0 -or $target -ne 'x86_64-w64-mingw32') { throw 'Windows x64 MinGW is required' }
+          $env:RIFTCAST_CXX = $compiler
+          node scripts/build-obs-projector-helper.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./scripts/bin/obs-projector-window.exe self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-projector-window
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            scripts/bin/obs-projector-window.exe
+            scripts/bin/obs-projector-window.exe.json
