@@ -1,6 +1,6 @@
 {
-  "sourceSha256": "e13ffd0574af72beb064d698151c2b6a4baa7c09dafd479d7072ddbfc6f93fe7",
-  "executableSha256": "aa784621f9125efd5b7d85dc2bd9b58280ef606969ece1ccee45604c536b0560",
+  "sourceSha256": "bb62ab861cf775e5f1f233aec7d99acc402d1b89fc8a4b735642c82b3bb27e37",
+  "executableSha256": "c639f49a7b988bb68bdd0539ed3dba370d4875a8a561593866700f14aad65674",
   "architecture": "x64",
   "purpose": "Owned OBS projector positioning for continuous native capture"
 }
