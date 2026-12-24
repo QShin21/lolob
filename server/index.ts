@@ -1,3 +1,6 @@
+import { mountRemote } from './remote-local';
+import { Conflict, type RemotePrincipal } from './remote-actions';
+import { parseRelayCode, RelayTunnel, stunProbe, turnCredential } from './remote-tunnel';
 import { mountResourceMaintenanceRoutes } from './resource-maintenance';
 import { syncPowerPlay } from '../shared/power-play';
 import { mountVdoNinjaRoutes } from './vdo-ninja';
@@ -78,7 +81,8 @@ function persist():Promise<void>{
   }}finally{pendingWrite=undefined;}})();return pendingWrite;
 }
 
-function broadcast(scheduleWrite=true){if(shuttingDown)return;syncFightSegment(state);syncPowerPlay(state);integrations.observe();void adapters.syncPlayerFeeds().catch(()=>{});const value=JSON.stringify(publicState(state));for(const socket of wss.clients)if(socket.readyState===WebSocket.OPEN){if(socket.bufferedAmount>1024*1024)socket.close(1013,'客户端接收速度过慢');else socket.send(value);}if(scheduleWrite){if(writeTimer)clearTimeout(writeTimer);writeTimer=setTimeout(()=>{void persist().catch(()=>{});},250);}}
+let remote: Awaited<ReturnType<typeof mountRemote>> | undefined;
+function broadcast(scheduleWrite=true){if(shuttingDown)return;remote?.broadcast();syncFightSegment(state);syncPowerPlay(state);integrations.observe();void adapters.syncPlayerFeeds().catch(()=>{});const value=JSON.stringify(publicState(state));for(const socket of wss.clients)if(socket.readyState===WebSocket.OPEN){if(socket.bufferedAmount>1024*1024)socket.close(1013,'客户端接收速度过慢');else socket.send(value);}if(scheduleWrite){if(writeTimer)clearTimeout(writeTimer);writeTimer=setTimeout(()=>{void persist().catch(()=>{});},250);}}
 function commit(work:(s:BroadcastState)=>void){if(shuttingDown)return;const beforeResult=currentGameResult(state),beforeWinner=beforeResult?.winner,beforeTerminal=beforeResult?.terminalSampleAccepted;work(state);reconcileArchivedFrame(state);state.revision++;broadcast();const afterResult=currentGameResult(state);if(afterResult&&(afterResult.id!==beforeResult?.id||afterResult.winner!==beforeWinner||afterResult.terminalSampleAccepted!==beforeTerminal))void persist().catch(()=>{});}
 const economy:EconomyBridge=new EconomyBridge(()=>state,commit,{goldSource:'direct',frame:():Promise<Buffer>=>adapters.spectatorFrame()});state.economyFeed=economy.status();
 const catalog=new ChampionCatalog(dataDir);const archiveStore=new PostgameArchiveStore(path.join(dataDir,'match-archives'));const archives=new PostgameCollector(archiveStore,()=>state,commit,()=>catalog.champions);const adapters:Adapters=new Adapters(()=>state,commit,catalog,undefined,economy,archives);void catalog.load();
@@ -90,6 +94,7 @@ const nativeHud=new NativeHudController(()=>programState(state),commit,localJson
 function connectGameSources(){if(process.env.RIFTCAST_AUTO_CONNECT==='0')return;void Promise.allSettled((['lcu','live','replay']as const).map(target=>adapters.connect(target)));}
 app.disable('x-powered-by');
 app.use((req,res,next)=>{
+  if (req.path.toLowerCase().startsWith('/api/remote')) res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
   if(shuttingDown){res.status(503).json({error:'本地服务正在保存数据并关闭'});return;}
   if(!validHost(req.headers.host,port,lan)){res.status(403).json({error:'请求主机不在允许列表中'});return;}
@@ -192,19 +197,41 @@ app.get('/api/control/seat',(req,res)=>{
 app.post('/api/control/seat',(req,res)=>{const seat=seats.issue(req.body,isLoopback(req.socket.remoteAddress),req.headers['x-seat-token']);const owner=seats.ownerInfo();if(owner)ensureProduction(state).control={owner:owner.id,name:owner.name};res.json(seat);});
 app.post('/api/control/invite',(req,res)=>{if(!isLoopback(req.socket.remoteAddress))throw new ValidationError('邀请操作席位请由主机导播发起');seats.authorize(req.headers['x-seat-token'],'engine');const seat=seats.issue({...record(req.body),fresh:true},true);const address=lanAddresses()[0];res.json({...seat,url:lan&&address?`http://${address}:${port}/remote?token=${encodeURIComponent(controlToken)}&seat=${encodeURIComponent(String(seat.token))}`:undefined});});
 app.post('/api/control/claim',async(req,res,next)=>{const run=actionQueue.catch(()=>{}).then(async()=>{const body=record(req.body);const control=seats.claim(req.headers['x-seat-token'],body.reason);commit(s=>{ensureProduction(s).control=control;audit(s,'claim-control',control.name,String(body.reason));});await persist();res.json(control);});actionQueue=run;try{await run;}catch(error){next(error);}});
+function enqueue(work: () => Promise<void>) {
+  const run = actionQueue.catch(() => {}).then(work);
+  actionQueue = run;
+  return run;
+}
+async function champions() { await catalog.load(); return { version: catalog.version, champions: catalog.champions }; }
+remote = await mountRemote(app, {
+  root, uploadDir, dataDir, port, appVersion, resources, stylePacks, champions,
+  transport: { parseRelayCode, stunProbe, turnCredential, createTunnel: (entry, handlers) => new RelayTunnel(entry, handlers) },
+  getState: () => state, productionStatus: () => adapters.productionStatus(), outputs: () => adapters.remoteOutputs(),
+  audio: (config, check) => adapters.remoteAudio(config, check),
+  parent: message => { if (process.connected) process.send?.(message, () => {}); },
+  enqueue, runAction, runControl: async (command, actor) => {
+    await adapters.productionControl(command);
+    audit(state, 'control:' + command.action, actor);
+    state.revision++; broadcast(); await persist();
+  },
+}, token => seats.authorize(token, 'output'));
 app.use('/api',(req,_res,next)=>{if(['GET','HEAD','OPTIONS'].includes(req.method)||req.path.startsWith('/control/')||req.path==='/action'||req.path==='/obs/engine/monitor'&&isLoopback(req.socket.remoteAddress)){next();return;}const type=(req.path==='/replay'||req.path==='/replay/director')?'replay':req.path.startsWith('/obs/production')?'obs-production':req.path.startsWith('/obs/')?'engine':req.path.startsWith('/assets')?'set-teams':req.path.startsWith('/economy')?'set-settings':'engine';seats.authorize(req.headers['x-seat-token'],type);if(req.path==='/replay/director')seats.authorize(req.headers['x-seat-token'],'output');if(type==='obs-production'&&['play-clip','emergency','return-live','audio','tracks','start-buffer','stop-buffer'].includes(String(req.body?.action)))seats.authorize(req.headers['x-seat-token'],'output');next();});
-app.post('/api/action',async(req,res,next)=>{
-  const run=actionQueue.catch(()=>{}).then(async()=>{
-    const action=record(req.body),type=String(action.type),command=type==='production'||type==='arrange-tournament'?record(action.command):undefined;
+async function runAction(input: unknown, principal: RemotePrincipal | { req: express.Request; res: express.Response }) {
+    const action=record(input),type=String(action.type),command=type==='production'||type==='arrange-tournament'?record(action.command):undefined;
     const event=type==='arrange-tournament'?state.tournaments?.find(t=>t.id===action.tournamentId):undefined;
-    const seat=seats.authorize(req.headers['x-seat-token'],type,command,event);
+    const local = 'req' in principal ? principal : undefined;
+    const seat = 'authorize' in principal ? { id: 'remote', name: principal.authorize(), role: 'director' } :
+      seats.authorize(principal.req.headers['x-seat-token'],type,command,event);
     if(seat.role==='subtitle'&&(type!=='set-overlay'||Object.keys(record(action.patch)).some(k=>!['ticker','tickerText'].includes(k))))throw new ValidationError('字幕席仅可编辑待播字幕');
-    if(type==='set-match'&&['game','seriesId','blueTeamId','redTeamId'].some(k=>record(action.patch)[k]!==undefined))seats.authorize(req.headers['x-seat-token'],'load-match');
+    if(local && type==='set-match'&&['game','seriesId','blueTeamId','redTeamId'].some(k=>record(action.patch)[k]!==undefined))seats.authorize(local.req.headers['x-seat-token'],'load-match');
     const fingerprint=JSON.stringify(action);
-    if(seats.duplicate(seat.id,action.requestId,fingerprint)){await persist();res.json(publicState(state));return;}
+    if(local && seats.duplicate(seat.id,action.requestId,fingerprint)){await persist();local.res.json(publicState(state));return;}
     if(seat.id!=='local'&&(!Number.isInteger(action.expectedConfigVersion)||typeof action.requestId!=='string'||!action.requestId))throw new ValidationError('请携带预期配置版本与请求 ID，刷新操作席位后重试');
-    if(action.expectedConfigVersion!==undefined&&action.expectedConfigVersion!==ensureProduction(state).configVersion){res.status(409).json({error:'配置已被其他席位修改，请核对最新版本后重新保存',version:state.production!.configVersion});return;}
-    if(!isLoopback(req.socket.remoteAddress)&&type==='set-settings')throw new ValidationError('连接设置仅支持在导播主机修改');
+    if(action.expectedConfigVersion!==undefined&&action.expectedConfigVersion!==ensureProduction(state).configVersion){
+      if (!local) throw new Conflict();
+      local.res.status(409).json({error:'配置已被其他席位修改，请核对最新版本后重新保存',version:state.production!.configVersion});return;
+    }
+    if(local && !isLoopback(local.req.socket.remoteAddress)&&type==='set-settings')throw new ValidationError('连接设置仅支持在导播主机修改');
     const previousDynamic=state.production?.dynamicPreview,previousMode=state.mode,previousProgramScene=state.programScene;
     const applies=type==='take'||type==='production'&&command?.op==='immediate';
     if(applies&&state.connections.obs.status!=='connected')throw new ValidationError('请先连接 OBS，再核对预监后切入');
@@ -225,14 +252,14 @@ app.post('/api/action',async(req,res,next)=>{
         catch{ensureProduction(state).dynamicPreview=previousDynamic??false;throw new ValidationError('预监设置应用失败，请核对 OBS 引擎后重试');}
       }
     }
-    seats.remember(seat.id,action.requestId,fingerprint,ensureProduction(state).configVersion);
-    await persist();res.json(publicState(state));
+    if (local) seats.remember(seat.id,action.requestId,fingerprint,ensureProduction(state).configVersion);
+    await persist();local?.res.json(publicState(state));
     if(previousProgramScene!==state.programScene||type==='take'||type==='production')void nativeHud.tick(true);
     if(previousMode!=='live'&&state.mode==='live')connectGameSources();
-  });
-  actionQueue=run;try{await run;}catch(e){next(e);}
-});
-app.get('/api/champions',async(_req,res)=>{await catalog.load();res.json({version:catalog.version,champions:catalog.champions});});
+    if (!local && applies && state.production?.application?.status === 'failed') throw new Error();
+}
+app.post('/api/action',async(req,res)=>{await enqueue(() => runAction(req.body, { req, res }));});
+app.get('/api/champions',async(_req,res)=>{res.json(await champions());});
 app.post('/api/connect',async(req,res)=>{const target=record(req.body).target;if(!['lcu','live','replay','obs'].includes(String(target)))throw new ValidationError('连接目标无效');if(target==='obs'&&!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'输出引擎仅支持在导播主机连接'});return;}await adapters.connect(target as 'lcu');res.json(publicState(state));});
 app.get('/api/replay/director',async(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json(await adapters.replayDirector());});
 app.post('/api/replay/director',async(req,res)=>res.json(await adapters.controlReplayDirector(req.body)));
@@ -327,6 +354,7 @@ app.use((error:unknown,_req:express.Request,res:express.Response,_next:express.N
 server.on('upgrade',(req,socket,head)=>{
   const url=new URL(req.url??'/','http://127.0.0.1');
   if(shuttingDown||!validHost(req.headers.host,port,lan)||!validOrigin(req.headers.origin,port,lan)){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
+  if(url.pathname.startsWith('/ws/remote-') && remote){remote.upgrade(url,req,socket,head);return;}
   if(url.pathname==='/ws/collaboration'){collaboration.upgrade(req,socket,head);return;}
   if(url.pathname==='/ws/obs-preview'){
     const kind=url.searchParams.get('kind');
@@ -343,7 +371,7 @@ const ocrPoll=setInterval(()=>{if(!currentGameResult(state))void economy.poll();
 const pollClients=clientPollScheduler(()=>{void adapters.poll();});
 const poll=setInterval(()=>pollClients(Date.now(),state.settings.pollInterval),25);
 server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>{console.log(`观澜本地服务：http://127.0.0.1:${port}${lan?' · 局域网控制已启用':''}`);if(state.mode==='live')connectGameSources();if(process.env.RIFTCAST_OBS_AUTOSTART==='1')void adapters.obsEngineStatus().then(status=>status.mode==='embedded'?adapters.obsEngineStart():undefined).catch(()=>{/* Failure is displayed in the engine panel without blocking the director. */});});
-server.on('error',error=>{console.error('本地服务启动失败：',error.message);process.exitCode=1;clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();void closeSpectatorOcrWorker();});
-async function shutdown(){if(shuttingDown)return;shuttingDown=true;await collaboration.close();integrations.close();twitchAudience.disconnect();await cinematicEngine.close();clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();if(writeTimer)clearTimeout(writeTimer);monitorStream.close();monitorWss.close();let exitCode=0;await closeSpectatorOcrWorker();await nativeHud.close();try{await adapters.close();}catch{console.error('内置输出引擎未能正常关闭，请在引擎窗口确认输出已停止。');exitCode=1;}wss.close();server.close();try{await persist();}catch{console.error('退出保存失败，请保留数据目录并检查磁盘。');exitCode=1;}process.exit(exitCode);}
+server.on('error',error=>{void remote?.shutdown();console.error('本地服务启动失败：',error.message);process.exitCode=1;clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();void closeSpectatorOcrWorker();});
+async function shutdown(){if(shuttingDown)return;shuttingDown=true;await remote?.shutdown();await collaboration.close();integrations.close();twitchAudience.disconnect();await cinematicEngine.close();clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();if(writeTimer)clearTimeout(writeTimer);monitorStream.close();monitorWss.close();let exitCode=0;await closeSpectatorOcrWorker();await nativeHud.close();try{await adapters.close();}catch{console.error('内置输出引擎未能正常关闭，请在引擎窗口确认输出已停止。');exitCode=1;}wss.close();server.close();try{await persist();}catch{console.error('退出保存失败，请保留数据目录并检查磁盘。');exitCode=1;}process.exit(exitCode);}
 process.on('SIGINT',()=>{void shutdown();});process.on('SIGTERM',()=>{void shutdown();});
 process.on('message',(message:unknown)=>{if(message==='riftcast-shutdown'||(message!==null&&typeof message==='object'&&!Array.isArray(message)&&(message as {type?:unknown}).type==='riftcast-shutdown'))void shutdown();});

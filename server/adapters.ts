@@ -1,3 +1,4 @@
+import { RemoteObs, type RemoteAudio } from './remote-obs';
 import { applyAutomaticSides } from './player-identity';
 import { clientRiotId } from '../shared/player-identity';
 import type { PostgameCollector } from './postgame-archive';
@@ -137,8 +138,19 @@ export class ChampionCatalog {
 export class Adapters {
   private objectiveContinuity=new ObjectiveEventContinuity();
   private observer=new ObserverTelemetry((port,route)=>this.request(port,route));
+  private remoteObs?: RemoteObs;
+  remoteOutputs() { return this.remoteObs!.outputs(); }
+  async remoteAudio(config: RemoteAudio, checkDelay = false) {
+    const apply = async () => {
+      await this.remoteObs!.configure(config, checkDelay);
+      const p = this.get().production;
+      if (p?.playingClipId && p.clips.find(c => c.id === p.playingClipId)?.audio === 'original') await this.productionObs.muteRemote();
+    };
+    if (checkDelay && this.get().connections.obs.status === 'connected') return this.requireEngine().exclusive(apply);
+    return apply();
+  }
   private productionOutput?:ObsProduction;
-  private get productionObs(){return this.productionOutput??=new ObsProduction(this.obs,()=>this.get(),work=>this.commit(work),()=>this.engine?.companionAudio.managing??false);}
+  private get productionObs(){return this.productionOutput??=new ObsProduction(this.obs,()=>this.get(),work=>this.commit(work),()=>this.engine?.companionAudio.managing??false,this.remoteObs);}
   private engine?:ObsEngine;
   private customScenes?:ObsCustomScenes;
   private customPreviewActive=false;
@@ -193,12 +205,17 @@ export class Adapters {
     try{const value=await this.request(2999,'/replay/playback');return validPlayback(value)?{value,at:performance.now()}:undefined;}catch{return;}
   }
   async spectatorFrame():Promise<Buffer>{return captureGameFrame(()=>this.requireEngine().spectatorFrame());}
-  async initializeObsEngine(options:Omit<ObsEngineOptions,'onConnection'|'onGameCaptureSize'>){this.transitionDataDir=options.dataDir;this.customScenes=new ObsCustomScenes((request,data)=>this.obs.call(request,data),options.dataDir);this.obs.on('Identified',()=>{this.customScenes?.reset();this.customPreviewActive=false;});this.engine=new ObsEngine(this.obs,{...options,onGameCaptureSize:size=>{
+  async initializeObsEngine(options:Omit<ObsEngineOptions,'onConnection'|'onGameCaptureSize'>){this.transitionDataDir=options.dataDir;
+    this.remoteObs = new RemoteObs(this.obs, options.dataDir, () => this.get().connections.obs.status === 'connected',
+      () => this.requireEngine().requireDelayWindow());
+    this.customScenes=new ObsCustomScenes((request,data)=>this.obs.call(request,data),options.dataDir,this.remoteObs);this.obs.on('Identified',()=>{this.customScenes?.reset();this.customPreviewActive=false;});this.engine=new ObsEngine(this.obs,{...options,onGameCaptureSize:size=>{
     const current=this.get().gameCaptureSize;
     if(size?.width===current?.width&&size?.height===current?.height)return;
     this.commit(s=>{if(size)s.gameCaptureSize=size;else delete s.gameCaptureSize;});
   },onConnection:(status,detail)=>{this.requested.add('obs');this.status('obs',status,detail);}});await this.engine.initialize();}
-  private status(target:'lcu'|'live'|'replay'|'obs',status:BroadcastState['connections']['lcu']['status'],detail:string){this.commit(s=>{const updatedAt=status==='connected'?new Date().toISOString():s.connections[target].updatedAt;s.connections[target]={status,detail,...(updatedAt?{updatedAt}:{})};});}
+  private status(target:'lcu'|'live'|'replay'|'obs',status:BroadcastState['connections']['lcu']['status'],detail:string){this.commit(s=>{const updatedAt=status==='connected'?new Date().toISOString():s.connections[target].updatedAt;s.connections[target]={status,detail,...(updatedAt?{updatedAt}:{})};});
+    if (target === 'obs' && status === 'connected') void this.remoteObs?.refresh().catch(() => {});
+  }
   async connect(target:'lcu'|'live'|'replay'|'obs'){this.requested.add(target);this.status(target,'connecting','正在连接本地服务');try{if(target==='obs'){if(this.engine?.mode==='embedded'){await this.engine.start();this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});await this.restoreCustomProgram();return;}await this.obs.disconnect().catch(()=>{});await this.obs.connect(this.get().settings.obsUrl,this.obsPassword,{rpcVersion:1,eventSubscriptions:131071});this.status('obs','connected','外部 OBS WebSocket 5.x 已连接');await this.syncPlayerFeeds().catch(()=>{});return;}
       if(target==='lcu'){this.credentials=await discoverLcu(this.get().settings.lockfilePath,this.get().settings.gamePath);await this.pollLcu();return;}if(target==='live'){await this.pollLive();return;}await this.pollReplay();
     }catch(error){const reported=target==='replay'?await this.replayFailure(error):error;this.status(target,'error',reported instanceof Error?reported.message:'连接失败');throw reported;}}

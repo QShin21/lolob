@@ -1,3 +1,4 @@
+import { localAudio as audioNames, slotNames, slotTracks, type RemoteObs } from './remote-obs';
 import { randomUUID } from 'node:crypto';
 import { stat, statfs } from 'node:fs/promises';
 import type { ObsClient } from './obs-client';
@@ -7,7 +8,8 @@ import { engineScene, emergencyScene } from './obs-engine';
 import { record, str, ValidationError } from './state';
 
 const replayScene = 'RiftCast 回放', replayInput = 'RiftCast 回放片段', replayLabel = 'RiftCast 回放标识';
-const audioNames = ['RiftCast 桌面音频', 'RiftCast 解说麦克风', 'RiftCast 采访', 'RiftCast 音乐', replayInput];
+
+const meterNames = new Set([...audioNames, ...slotNames]);
 const clamp = (v: unknown, min: number, max: number) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new ValidationError('音频或片段参数超出范围'); return v; };
 
 /** Independent OBS media playback never sends writes to the Riot client. */
@@ -18,12 +20,12 @@ export class ObsProduction {
   private recordingStartedAt?: string;
   private preparedClip?: string;
   private liveSceneName?:string;
-  private mutedForClip?: { name: string; muted: boolean }[];
-  constructor(private obs: ObsClient, private get: () => BroadcastState, private commit: (work: (s: BroadcastState) => void) => void, private audioManaged: () => boolean = () => false) {
+  private mutedForClip?: { name: string; muted: boolean; owner?: string }[];
+  constructor(private obs: ObsClient, private get: () => BroadcastState, private commit: (work: (s: BroadcastState) => void) => void, private audioManaged: () => boolean = () => false, private remote?: RemoteObs) {
     obs.on('InputVolumeMeters', event => {
       const now = Date.now();
       for (const input of event.inputs) {
-        if (typeof input.inputName !== 'string' || !audioNames.includes(input.inputName) || !Array.isArray(input.inputLevelsMul)) continue;
+        if (typeof input.inputName !== 'string' || !meterNames.has(input.inputName) || !Array.isArray(input.inputLevelsMul)) continue;
         const values = input.inputLevelsMul.flat().filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0);
         const peak = Math.max(0, ...values), previous = this.meters.get(input.inputName);
         const peakDb=peak>0?20*Math.log10(peak):-96,hold=previous&&now<previous.holdUntil&&previous.heldPeakDb>peakDb;
@@ -34,13 +36,15 @@ export class ObsProduction {
   }
   async status() {
     const state = this.get(), inputs = await this.obs.call('GetInputList');
-    const audio = await Promise.all(audioNames.map(async name => {
-      if (!inputs.inputs.some(i => i.inputName === name)) return { name, available: false };
+    const audio = await Promise.all([...audioNames, ...(this.remote?.names() ?? [])].map(async name => {
+      const slot = this.remote?.slots.find(item => slotNames[item.slot - 1] === name);
+      const bus = slot ? { name, label: slot.label, slot: slot.slot } : { name };
+      if (!inputs.inputs.some(i => i.inputName === name)) return { ...bus, available: false };
       try {
         const [volume, mute, monitor, sync] = await Promise.all([this.obs.call('GetInputVolume', { inputName: name }), this.obs.call('GetInputMute', { inputName: name }), this.obs.call('GetInputAudioMonitorType', { inputName: name }), this.obs.call('GetInputAudioSyncOffset', { inputName: name })]);
         const meter = this.meters.get(name);
-        return { name, available: true, db: volume.inputVolumeDb, muted: mute.inputMuted, monitor: monitor.monitorType, syncOffset: sync.inputAudioSyncOffset, ...(meter && Date.now() - meter.at < 2000 ? { peakDb: meter.peakDb, heldPeakDb:Date.now()<meter.holdUntil?meter.heldPeakDb:meter.peakDb, silentSeconds: (Date.now() - meter.lastSignalAt) / 1000 } : {}), meterAvailable: !!meter && Date.now() - meter.at < 2000 };
-      } catch { return { name, available: false }; }
+        return { ...bus, available: true, db: volume.inputVolumeDb, muted: mute.inputMuted, monitor: monitor.monitorType, syncOffset: sync.inputAudioSyncOffset - (this.remote?.offset(name) ?? 0), ...(meter && Date.now() - meter.at < 2000 ? { peakDb: meter.peakDb, heldPeakDb:Date.now()<meter.holdUntil?meter.heldPeakDb:meter.peakDb, silentSeconds: (Date.now() - meter.lastSignalAt) / 1000 } : {}), meterAvailable: !!meter && Date.now() - meter.at < 2000 };
+      } catch { return { ...bus, available: false }; }
     }));
     const [recording, directory, buffer, scenes] = await Promise.allSettled([this.obs.call('GetRecordStatus'), this.obs.call('GetRecordDirectory'), this.obs.call('GetReplayBufferStatus'), this.obs.call('GetSceneList')]);
     let disk: { directory?: string; freeBytes?: number; detail: string } = { detail: '录制路径与空间待确认' };
@@ -59,11 +63,16 @@ export class ObsProduction {
     const c = record(input), action = str(c.action, 40);
     if (action === 'audio') {
       if (c.monitor !== undefined && this.audioManaged()) throw new ValidationError('伴侣混音正在送出，监听由 OB 自动管理；停止伴侣输出后可修改监听');
-      const name = str(c.name, 80); if (!audioNames.includes(name)) throw new ValidationError('音频总线无效');
+      const name = str(c.name, 80); if (!audioNames.includes(name) && !this.remote?.names().includes(name)) throw new ValidationError('音频总线无效');
       if (c.db !== undefined) await this.obs.call('SetInputVolume', { inputName: name, inputVolumeDb: clamp(c.db, -60, 6) });
-      if (c.muted !== undefined) { if (typeof c.muted !== 'boolean') throw new ValidationError('静音状态无效'); await this.obs.call('SetInputMute', { inputName: name, inputMuted: c.muted }); }
+      if (c.muted !== undefined) {
+        if (typeof c.muted !== 'boolean') throw new ValidationError('静音状态无效');
+        const held = this.mutedForClip?.find(v => v.owner && v.name === name);
+        if (held) held.muted = c.muted;
+        else await this.obs.call('SetInputMute', { inputName: name, inputMuted: c.muted });
+      }
       if (c.monitor !== undefined) { if (!['OBS_MONITORING_TYPE_NONE', 'OBS_MONITORING_TYPE_MONITOR_ONLY', 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT'].includes(String(c.monitor))) throw new ValidationError('监听模式无效'); await this.obs.call('SetInputAudioMonitorType', { inputName: name, monitorType: String(c.monitor) }); }
-      if (c.syncOffset !== undefined) await this.obs.call('SetInputAudioSyncOffset', { inputName: name, inputAudioSyncOffset: Math.round(clamp(c.syncOffset, -10000, 10000)) });
+      if (c.syncOffset !== undefined) await this.obs.call('SetInputAudioSyncOffset', { inputName: name, inputAudioSyncOffset: Math.round(clamp(c.syncOffset, -10000, 10000)) + (this.remote?.offset(name) ?? 0) });
       this.commit(s=>{const p=ensureProduction(s);p.audioEpoch=(p.audioEpoch??0)+1;});
     } else if (action === 'tracks') {
       if (this.audioManaged()) throw new ValidationError('音轨配置请先停止伴侣输出');
@@ -71,7 +80,12 @@ export class ObsProduction {
       if (recording.outputActive || stream.outputActive || stream.outputReconnecting) throw new ValidationError('音轨配置请在停播维护窗口应用');
       await this.obs.call('SetInputAudioTracks', { inputName: audioNames[0], inputAudioTracks: { '1': true, '2': true, '3': false, '4': false, '5': false, '6': false } });
       await this.obs.call('SetInputAudioTracks', { inputName: audioNames[1], inputAudioTracks: { '1': true, '2': false, '3': true, '4': false, '5': false, '6': false } });
-      await this.obs.call('SetProfileParameter', { parameterCategory: 'SimpleOutput', parameterName: 'RecTracks', parameterValue: '7' });
+      let tracks = 7;
+      for (const { slot } of this.remote?.slots ?? []) {
+        await this.obs.call('SetInputAudioTracks', { inputName: slotNames[slot - 1], inputAudioTracks: slotTracks(slot) });
+        if (slot <= 3) tracks |= 1 << (slot + 2);
+      }
+      await this.obs.call('SetProfileParameter', { parameterCategory: 'SimpleOutput', parameterName: 'RecTracks', parameterValue: String(tracks) });
       await this.obs.call('SetProfileParameter', { parameterCategory: 'SimpleOutput', parameterName: 'RecQuality', parameterValue: 'Small' });
     } else if (action === 'start-buffer' || action === 'stop-buffer') {
       await this.obs.call(action === 'start-buffer' ? 'StartReplayBuffer' : 'StopReplayBuffer');
@@ -112,6 +126,7 @@ export class ObsProduction {
           try {
             await this.obs.call('SetInputMute', { inputName: audioNames[0], inputMuted: true });
             await this.obs.call('SetInputMute', { inputName: audioNames[1], inputMuted: clip.audio === 'original' ? true : this.mutedForClip.find(v => v.name === audioNames[1])!.muted });
+            if (clip.audio === 'original') await this.muteRemote();
             await this.obs.call('SetInputMute', { inputName: replayInput, inputMuted: clip.audio === 'commentary' });
             await this.obs.call('TriggerMediaInputAction', { inputName: replayInput, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' });
             await this.obs.call('SetMediaInputCursor', { inputName: replayInput, mediaCursor: Math.round(clip.inPoint * 1000) });
@@ -151,14 +166,34 @@ export class ObsProduction {
     for (const item of items.sceneItems) if (item.sourceName === replayInput) await this.obs.call('SetSceneItemTransform', { sceneName: replayScene, sceneItemId: Number(item.sceneItemId), sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsWidth: 1920, boundsHeight: 1080 } });
     else if (item.sourceName === replayLabel) await this.obs.call('SetSceneItemTransform', { sceneName: replayScene, sceneItemId: Number(item.sceneItemId), sceneItemTransform: { positionX: 32, positionY: 32, alignment: 5 } });
     // Commentary must also be present in the media scene; it is separately muted by policy.
-    for (const name of [audioNames[1], 'RiftCast 音乐', 'RiftCast 采访']) if (inputs.inputs.some(i => i.inputName === name) && !items.sceneItems.some(i => i.sourceName === name)) await this.obs.call('CreateSceneItem', { sceneName: replayScene, sourceName: name, sceneItemEnabled: true });
+    for (const name of [audioNames[1], 'RiftCast 音乐', 'RiftCast 采访', ...(this.remote?.names() ?? [])]) if (inputs.inputs.some(i => i.inputName === name) && !items.sceneItems.some(i => i.sourceName === name)) await this.obs.call('CreateSceneItem', { sceneName: replayScene, sourceName: name, sceneItemEnabled: true });
+  }
+  async muteRemote() {
+    if (!this.mutedForClip) return;
+    for (const { slot, owner } of this.remote?.slots ?? []) {
+      const name = slotNames[slot - 1];
+      const previous = this.mutedForClip.find(item => item.name === name);
+      if (previous?.owner !== owner) {
+        const { inputMuted } = await this.obs.call('GetInputMute', { inputName: name });
+        if (previous) Object.assign(previous, { owner, muted: inputMuted });
+        else this.mutedForClip.push({ name, muted: inputMuted, owner });
+      }
+      await this.obs.call('SetInputMute', { inputName: name, inputMuted: true });
+    }
   }
   async returnLive(targetName?:string) {
     const scenes=await this.obs.call('GetSceneList'),target=targetName??(scenes.scenes.some(s=>s.sceneName===engineScene)?engineScene:this.liveSceneName??scenes.currentProgramSceneName);
     if(!target||[replayScene,emergencyScene].includes(target)||!scenes.scenes.some(s=>s.sceneName===target))throw new Error('比赛来源场景待确认，请检查 OBS 场景后重试');
     await this.obs.call('SetCurrentProgramScene', { sceneName: target });
     if((await this.obs.call('GetCurrentProgramScene')).sceneName!==target)throw new Error('当前比赛场景恢复尚未确认');
-    if (this.mutedForClip) { for (const value of this.mutedForClip) await this.obs.call('SetInputMute', { inputName: value.name, inputMuted: value.muted }); this.mutedForClip = undefined; }
+    if (this.mutedForClip) {
+      for (const value of this.mutedForClip) {
+        const restore = this.obs.call('SetInputMute', { inputName: value.name, inputMuted: value.muted });
+        if (value.owner) await restore.catch(() => {});
+        else await restore;
+      }
+      this.mutedForClip = undefined;
+    }
     if (this.get().production?.playingClipId) await this.obs.call('SetInputMute', { inputName: replayInput, inputMuted: true });
   }
   async tick() {

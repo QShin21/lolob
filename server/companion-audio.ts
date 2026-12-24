@@ -1,3 +1,4 @@
+import { localAudio, slotNames } from './remote-obs';
 import { readFile, writeFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { ObsClient } from './obs-client';
@@ -6,7 +7,7 @@ import type { CompanionAudioStatus } from '../shared/obs-output';
 import { ValidationError } from './state';
 
 type Snapshot = { name: string; monitor: string; tracks: Record<string, boolean> };
-export const programAudioNames = ['RiftCast 桌面音频', 'RiftCast 解说麦克风', 'RiftCast 采访', 'RiftCast 音乐', 'RiftCast 回放片段'];
+export const programAudioNames = [...localAudio, ...slotNames];
 /** One final program mix; no per-source monitoring is used as a mixing bus. */
 export class CompanionAudio {
   private snapshots: Snapshot[] = [];
