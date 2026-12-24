@@ -28,6 +28,7 @@ export const isOnAir = (link: { online: boolean; capabilities: string[] }) => li
 export function remoteHealth(remote: RemoteSnapshot): { tone: 'gray' | 'green' | 'amber' | 'rose'; label: string; detail: string } {
   const online = remote.links.filter(link => link.online).length, people = online ? `远端 ${online} 人` : '远端就绪';
   if (remote.status === 'starting') return { tone: 'gray', label: '远端连接中', detail: '正在连接网页入口' };
+  if (remote.status === 'offline' && remote.relays.some(relay => relay.entry === 'taken')) return { tone: 'rose', label: '已被另一台接管', detail: '另一台主控端正在使用这个入口。要由这台接管，请先停止再启动' };
   if (remote.status === 'offline') return { tone: 'rose', label: '远端异常', detail: '入口已断开，正在重连。在线通话不受影响，暂时不能加入新的人' };
   if (remote.status === 'degraded' && !remote.engine.connected) return { tone: 'rose', label: '远端异常', detail: '通话引擎未启动，正在重试' };
   if (!remote.relays.some(relay => relay.roles.includes('turn') && relay.turn !== 'unreachable')) return { tone: 'amber', label: people, detail: remote.relays.some(relay => relay.roles.includes('turn')) ? '媒体中转无法到达，部分网络下可能听不到声音' : '没有媒体中转，部分网络下可能听不到声音' };

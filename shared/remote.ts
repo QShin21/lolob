@@ -92,7 +92,8 @@ export interface RemoteRelayStatus {
   entryHost?: string;
   turnHost?: string;
   turnAddress?: string;
-  entry?: 'offline' | 'connecting' | 'online' | 'rejected';
+  /** taken: another workstation connected with the same code; this one waits for the operator instead of fighting back. */
+  entry?: 'offline' | 'connecting' | 'online' | 'rejected' | 'taken';
   turn?: 'unknown' | 'reachable' | 'unreachable';
   detail?: string;
   checkedAt?: string;

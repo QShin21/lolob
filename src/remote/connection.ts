@@ -15,6 +15,7 @@ export interface RemoteState {
   /** Increases when the main workstation changes this person's rights. */
   rightsChanged: number;
 }
+function stored(key: string) { try { return localStorage.getItem(key) ?? undefined; } catch { return undefined; } }
 export class RemoteActionError extends Error { constructor(message: string, readonly code: RemoteErrorCode) { super(message); } }
 
 const PENDING_LIMIT_MS = 20000;
@@ -38,6 +39,7 @@ export class RemoteConnection {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
   private set(patch: Partial<RemoteState>) { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener(); }
+  private device?: string;
   private get deviceKey() { return `guanlan-remote-device:${this.token.split('.')[0]}`; }
 
   start() {
@@ -51,7 +53,7 @@ export class RemoteConnection {
     const socket = this.socket = new WebSocket(url);
     socket.onopen = () => {
       this.heardAt = Date.now(); clearInterval(this.beat);
-      this.write({ type: 'hello', protocol: REMOTE_PROTOCOL, token: this.token, session, device: localStorage.getItem(this.deviceKey) ?? undefined });
+      this.write({ type: 'hello', protocol: REMOTE_PROTOCOL, token: this.token, session, device: this.device ?? stored(this.deviceKey) });
       this.beat = setInterval(() => { if (Date.now() - this.heardAt > 25000) socket.close(); else this.write({ type: 'ping', t: Date.now() }); }, 8000);
     };
     socket.onmessage = event => { this.heardAt = Date.now(); this.receive(JSON.parse(event.data as string) as ToRemote); };
@@ -69,7 +71,8 @@ export class RemoteConnection {
       case 'welcome': {
         if (message.protocol !== REMOTE_PROTOCOL) { this.finish('version', ''); return; }
         this.attempt = 0; this.ice = message.ice; this.rev = -1;
-        if (message.device) localStorage.setItem(this.deviceKey, message.device);
+        // Without storage this page still works until it is closed.
+        if (message.device) { this.device = message.device; try { localStorage.setItem(this.deviceKey, message.device); } catch { /* blocked by the browser */ } }
         // Pictures are requested by plain <img> elements, which can only identify themselves with a cookie.
         if (message.assetKey) document.cookie = `guanlan_k=${message.assetKey}; Path=/; SameSite=Strict${location.protocol === 'https:' ? '; Secure' : ''}`;
         const moved = this.place !== message.self.id; this.place = message.self.id;

@@ -387,14 +387,19 @@ func (s *stream) socket(w http.ResponseWriter, r *http.Request) {
 	defer s.host.online.Add(-1)
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
+	// 隧道结束后仍留出片刻，把已收到的消息送给浏览器。
+	writing, stopWriting := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopWriting()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(2*time.Second, stopWriting) })()
 	closed := make(chan closeInfo, 1)
 	go func() { closed <- s.readBrowser(c) }()
 	go keepAlive(ctx, c, 20*time.Second)
 	for {
 		select {
 		case <-ctx.Done():
+			info := s.drain(writing, c)
 			s.abort()
-			c.Close(1011, "隧道中断")
+			c.Close(websocket.StatusCode(info.Code), info.Reason)
 			return
 		case info := <-closed:
 			s.send(endFrame, info.payload())
@@ -405,13 +410,32 @@ func (s *stream) socket(w http.ResponseWriter, r *http.Request) {
 				c.Close(websocket.StatusCode(m.close.Code), m.close.Reason)
 				return
 			}
-			deadline, done := context.WithTimeout(ctx, 30*time.Second)
+			deadline, done := context.WithTimeout(writing, 30*time.Second)
 			err := c.Write(deadline, websocket.MessageText, m.data)
 			done()
-			if err != nil || !s.refund(len(m.data)) {
+			if err != nil {
 				s.abort()
 				return
 			}
+			// 隧道已结束时归还会失败，下一轮由 drain 送完剩余消息。
+			s.refund(len(m.data))
+		}
+	}
+}
+
+// drain 送出隧道结束前已到达的消息，返回应使用的关闭码。
+func (s *stream) drain(ctx context.Context, c *websocket.Conn) closeInfo {
+	for {
+		select {
+		case m := <-s.inbox:
+			if m.kind == endFrame {
+				return m.close
+			}
+			if c.Write(ctx, websocket.MessageText, m.data) != nil {
+				return closeInfo{1011, "隧道中断"}
+			}
+		default:
+			return closeInfo{1011, "隧道中断"}
 		}
 	}
 }

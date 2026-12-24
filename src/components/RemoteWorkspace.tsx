@@ -37,7 +37,7 @@ function CodeField({ label, action, busy, submit, cancel }: { label: string; act
 const roleNames = { entry: '网页入口', turn: '媒体中转' };
 function relayState(relay: RemoteRelayStatus, enabled: boolean): [tone: string, text: string][] {
   const list: [string, string][] = [];
-  if (relay.roles.includes('entry')) list.push(relay.entry === 'online' ? ['green', '入口已连接'] : relay.entry === 'rejected' ? ['rose', '密钥不匹配，请更新连接码'] : relay.entry === 'connecting' ? ['gray', '入口正在连接'] : [enabled ? 'rose' : 'gray', enabled ? '入口未连接' : '启动后连接入口']);
+  if (relay.roles.includes('entry')) list.push(relay.entry === 'online' ? ['green', '入口已连接'] : relay.entry === 'rejected' ? ['rose', '密钥不匹配，请更新连接码'] : relay.entry === 'taken' ? ['rose', '入口正被另一台主控端使用'] : relay.entry === 'connecting' ? ['gray', '入口正在连接'] : [enabled ? 'rose' : 'gray', enabled ? '入口未连接' : '启动后连接入口']);
   if (relay.roles.includes('turn')) list.push(relay.turn === 'reachable' ? ['green', '中转可到达'] : relay.turn === 'unreachable' ? ['rose', '中转无法到达，请检查中转程序是否运行及端口转发'] : ['gray', '中转尚未检查']);
   return list;
 }
@@ -172,7 +172,7 @@ function CallSettings({ tools, engine }: { tools: Tools; engine: ObsEngineStatus
     </div>
     {!devices.length && <p className="settings-note">{remote.enabled ? '正在读取声音设备' : '启动远端协作后可以选择声音设备'}</p>}
     <div className="remote-checks">
-      <label><input type="checkbox" checked={settings.gameAudio} onChange={event => save({ gameAudio: event.target.checked })}/><span>返送比赛声音<small>开启后，远端可以听到比赛声音，不影响节目输出。</small></span></label>
+      <label><input type="checkbox" checked={settings.gameAudio} onChange={event => save({ gameAudio: event.target.checked })}/><span>返送比赛声音<small>远端会听到这台电脑默认输出设备的声音，包括比赛和系统提示音。不影响节目输出。</small></span></label>
       <label data-off={!settings.monitorDevice}><input type="checkbox" checked={settings.monitorGame} disabled={!settings.monitorDevice} onChange={event => save({ monitorGame: event.target.checked })}/><span>监听里加入比赛声音</span></label>
     </div>
     <Delay value={settings.programDelayMs} reason={delayReason} save={programDelayMs => save({ programDelayMs })}/>

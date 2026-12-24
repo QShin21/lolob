@@ -35,7 +35,8 @@ export class RemoteRelay {
     }
   }
   private update(ice = false) {
-    this.status.detail = this.dnsError ? '媒体中转域名解析失败' : this.entryError ? '网页入口连接失败' :
+    this.status.detail = this.dnsError ? '媒体中转域名解析失败' :
+      this.status.entry === 'taken' ? '另一台主控端正在使用这个入口。要由这台接管，请先停止远端协作再启动' : this.entryError ? '网页入口连接失败' :
       this.status.turn === 'unreachable' ? '媒体中转检查失败' : undefined;
     this.change(ice);
   }
@@ -45,7 +46,7 @@ export class RemoteRelay {
       const status: TunnelHandlers['status'] = state => {
         if (this.stopped) return;
         this.status.entry = state;
-        this.entryError = state === 'rejected' || state === 'offline';
+        this.entryError = state === 'rejected' || state === 'offline' || state === 'taken';
         if (this.entryError) disconnect();
         this.update();
       };

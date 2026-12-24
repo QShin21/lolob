@@ -72,7 +72,8 @@ export class RemoteAccess {
   private data: AccessData = { enabled: false, links: [], relays: [], settings: defaultRemoteSettings() };
   private secrets = new Map<string, string>();
   private ips = new Map<string, Attempts>();
-  private global = new Attempts();
+  /** Links whose first device has not yet shown that it received its key. */
+  private unconfirmed = new Set<string>();
   private assets = new Map<string, { id: string; until: number }>();
   private file: string;
   constructor(dataDir: string) { this.file = path.join(dataDir, 'remote-access.json'); }
@@ -140,6 +141,7 @@ export class RemoteAccess {
         delete link.deviceHash; delete link.boundAt; delete link.lastSeenAt;
       }
     });
+    this.unconfirmed.delete(id);
     if (renew) this.secrets.set(id, secret);
     else this.secrets.delete(id);
     for (const [key, item] of this.assets) if (item.id === id) this.assets.delete(key);
@@ -147,30 +149,33 @@ export class RemoteAccess {
 
   async login(ip: string, token: string, device: string | undefined, online: ReadonlySet<string>, now = Date.now()) {
     const attempts = this.ips.get(ip) ?? new Attempts();
-    if (attempts.until > now) return { code: 'too-many-attempts' } as const;
     const [id, secret, extra] = token.split('.');
     const link = this.data.links.find(l => l.id === id);
     const valid = matches(secret ?? '', link?.secretHash) && extra === undefined;
-    const bound = matches(device ?? '', link?.deviceHash);
-    if (this.global.until > now && (!valid || !link?.deviceHash || !bound)) return { code: 'too-many-attempts' } as const;
-    if (!valid || !link || (link.deviceHash && !bound)) {
-      attempts.fail(now, 10); this.global.fail(now, 100);
+    const bound = matches(device ?? '', link?.deviceHash), free = !link?.deviceHash || this.unconfirmed.has(id);
+    if (!valid || !link || !bound && !free) {
+      // The secret cannot be guessed, so the limit only slows down noise and never holds back a valid link.
+      if (attempts.until > now) return { code: 'too-many-attempts' } as const;
+      attempts.fail(now, 10);
       this.ips.set(ip, attempts);
       if (this.ips.size > 4096) this.ips.delete(this.ips.keys().next().value!);
       return { code: !valid || !link ? 'bad-link' : 'bound-elsewhere' } as const;
     }
     if (online.size >= REMOTE_MAX_ONLINE && !online.has(id)) return { code: 'full' } as const;
-    const issued = link.deviceHash ? undefined : randomToken();
+    const issued = bound ? undefined : randomToken();
     await this.save(data => {
       const saved = data.links.find(l => l.id === id)!;
       saved.lastSeenAt = new Date(now).toISOString();
       if (issued) { saved.boundAt = saved.lastSeenAt; saved.deviceHash = hash(issued); }
     });
+    if (issued) this.unconfirmed.add(id);
     const assetKey = randomToken();
     for (const [key, item] of this.assets) if (item.until <= now) this.assets.delete(key);
     this.assets.set(hash(assetKey), { id, until: Infinity });
     return { id, device: issued, assetKey };
   }
+  /** The first message after the welcome proves that the device key arrived. */
+  confirm(id: string) { this.unconfirmed.delete(id); }
   disconnect(key: string, now = Date.now()) {
     const item = this.assets.get(hash(key));
     if (item) item.until = now + 60000;

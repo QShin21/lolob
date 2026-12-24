@@ -47,9 +47,22 @@ function instrument(relayOnly) {
   const Native = RTCPeerConnection; window.peerConnections = [];
   window.RTCPeerConnection = class extends Native { constructor(options) { super({ ...options, ...(relayOnly ? { iceTransportPolicy: 'relay' } : {}) }); window.peerConnections.push(this); } };
 }
-async function open(name, url, { relayOnly = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'], locale: 'zh-CN' });
+/** Stands in for the programme window of the desktop app: a sample frame, a moving mark and a tone as game sound. */
+function programme(picture) {
+  window.riftcastEngine = { prepareCapture: async () => ({ ok: true }), releaseCapture: async () => {} };
+  navigator.mediaDevices.getDisplayMedia = async () => {
+    const canvas = document.createElement('canvas'); canvas.width = 1920; canvas.height = 1080;
+    const context = canvas.getContext('2d'), image = new Image(); image.src = picture; await image.decode();
+    setInterval(() => { context.drawImage(image, 0, 0, 1920, 1080); context.fillStyle = '#fff'; context.fillRect(Date.now() / 10 % 1920, 1076, 60, 4); }, 33);
+    const audio = new AudioContext(), tone = audio.createOscillator(), level = audio.createGain(), out = audio.createMediaStreamDestination();
+    level.gain.value = 0.2; tone.connect(level).connect(out); tone.start();
+    return new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...out.stream.getAudioTracks()]);
+  };
+}
+async function open(name, url, { relayOnly = false, picture } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'], locale: 'zh-CN' });
   await context.addInitScript(instrument, relayOnly);
+  if (picture) await context.addInitScript(programme, picture);
   const page = pages[name] = await context.newPage(); page.setDefaultTimeout(8000);
   page.on('pageerror', error => errors.push(`${name}: ${error.message}`));
   await page.goto(url); return page;
@@ -96,13 +109,21 @@ try {
   check('主控端添加中转、启动并生成一人一条的链接');
 
   const { token } = await (await fetch(host + '/api/remote/engine')).json();
-  const engine = await open('引擎', `${host}/remote-engine.html#${token}`), slots = [];
+  const picture = `data:image/png;base64,${(await readFile('docs/user-manual-2.1.0/images/scene-live.png')).toString('base64')}`;
+  await open('引擎', `${host}/remote-engine.html#${token}`, { picture }); const slots = [];
   for (const slot of [1, 2]) slots.push(await open(`声音来源 ${slot}`, `${host}/remote-slot.html?slot=${slot}#${token}`));
   const before = await (await fetch(host + '/api/state')).json();
   const first = await join('解说甲', links.解说甲), second = await join('解说乙', links.解说乙, { relayOnly: true }), director = await join('副导播', links.副导播);
   check('解说与导播用浏览器打开链接即可加入');
   await until(async () => (await person('解说乙')).media.path === 'relay', '解说乙走中转'); assert.equal((await person('解说甲')).media.path, 'direct');
   check('可以直连的直连，无法直连的经中转接通');
+
+  for (const page of [first, second, director]) {
+    const seen = () => page.evaluate(() => { const video = document.querySelector('video'); return video && [video.videoWidth, video.currentTime]; });
+    const [width, time] = await until(async () => { const value = await seen(); return value?.[0] >= 640 && value; }, '返送画面'); assert.ok(width <= 1280);
+    await until(async () => (await seen())[1] > time + 0.5, '返送画面持续更新');
+  }
+  assert.ok((await energy(first, '1', 1200)) > 1e-4, '返送比赛声音'); check('返送画面和比赛声音经直连与中转都能到达');
 
   // Everybody joins silent; only an opened microphone reaches the programme.
   assert.ok((await energy(slots[0], null, 1200)) < 1e-6, '加入后默认静音');
@@ -118,7 +139,11 @@ try {
 
   // Captures for the user manual, taken with everybody in the call.
   await second.keyboard.press('Space'); await second.getByText('正在播出 · 进节目').waitFor(); await new Promise(done => setTimeout(done, 1200));
-  await desk.bringToFront(); await desk.evaluate(() => scrollTo(0, 0));
+  await desk.bringToFront(); await desk.setViewportSize({ width: 1440, height: 1080 }); await pane.evaluate(element => { for (let node = element; node; node = node.parentElement) node.scrollTop = 0; });
+  await director.evaluate(() => document.querySelector('.remote-desk > main')?.scrollTo(0, 0));
+  await until(async () => (await person('解说甲')).media.level > 0.2 && (await person('解说乙')).media.level > 0.2, '两位解说都在说话');
+  // The manual is public: show a documentation address in place of this computer's own.
+  await desk.evaluate(address => { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (walk.nextNode()) if (walk.currentNode.data.includes(address)) walk.currentNode.data = walk.currentNode.data.replace(address, '203.0.113.8'); }, lan);
   for (const [name, page] of [['remote-host', desk], ['remote-commentator', first], ['remote-director', director]]) await page.screenshot({ path: path.join(evidence, `${name}.png`) });
   await second.keyboard.press('Space');
 

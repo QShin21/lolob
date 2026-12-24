@@ -324,9 +324,13 @@ test('真实 guanlan-relay 的 HTTP、资源缓存、WebSocket、慢客户端、
   const other = new WebSocket(socketURL + '/_guanlan/host', 'guanlan-host.1', { headers: { Authorization: 'Bearer ' + entry.key } });
   t.after(() => other.terminate());
   await once(other, 'open');
-  const [closeCode] = await once(other, 'close');
-  assert.equal(closeCode, 4000);
-  await until(() => states.filter(s => s === 'online').length === 2, '断开后重连失败');
+  await until(() => states.at(-1) === 'taken', '被接管后应停下等待');
+  await delay(200);
+  assert.equal(states.at(-1), 'taken'); assert.equal(other.readyState, WebSocket.OPEN);
+  const taken = once(other, 'close');
+  await tunnel.stop(); tunnel.start();
+  assert.equal((await taken)[0], 4000);
+  await until(() => states.at(-1) === 'online', '重新启动后应接回');
   assert.deepEqual(closed, [1006]);
   assert.equal(await asset('br'), '3');
   await tunnel.stop();

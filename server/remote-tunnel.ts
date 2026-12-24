@@ -83,7 +83,7 @@ export interface TunnelSocket {
 export interface TunnelHandlers {
   http(request: TunnelRequest, response: TunnelResponse): void;
   socket(request: TunnelRequest, accept: () => TunnelSocket): void | null;
-  status(state: 'connecting' | 'online' | 'offline' | 'rejected', detail?: string): void;
+  status(state: 'connecting' | 'online' | 'offline' | 'rejected' | 'taken', detail?: string): void;
 }
 
 const enum Frame { Open = 1, Head, Data, Text, End, Window }
@@ -365,11 +365,13 @@ export class RelayTunnel {
       ws.terminate();
     });
     ws.on('error', () => ws.terminate());
-    ws.on('close', () => {
+    ws.on('close', code => {
       if (this.session !== session) return;
       this.session = undefined;
       session.disconnect();
       if (!this.running || this.session) return;
+      // 两台主控端都自动重连会互相顶替，被接管的一方等操作者重新启动。
+      if (code === 4000) { this.status('taken', '另一台主控端正在使用这个网页入口'); return; }
       const delays = this.options?.reconnectMs?.length ? this.options.reconnectMs : [1000, 2000, 5000, 10000, 15000];
       const delay = rejected ? 60000 : delays[Math.min(this.attempt++, delays.length - 1)] * (0.8 + Math.random() * 0.4);
       this.timer = setTimeout(() => this.connect(), delay);
@@ -385,9 +387,12 @@ export class RelayTunnel {
     if (!old) return;
     old.disconnect();
     if (old.ws.readyState === WebSocket.CLOSED) return;
+    // 先送完已排队的内容（例如“主控端已停止”），再断开。
     await new Promise<void>(resolve => {
-      old.ws.once('close', () => resolve());
-      old.ws.terminate();
+      const timer = setTimeout(() => old.ws.terminate(), 1500);
+      old.ws.once('close', () => { clearTimeout(timer); resolve(); });
+      if (old.ws.readyState === WebSocket.CONNECTING) old.ws.terminate();
+      else old.ws.close(1000);
     });
   }
 }

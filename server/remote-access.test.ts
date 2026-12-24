@@ -22,6 +22,7 @@ test('one-time device binding survives restart without exposing invitations', as
   const login = (device?: string) => access.login('A', invitation, device, new Set());
   const first = await login();
   assert.match(first.device!, /^[\w-]{43}$/);
+  access.confirm(id);
   assert.equal((await login()).code, 'bound-elsewhere');
   assert.equal((await login('x')).code, 'bound-elsewhere');
   const again = await login(first.device);
@@ -68,18 +69,27 @@ test('air implies voice, reuses lowest free slot, limits links and online withou
   assert.ok((await access.login('A', token(ids[0]), undefined, online)).device);
 });
 
-test('sliding limits reject attempts for 60s and allow valid bound devices through global limit', async t => {
+test('noise from one address is limited for 60s and never holds back a valid link', async t => {
   const { access, create, token } = await setup(t);
   const one = token(await create()), two = token(await create());
   const login = (ip: string, value: string, time: number, device?: string) => access.login(ip, value, device, new Set(), time);
   const device = (await login('A', one, 1)).device!;
   for (let i = 0; i < 10; i++) assert.equal((await login('A','bad',10)).code, 'bad-link');
-  assert.equal((await login('A',one,60009,device)).code, 'too-many-attempts');
-  for (let i = 0; i < 90; i++) assert.equal((await login('ip' + i,'bad',11)).code, 'bad-link');
-  assert.equal((await login('B',two,12)).code, 'too-many-attempts');
-  assert.equal((await login('B',one,12,device)).id, one.split('.')[0]);
-  assert.equal((await login('A',one,60010,device)).id, one.split('.')[0]);
-  assert.ok((await login('B',two,60011)).device);
+  assert.equal((await login('A','bad',60009)).code, 'too-many-attempts');
+  assert.equal((await login('A',one,60009,device)).id, one.split('.')[0]);
+  assert.ok((await login('A',two,60009)).device);
+  assert.equal((await login('A','bad',60010)).code, 'bad-link');
+});
+test('a first device key that never arrived can be issued again until it is confirmed', async t => {
+  const { access, create, token } = await setup(t);
+  const id = await create(), login = (device?: string) => access.login('A', token(id), device, new Set());
+  const lost = (await login()).device!, second = (await login()).device!;
+  assert.ok(second && second !== lost);
+  assert.equal((await login(second)).device, undefined);
+  access.confirm(id);
+  assert.equal((await login()).code, 'bound-elsewhere');
+  assert.equal((await login(lost)).code, 'bound-elsewhere');
+  assert.equal((await login(second)).id, id);
 });
 test('strict settings reject unknown fields and coercion', () => {
   const d = defaultRemoteSettings();

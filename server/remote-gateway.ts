@@ -156,6 +156,8 @@ export class RemoteGateway {
       socket: (req, accept) => {
         if (!valid() || !entry || req.method !== 'GET' || req.path !== '/r/ws' || this.sessions.size >= 128 ||
           req.headers.origin !== new URL(entry.url).origin || typeof req.ip !== 'string' || req.ip.length > 128) return null;
+        // One address may not hold every place while it has not shown a link.
+        if ([...this.sessions].filter(s => !s.link && s.ip === req.ip).length >= 16) return null;
         const session = new RemoteSession(accept(), id, req.ip, (s, m) => this.receive(s, m), (s, reason) => this.leave(s, reason));
         this.sessions.add(session);
       },
@@ -258,6 +260,7 @@ export class RemoteGateway {
   }
 
   private receive(s: RemoteSession, msg: FromRemote) {
+    if (msg.type !== 'hello' && this.online.get(s.link.id) === s) this.access.confirm(s.link.id);
     switch (msg.type) {
       case 'hello':
         void this.queue(async () => {

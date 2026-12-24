@@ -149,6 +149,7 @@ test('reconnect, revoke, isolated invalid message, activity and live permission 
   const a=connect(first.url), b=connect(other.url);
   await until(()=>a.last('state')&&b.last('people'));
   const welcome=a.last('welcome');
+  a.receive({type:'mic',muted:true});
   assert.ok(welcome.device && welcome.assetKey && welcome.self.id!==first.id);
   assert.doesNotMatch(JSON.stringify(a.messages),new RegExp(first.id+'|'+other.id+'|SECRET'));
   const rejected=connect(first.url);
@@ -395,6 +396,19 @@ test('control loss retains media, identity, mute, video and occupancy until the 
   assert.deepEqual(engine.wire.last('config').peers,[]);
 });
 
+test('a welcome lost on the way does not lock the link, and one address cannot hold every place', async t => {
+  const {start,invite,connect,handlers}=await setup(t); await start();
+  const link=await invite(), lost=connect(link.url);
+  await until(()=>lost.last('welcome')); lost.close(1006);
+  const retry=connect(link.url); await until(()=>retry.last('welcome'));
+  assert.ok(retry.last('welcome').device); retry.receive({type:'mic',muted:true});
+  const thief=connect(link.url,lost.last('welcome').device); await until(()=>thief.closed);
+  assert.equal(thief.last('bye').code,'bound-elsewhere');
+  const visit=(ip:string)=>handlers[0].socket({...request('/r/ws'),ip},()=>new Wire());
+  for(let i=0;i<16;i++)assert.notEqual(visit('crowd'),null);
+  assert.equal(visit('crowd'),null); assert.notEqual(visit('someone else'),null);
+});
+
 test('a disconnected peer keeps its place at capacity and only its bound device can resume', async t => {
   const {start,invite,connect}=await setup(t);
   t.mock.timers.enable({apis:['Date','setInterval','setTimeout'],now:200000});
@@ -402,6 +416,7 @@ test('a disconnected peer keeps its place at capacity and only its bound device 
   const link=await invite(), first=connect(link.url,undefined,'one-page');
   await until(()=>first.last('welcome'));
   const {device,self}=first.last('welcome');
+  first.receive({type:'mic',muted:true});
   first.close(1006);
   for (let i=1;i<REMOTE_MAX_ONLINE;i++) {
     const other=connect((await invite()).url);
