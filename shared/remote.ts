@@ -165,7 +165,7 @@ export type FromRemote =
   | { type: 'resync' }
   | { type: 'ping'; t: number };
 export type ToRemote =
-  | { type: 'welcome'; protocol: number; self: { id: string; name: string; kind: RemoteKind; preset: RemotePreset; capabilities: RemoteCapability[]; onAir: boolean }; device?: string; ice: RemoteIceServer[]; appVersion: string }
+  | { type: 'welcome'; protocol: number; assetKey: string; self: { id: string; name: string; kind: RemoteKind; preset: RemotePreset; capabilities: RemoteCapability[]; onAir: boolean }; device?: string; ice: RemoteIceServer[]; appVersion: string }
   /** Sent whenever the main workstation changes this person's rights. */
   | { type: 'capabilities'; capabilities: RemoteCapability[]; onAir: boolean }
   | { type: 'ice'; ice: RemoteIceServer[] }

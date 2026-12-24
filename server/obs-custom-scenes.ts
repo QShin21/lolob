@@ -1,3 +1,4 @@
+import type { RemoteObs } from './remote-obs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { access } from 'node:fs/promises';
@@ -14,7 +15,7 @@ const audioNames = ['RiftCast 桌面音频', 'RiftCast 解说麦克风', 'RiftCa
 export class ObsCustomScenes {
   private cache = new Map<string, { signature: string; name: string }>();
   private owned = new Map<string, string[]>();
-  constructor(private request: ObsCall, private dataDir: string) {}
+  constructor(private request: ObsCall, private dataDir: string, private remote?: RemoteObs) {}
   private async call<T extends keyof OBSRequestTypes>(request: T, data?: OBSRequestTypes[T]): Promise<OBSResponseTypes[T]> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try { return await Promise.race([this.request(request, data), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('OBS 请求超时')), 8000); })]); }
@@ -87,8 +88,9 @@ export class ObsCustomScenes {
       // Preserve the existing desk/microphone mix on air; preview adds no audio inputs.
       if (bus === 'program') {
         const { inputs } = await this.call('GetInputList');
-        for (const inputName of audioNames) if (inputs.some(i => i.inputName === inputName) && !scene.sources.some(s => s.visible && s.inputName === inputName)) await this.call('CreateSceneItem', { sceneName: name, sourceName: inputName, sceneItemEnabled: true });
+        for (const inputName of [...audioNames, ...(this.remote?.names() ?? [])]) if (inputs.some(i => i.inputName === inputName) && !scene.sources.some(s => s.visible && s.inputName === inputName)) await this.call('CreateSceneItem', { sceneName: name, sourceName: inputName, sceneItemEnabled: true });
       }
+      await this.remote?.filter(name, true);
       this.cache.set(bus, { signature, name });
       return name;
     } catch (error) { await this.remove(name); throw error; }
