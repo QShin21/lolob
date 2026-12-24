@@ -153,42 +153,43 @@ export function applySchedule(matches: Match[], plan: SchedulePlan) {
 }
 
 const lengthOf = (event: Tournament, m: Match) => (event.config.schedule?.minutes[m.format as BestOf] ?? event.config.intervalMinutes) * minute;
-const takesPlace = (m: Match) => !['bye', 'skipped'].includes(m.tournament!.state);
+const takesPlace = (m: Match) => !['bye', 'skipped'].includes(m.tournament!.state) && !m.tournament!.walkoverTeamId;
 
-/** Matches that start before one of their own sources has ended, looking through byes. */
-export function earlyMatches(event: Tournament, matches: Match[]): Map<Match, Match> {
-  const { ordered, parents } = dependencies(matches), ends = new Map<Match, { at: number; by?: Match }>(), early = new Map<Match, Match>();
+/** Matches that start before one of their own sources has ended, plus the planned rest. Byes and walkovers take no time. */
+export function earlyMatches(event: Tournament, matches: Match[]): Map<Match, { source: Match; ends: number }> {
+  const { ordered, parents } = dependencies(matches), rest = (event.config.schedule?.restMinutes ?? 0) * minute;
+  const ends = new Map<Match, { at: number; by?: Match }>(), early = new Map<Match, { source: Match; ends: number }>();
   for (const m of ordered) {
     let latest: { at: number; by?: Match } = { at: -Infinity };
     for (const p of parents.get(m)!) if (ends.get(p)!.at > latest.at) latest = ends.get(p)!;
-    const start = Date.parse(m.scheduledAt);
     if (!takesPlace(m)) { ends.set(m, latest); continue; }
-    if (latest.by && latest.at > start) early.set(m, latest.by);
+    const start = Date.parse(m.scheduledAt);
+    if (latest.by && latest.at + rest > start && m.tournament!.state !== 'complete') early.set(m, { source: latest.by, ends: latest.at });
     ends.set(m, { at: start + lengthOf(event, m), by: m });
   }
   return early;
 }
 
-function followersOf(matches: Match[], moved: ReadonlySet<string>, locked: ReadonlySet<string>) {
-  const { ordered, parents } = dependencies(matches), result = new Set<string>();
-  for (const m of ordered) if (!moved.has(m.id) && [...parents.get(m)!].some(p => moved.has(p.id) || result.has(p.id))) result.add(m.id);
-  return new Set([...result].filter(id => !locked.has(id)));
-}
-
-/** Everything that follows the moved matches, if any of it would now start too early. */
-export function earlyFollowers(event: Tournament, matches: Match[], moved: ReadonlySet<string>, locked: ReadonlySet<string>): Set<string> {
-  const followers = followersOf(matches, moved, locked);
-  return [...earlyMatches(event, matches).keys()].some(m => followers.has(m.id)) ? followers : new Set();
-}
-
-/** Without a daily plan, matches keep their order and simply wait for their sources. */
-export function postponeFollowers(event: Tournament, matches: Match[], moved: ReadonlySet<string>, locked: ReadonlySet<string>) {
-  const followers = followersOf(matches, moved, locked), first = [...earlyMatches(event, matches).keys()].some(m => followers.has(m.id));
-  if (!first) return;
-  let next = Math.max(...matches.filter(m => moved.has(m.id)).map(m => Date.parse(m.scheduledAt) + lengthOf(event, m)));
-  for (const m of dependencies(matches).ordered) {
-    if (!followers.has(m.id) || !takesPlace(m)) continue;
-    if (Date.parse(m.scheduledAt) < next) m.scheduledAt = new Date(next).toISOString();
-    next = Date.parse(m.scheduledAt) + lengthOf(event, m);
+/**
+ * Moves the matches that follow `moved` and would now start too early, and only those.
+ * Matches in `known` were early before; somebody chose that time.
+ */
+export function settleFollowers(event: Tournament, matches: Match[], moved: ReadonlySet<string>, locked: ReadonlySet<string>, known: ReadonlySet<Match>) {
+  const { ordered, parents } = dependencies(matches), after = new Set<Match>();
+  for (const m of ordered) if ([...parents.get(m)!].some(p => moved.has(p.id) || after.has(p))) after.add(m);
+  for (let i = 0; i < matches.length; i++) {
+    const early = [...earlyMatches(event, matches)].filter(([m]) => after.has(m) && !moved.has(m.id) && !locked.has(m.id) && !known.has(m));
+    if (!early.length) return;
+    if (event.config.schedule) {
+      applySchedule(matches, planSchedule(event, matches, { from: event.config.startAt, matchIds: new Set(early.map(([m]) => m.id)) }));
+      continue;
+    }
+    // Without a daily plan a match takes the first free gap on its stage.
+    const [m, { ends }] = early[0], length = lengthOf(event, m), venue = m.tournament!.venue?.trim() ?? '';
+    const busy = matches.filter(o => o !== m && takesPlace(o) && (o.tournament!.venue?.trim() ?? '') === venue && !early.some(([e]) => e === o))
+      .map(o => [Date.parse(o.scheduledAt), Date.parse(o.scheduledAt) + lengthOf(event, o)]).sort((a, b) => a[0] - b[0]);
+    let start = ends;
+    for (const [from, to] of busy) if (from < start + length && to > start) start = to;
+    m.scheduledAt = new Date(start).toISOString();
   }
 }

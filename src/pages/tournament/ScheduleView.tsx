@@ -101,15 +101,17 @@ function BatchBar({ desk, rows, done }: { desk: Desk; rows: Match[]; done: () =>
   else for (const m of rows) if (!base.current.has(m.id)) base.current.set(m.id, print(m));
   const stale = rows.some(m => (base.current.get(m.id) ?? print(m)) !== print(m));
   const number = Number(amount), valid = tool !== 'shift' || Number.isInteger(number) && number > 0 && number <= 525600;
+  // Closing a tool also clears what was typed, so nothing old is applied to newer matches later.
+  const close = () => { setTool(undefined); setAmount('30'); setDirection(1); setVenue(''); setFormat('BO3'); };
   async function apply(batch: Omit<TournamentBatch, 'matchIds'>) {
     const failed = await desk.run({ type: 'update-tournament', tournamentId: desk.event.id, expectedConfigVersion: desk.state.production?.configVersion, batch: { matchIds: rows.map(m => m.id), ...batch } }, `已更新 ${rows.length} 场比赛`);
     setError(failed); if (!failed) { setTool(undefined); done(); }
   }
   return <div className="tc-batch" role="region" aria-label="批量调整">
     <strong>已选 {rows.length} 场</strong>
-    {(['shift', 'venue', 'format'] as const).map(id => <button type="button" key={id} className="button small" aria-pressed={tool === id} onClick={() => { setTool(tool === id ? undefined : id); setError(undefined); }}>{{ shift: '平移时间', venue: '改直播台', format: '改局数' }[id]}</button>)}
+    {(['shift', 'venue', 'format'] as const).map(id => <button type="button" key={id} className="button small" aria-pressed={tool === id} onClick={() => { if (tool === id) close(); else setTool(id); setError(undefined); }}>{{ shift: '平移时间', venue: '改直播台', format: '改局数' }[id]}</button>)}
     <button type="button" className="button small ghost" onClick={done}>取消选择</button>
-    {stale && <StaleNote reload={() => { setTool(undefined); setError(undefined); }} />}
+    {stale && <StaleNote reload={() => { close(); setError(undefined); }} />}
     {tool && <form onSubmit={e => { e.preventDefault(); if (valid && !stale) void apply(tool === 'shift' ? { shiftMinutes: number * direction } : tool === 'venue' ? { venue } : { format }); }}>
       {tool === 'shift' && <><select aria-label="平移方向" value={direction} onChange={e => setDirection(Number(e.target.value) as 1 | -1)}><option value={1}>推迟</option><option value={-1}>提前</option></select>
         <input type="number" aria-label="分钟数" min={1} max={525600} value={amount} onChange={e => setAmount(e.target.value)} /><span>分钟</span>

@@ -35,8 +35,6 @@ interface Undo {
   guard: string[];
   /** Swiss matches whose sides were still automatic before the edit, and whether they were locked. */
   automatic: [string, TournamentMatch['override'], boolean][];
-  /** Swiss matches not drawn yet. The derivation that follows the edit moves those it draws to `guard`. */
-  waiting?: string[];
   /** Start and stage of matches this edit moved, before and after. */
   moved?: [string, [string, string | undefined], [string, string | undefined]][];
   groups?: Tournament['groups'];
@@ -61,7 +59,6 @@ function beginEdit(state: BroadcastState, event: Tournament, rows: Match[], lock
   const priorGroups = event.groups, priorSeeds = event.config.teamIds, grouping = event.config.grouping;
   const adjustments = adjustment ? structuredClone(event.adjustments) : undefined;
   const ids = new Set(event.teams.map(team => team.id));
-  const waiting = rows.filter(m => m.tournament!.stage === 'swiss' && m.tournament!.state === 'waiting').map(m => m.id);
   return (ctx: EditContext, op: TournamentEdit['op'], summary: string, reason?: string, affected?: string) => {
     if (state.schedule.length > 10000) throw new Error('赛程库最多支持 10000 场对阵');
     const after = rowsFor(state, event);
@@ -69,9 +66,10 @@ function beginEdit(state: BroadcastState, event: Tournament, rows: Match[], lock
     const data: Undo = { adjustment, summary, sources: [], added: [], removed: [], guard: [],
       automatic: rows.flatMap(m => {
         const old = before.get(m.id)!.override;
-        return m.tournament!.stage === 'swiss' && !(old?.blue && old.red) ? [[m.id, old, locked.has(m.id)]] : [];
+        // An exchange can leave a seat of the draw as a hand-picked source; it is filled like any other.
+        const chosen = (e?: TournamentEntry) => !!e && e.kind !== 'swiss';
+        return m.tournament!.stage === 'swiss' && !(chosen(old?.blue) && chosen(old?.red)) ? [[m.id, old, locked.has(m.id)]] : [];
       }) };
-    if (waiting.length) data.waiting = waiting;
     if (priorGroups !== event.groups) data.groups = priorGroups;
     if (priorSeeds !== event.config.teamIds) { data.seeds = priorSeeds; data.grouping = grouping; }
     if (adjustment) {
@@ -116,11 +114,12 @@ function undo(state: BroadcastState, event: Tournament, locked: Set<string>, con
     if (sources.override) meta.override = sources.override;
     else delete meta.override;
   }
-  // A match somebody has rescheduled since then keeps its new time.
+  // A time or stage chosen since then stays.
   for (const [id, before, after] of data.moved ?? []) {
-    const m = rows.get(id), venue = after[1] ?? undefined;
-    if (!m || m.scheduledAt !== after[0] || m.tournament!.venue !== venue) continue;
-    m.scheduledAt = before[0];
+    const m = rows.get(id);
+    if (m?.scheduledAt === after[0]) m.scheduledAt = before[0];
+    // Saved files hold null where there was no stage.
+    if (!m || (m.tournament!.venue ?? null) !== (after[1] ?? null)) continue;
     if (before[1]) m.tournament!.venue = before[1]; else delete m.tournament!.venue;
   }
   // Deriving the edit may have drawn or frozen a Swiss round. Let go of it, unless the round has been played since.
@@ -197,7 +196,7 @@ function pair(state: BroadcastState, event: Tournament, rows: Match[], m: Match,
     pinSwiss(peers);
     for (const row of peers) {
       const info = row.tournament!;
-      if (info.override?.pinned) info.override = { blue: info.override.blue, red: info.override.red };
+      if (info.override?.pinned) info.override = { blue: info.override.blue, red: info.override.red, drawn: true };
       else info.override ??= {};
     }
   }
@@ -402,7 +401,7 @@ export function adjustTournament(state: BroadcastState, event: Tournament, comma
 
 export interface ArrangementPreview {
   error?: string;
-  changes: { matchId: string; title: string; kind: 'changed' | 'added' | 'removed'; before?: [string, string]; after?: [string, string] }[];
+  changes: { matchId: string; title: string; kind: 'changed' | 'added' | 'removed'; before?: [string, string]; after?: [string, string]; /** Start before and after, when the match has to move. */ moved?: [string, string] }[];
   warnings: TournamentWarning[];
 }
 
@@ -425,11 +424,11 @@ export function previewArrangement(state: BroadcastState, action: Extract<Broadc
     const pair = (m: Match): [string, string] => [m.blueTeamId, m.redTeamId];
     for (const m of draft.schedule) {
       const old = before.get(m.id);
-      const item = { matchId: m.id, title: m.title, after: pair(m) };
+      const item = { matchId: m.id, title: m.title, after: pair(m) }, moved = old && old.scheduledAt !== m.scheduledAt && { moved: [old.scheduledAt, m.scheduledAt] as [string, string] };
       if (!old) changes.push({ ...item, kind: 'added' });
-      else if (old.blueTeamId !== m.blueTeamId || old.redTeamId !== m.redTeamId || old.tournament!.state !== m.tournament!.state ||
+      else if (moved || old.blueTeamId !== m.blueTeamId || old.redTeamId !== m.redTeamId || old.tournament!.state !== m.tournament!.state ||
           (manuallyArranged(old) || manuallyArranged(m)) && JSON.stringify(old.tournament!.override) !== JSON.stringify(m.tournament!.override)) {
-        changes.push({ ...item, kind: 'changed', before: pair(old) });
+        changes.push({ ...item, kind: 'changed', before: pair(old), ...moved });
       }
       before.delete(m.id);
     }

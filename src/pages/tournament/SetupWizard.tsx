@@ -79,7 +79,9 @@ export function SetupWizard({ state, event, mode, now, canEdit, busy, run, close
     try { return { value: buildTournament('preview', full, teams) }; } catch (e) { return { problem: { step: 1, text: e instanceof Error ? e.message : '请检查赛制设置。' } }; }
   }, [fingerprint, teams]);
   const name = (id?: string) => entrants.find(e => e.key === id)?.name ?? '待定';
-  const groups: Groups = useMemo(() => { const grouping = full.grouping?.length === entrants.length ? full.grouping : snake(entrants.length, config.groupCount); return Array.from({ length: Math.max(0, Math.min(16, config.groupCount || 0)) }, (_, g) => ({ id: String.fromCharCode(65 + g), teamIds: entrants.filter((_, i) => grouping[i] === g).map(e => e.key) })); }, [entrants, full.grouping, config.groupCount]);
+  // While the number is being typed the board shows whole groups; the check below reports an unusable number.
+  const groupCount = Math.max(0, Math.min(16, Math.floor(config.groupCount || 0)));
+  const groups: Groups = useMemo(() => { const grouping = full.grouping?.length === entrants.length ? full.grouping : snake(entrants.length, groupCount); return Array.from({ length: groupCount }, (_, g) => ({ id: String.fromCharCode(65 + g), teamIds: entrants.filter((_, i) => grouping[i] === g).map(e => e.key) })); }, [entrants, full.grouping, groupCount]);
   // The order inside a group is its seed order, so the entry list takes it over as well.
   const regroup = (next: Groups) => {
     const grouping = entrants.map(e => next.findIndex(g => g.teamIds.includes(e.key))), place = next.map(() => 0), byKey = new Map(entrants.map(e => [e.key, e]));
@@ -132,7 +134,7 @@ export function SetupWizard({ state, event, mode, now, canEdit, busy, run, close
               {config.format === 'swiss' && <label className="field"><span>轮数</span><input type="number" min={1} max={63} value={config.swissRounds || ''} onChange={e => set({ swissRounds: Number(e.target.value) })} /></label>}
               {config.format === 'double-elimination' && <label className="tc-check" data-wide><input type="checkbox" checked={config.grandFinalReset} onChange={e => set({ grandFinalReset: e.target.checked })} /><span>败者组冠军赢下总决赛时，加打一场重置场</span></label>}
             </div>
-            {config.format === 'groups-knockout' && entrants.length >= 4 && groups.length > 1 && <section className="tc-setup-groups"><header><h3>分组</h3><div className="tc-actions"><button type="button" className="button small" onClick={() => set({ grouping: undefined })}>按种子分组</button><button type="button" className="button small" onClick={() => set({ grouping: shuffle(snake(entrants.length, config.groupCount)) })}><Shuffle size={14} />随机抽签</button></div></header><GroupBoard groups={groups} teamName={name} onChange={regroup} /></section>}
+            {config.format === 'groups-knockout' && entrants.length >= 4 && groups.length > 1 && <section className="tc-setup-groups"><header><h3>分组</h3><div className="tc-actions"><button type="button" className="button small" onClick={() => set({ grouping: undefined })}>按种子分组</button><button type="button" className="button small" onClick={() => set({ grouping: shuffle(snake(entrants.length, groupCount)) })}><Shuffle size={14} />随机抽签</button></div></header><GroupBoard groups={groups} teamName={name} onChange={regroup} /></section>}
           </>}
           {step === 2 && <div className="tc-form-grid">
             <label className="field" data-wide><span>赛事名称</span><input maxLength={100} placeholder={fallback} value={config.name} onChange={e => set({ name: e.target.value })} /></label>

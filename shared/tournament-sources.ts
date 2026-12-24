@@ -69,6 +69,8 @@ export function dependencies(matches: Match[]) {
       groups.get(meta.group)!.push(m);
     }
   }
+  // The automatic seats of a round are filled once every team chosen by hand is known.
+  const chosen = new Map([...rounds].map(([round, own]) => [round, own.flatMap(m => [sourceEntry(m, 'blue'), sourceEntry(m, 'red')]).flatMap(e => e.kind === 'winner' || e.kind === 'loser' ? [e.matchId] : [])]));
   const parents = new Map<Match, Set<Match>>(), children = new Map<Match, Match[]>();
   for (const m of matches) {
     const meta = m.tournament!, required = new Set<Match>();
@@ -81,7 +83,10 @@ export function dependencies(matches: Match[]) {
       add(meta.resetOf);
       for (const p of matches) if (beforeFinal(p)) required.add(p);
     }
-    if (meta.stage === 'swiss') for (const p of rounds.get(meta.round - 1) ?? []) required.add(p);
+    if (meta.stage === 'swiss') {
+      for (const p of rounds.get(meta.round - 1) ?? []) required.add(p);
+      if ([sourceEntry(m, 'blue'), sourceEntry(m, 'red')].some(e => e.kind === 'swiss')) for (const id of chosen.get(meta.round)!) add(id);
+    }
     for (const e of [sourceEntry(m, 'blue'), sourceEntry(m, 'red')]) {
       if (e.kind === 'winner' || e.kind === 'loser') add(e.matchId);
       if (e.kind === 'rank') for (const p of groups.get(e.group) ?? []) required.add(p);

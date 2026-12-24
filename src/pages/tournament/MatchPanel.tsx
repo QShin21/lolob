@@ -121,7 +121,8 @@ function Arrangement({ desk, match, editable }: { desk: Desk; match: Match; edit
   const [draft, setDraft, changedElsewhere] = useDraft<typeof saved>(desk, `arrangement:${match.id}`, saved), [error, setError] = useState<string>();
   const value = { ...saved, ...draft }, dirty = (Object.keys(draft) as (keyof typeof saved)[]).some(k => draft[k] !== saved[k]);
   const version = desk.state.production?.configVersion, stale = dirty && changedElsewhere;
-  const set = (patch: Partial<typeof saved>) => setDraft({ ...draft, ...patch });
+  // A field typed back to its saved value is no longer a change.
+  const set = (patch: Partial<typeof saved>) => setDraft(Object.fromEntries(Object.entries({ ...draft, ...patch }).filter(([k, v]) => v !== saved[k as keyof typeof saved])));
   const venues = [...new Set([...(desk.event.config.schedule?.venues ?? []), ...desk.matches.map(m => m.tournament!.venue ?? '')])].filter(Boolean);
   async function save() {
     const failed = await desk.run({ type: 'reschedule-tournament-match', matchId: match.id, expectedConfigVersion: version, scheduledAt: value.date === saved.date ? match.scheduledAt : new Date(value.date).toISOString(), format: value.format, venue: value.venue, label: value.label, note: value.note }, '场次安排已保存');
@@ -146,7 +147,9 @@ function Arrangement({ desk, match, editable }: { desk: Desk; match: Match; edit
 function Pairing({ desk, match, editable }: { desk: Desk; match: Match; editable: boolean }) {
   const { state, event, run } = desk, meta = match.tournament!, manual = manuallyArranged(match), swiss = meta.stage === 'swiss';
   const current = (side: 'blue' | 'red'): TournamentEntry | null => { const slot = meta.sidesSwapped ? (side === 'blue' ? 'red' : 'blue') : side; return meta.override?.pinned ? null : meta.override?.[slot] ?? null; };
-  const [draft, setDraft, changedElsewhere] = useDraft<{ blue: TournamentEntry | null; red: TournamentEntry | null }>(desk, `pairing:${match.id}`, [match.blueTeamId, match.redTeamId, sourceOf(match, 'blue'), sourceOf(match, 'red')]), [exchange, setExchange] = useState(true), [error, setError] = useState<string>();
+  // An exchange also rewrites the other match, so the whole round is part of what the draft was based on.
+  const stored = pairingPeers(desk.matches, match).map(m => [m.id, m.blueTeamId, m.redTeamId, sourceOf(m, 'blue'), sourceOf(m, 'red')]);
+  const [draft, setDraft, changedElsewhere] = useDraft<{ blue: TournamentEntry | null; red: TournamentEntry | null }>(desk, `pairing:${match.id}`, stored), [exchange, setExchange] = useState(true), [error, setError] = useState<string>();
   const same = (a: TournamentEntry | null, b: TournamentEntry | null) => (a ? entryKey(a) : '') === (b ? entryKey(b) : '');
   const changed = (['blue', 'red'] as const).filter(side => draft[side] !== undefined && !same(draft[side]!, current(side)));
   const swappable = pairingPeers(desk.matches, match).some(m => m.id !== match.id && !desk.locked.has(m.id) && changed.some(side => { const e = draft[side]; return e?.kind === 'team' && [m.blueTeamId, m.redTeamId].includes(e.teamId); }));
@@ -158,7 +161,7 @@ function Pairing({ desk, match, editable }: { desk: Desk; match: Match; editable
   return <div className="tc-form">
     {stale && <StaleNote reload={() => setDraft({})} />}
     <fieldset disabled={!desk.canEdit || desk.busy || stale}>
-      {(['blue', 'red'] as const).map(side => <div key={side} data-wide><EntrySelect desk={desk} match={match} label={side === 'blue' ? '蓝方' : '红方'} value={draft[side] !== undefined ? draft[side]! : current(side)} onChange={value => { setDraft({ ...draft, [side]: value }); setError(undefined); }} />
+      {(['blue', 'red'] as const).map(side => <div key={side} data-wide><EntrySelect desk={desk} match={match} label={side === 'blue' ? '蓝方' : '红方'} value={draft[side] !== undefined ? draft[side]! : current(side)} onChange={value => { const next = { ...draft, [side]: value }; if (same(value, current(side))) delete next[side]; setDraft(next); setError(undefined); }} />
         {(draft[side] !== undefined ? !draft[side] : !current(side)) && <small className="tc-hint">现在是{sideText(match, side, desk)}</small>}</div>)}
       {changed.length > 0 && <>
         {swappable && <label className="tc-check"><input type="checkbox" checked={exchange} onChange={e => setExchange(e.target.checked)} />与原场次互换</label>}

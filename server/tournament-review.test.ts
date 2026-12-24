@@ -199,3 +199,142 @@ test('byes stay reachable: a day list can include matches without two teams', ()
   const preview = previewArrangement(s, { type: 'arrange-tournament', tournamentId: event(s).id, command: { op: 'pair', matchId: bye.id, red: team(s.schedule.find(m => m.tournament!.state === 'ready')!.blueTeamId), exchange: false } });
   assert.equal(preview.error, undefined);
 });
+
+const withExtra = (s: BroadcastState, blue: string, red: string, counts = false) => {
+  s = arrange(s, extra(blue, red, counts));
+  return [s, s.schedule.find(m => m.tournament!.stage === 'extra' && m.blueTeamId === blue && m.redTeamId === red)!.id] as const;
+};
+const everyoneOnce = (s: BroadcastState, round: number) => assert.deepEqual(byRound(s, 'swiss', round).flatMap(sides).filter(Boolean).sort(), [...event(s).config.teamIds].sort());
+const winBlue = (s: BroadcastState, round: number) => { for (const m of byRound(s, 'swiss', round)) if (at(s, m.id).tournament!.state === 'ready') s = score(s, at(s, m.id), 'blue'); return s; };
+const hour = 3600_000, day1 = '2027-01-01T02:00:00.000Z';
+
+test('exchanging a hand-picked team between matches of a later Swiss round frees its first seat', () => {
+  let s = fixture('swiss', 4, { swissRounds: 2, bestOf: 'BO3' });
+  const chosen = byRound(s, 'swiss', 1)[0].redTeamId, [a, b] = byRound(s, 'swiss', 2);
+  s = arrange(s, { op: 'pair', matchId: a.id, blue: team(chosen) });
+  s = arrange(s, { op: 'pair', matchId: b.id, blue: team(chosen), exchange: true });
+  s = winBlue(s, 1);
+  everyoneOnce(s, 2);
+  assert.equal(at(s, b.id).blueTeamId, chosen);
+});
+
+test('a Swiss round waits for a hand-picked source instead of pairing its team twice', () => {
+  for (const group of [0, 1]) for (const winner of ['blue', 'red'] as const) {
+    let s = fixture('swiss', 4, { swissRounds: 2, bestOf: 'BO3' });
+    const pick = byRound(s, 'swiss', 1)[group], second = byRound(s, 'swiss', 2)[0];
+    const [next, id] = withExtra(s, pick.blueTeamId, pick.redTeamId);
+    s = winBlue(arrange(next, { op: 'pair', matchId: second.id, blue: { kind: 'winner', matchId: id } }), 1);
+    assert.ok(byRound(s, 'swiss', 2).every(m => m.tournament!.state === 'waiting'));
+    s = score(s, at(s, id), winner);
+    everyoneOnce(s, 2);
+    assert.equal(at(s, second.id).blueTeamId, winner === 'blue' ? pick.blueTeamId : pick.redTeamId);
+  }
+  const s = fixture('swiss', 4, { swissRounds: 2 }), [a, b] = byRound(s, 'swiss', 2);
+  assert.throws(() => arrange(s, { op: 'pair', matchId: a.id, blue: { kind: 'winner', matchId: b.id } }), /循环依赖/);
+});
+
+test('the bye next to hand-picked teams goes to whoever avoids a second bye and a rematch', () => {
+  let s = fixture('swiss', 3, { swissRounds: 2, bestOf: 'BO3' });
+  const first = byRound(s, 'swiss', 1).find(m => m.tournament!.state === 'ready')!, rested = byRound(s, 'swiss', 1).find(m => m.tournament!.state === 'bye')!;
+  const [a, b] = byRound(s, 'swiss', 2), idle = rested.blueTeamId || rested.redTeamId;
+  s = arrange(s, { op: 'pair', matchId: a.id, blue: team(first.redTeamId) });
+  s = arrange(s, { op: 'pair', matchId: b.id, blue: team(idle) });
+  s = score(s, at(s, first.id), 'blue');
+  assert.equal(at(s, a.id).tournament!.state, 'bye');
+  assert.deepEqual(sides(at(s, b.id)), [idle, first.blueTeamId]);
+});
+
+test('a played Swiss round never ends up behind an open one', () => {
+  let s = fixture('swiss', 4, { swissRounds: 2, bestOf: 'BO3' });
+  const [first, other] = byRound(s, 'swiss', 1);
+  s = arrange(s, extra(first.blueTeamId, first.redTeamId, true));
+  s = adjust(s, { op: 'withdraw-team', teamId: other.blueTeamId, reason: '测试' });
+  s = score(s, at(s, first.id), 'blue');
+  const next = byRound(s, 'swiss', 2).find(m => m.tournament!.state === 'ready')!;
+  assert.ok(byRound(arrange(s, { op: 'undo' }), 'swiss', 2).every(m => m.tournament!.state === 'waiting'));
+  s = score(s, next, 'blue');
+  assert.throws(() => arrange(s, { op: 'undo' }), /前面的轮次/);
+  assert.throws(() => adjust(s, { op: 'reinstate-team', teamId: other.blueTeamId, reason: '测试' }), /前面的轮次/);
+});
+
+test('partial rescheduling respects new match lengths and the planned rest', () => {
+  const minutes = { BO1: 60, BO3: 60, BO5: 60, BO7: 60 };
+  const make = (restMinutes: number) => fixture('single-elimination', 4, { bestOf: 'BO1', finalBestOf: 'BO3', startAt: day1, schedule: { ...defaultSchedule(480), minutes, restMinutes, venues: ['主舞台'] } });
+  let s = make(0);
+  const second = () => byRound(s, 'knockout', 1)[1].id;
+  const reflow = (state: BroadcastState, from: string, more = {}) => applyAction(state, { type: 'update-tournament', tournamentId: event(state).id, reflow: { from, matchIds: [second()], ...more } });
+  assert.throws(() => reflow(s, '2027-01-02T02:00:00.000Z', { schedule: { ...event(s).config.schedule!, minutes: { ...minutes, BO1: 90 } } }), /一并选中/);
+  s = make(15);
+  const final = byRound(s, 'knockout', 2)[0];
+  assert.throws(() => reflow(s, new Date(Date.parse(final.scheduledAt) - hour).toISOString()), /一并选中/);
+  const close = applyAction(s, { type: 'reschedule-tournament-match', matchId: final.id, scheduledAt: new Date(Date.parse(at(s, second()).scheduledAt) + hour).toISOString(), format: 'BO3' });
+  assert.ok(arrangementWarnings(close, event(close)).some(w => w.matchId === final.id && /不足 15 分钟/.test(w.text)));
+});
+
+test('a new grouping keeps sides that follow another match', () => {
+  let s = fixture('groups-knockout', 8, { groupCount: 2, advancePerGroup: 2 });
+  const [a, moving, c, d] = event(s).groups[0].teamIds;
+  const [next, id] = withExtra(s, a, d);
+  s = score(next, at(next, id), 'blue');
+  const target = s.schedule.find(m => m.tournament!.stage === 'group' && sides(m).includes(a) && sides(m).includes(c))!, side = target.blueTeamId === a ? 'blue' : 'red';
+  s = arrange(s, { op: 'pair', matchId: target.id, [side]: { kind: 'winner', matchId: id }, exchange: false });
+  const groups = structuredClone(event(s).groups);
+  groups[1].teamIds.push(...groups[0].teamIds.splice(groups[0].teamIds.indexOf(moving), 1));
+  s = arrange(s, { op: 'groups', groups });
+  assert.deepEqual(sourceEntry(at(s, target.id), side), { kind: 'winner', matchId: id });
+  s = applyAction(s, { type: 'set-tournament-result', matchId: id, blueScore: 0, redScore: 2, reason: '更正' });
+  assert.equal(at(s, target.id)[`${side}TeamId`], d);
+});
+
+test('a new grouping moves only the matches that would start too early, says so, and can be taken back', () => {
+  const minutes = { BO1: 60, BO3: 60, BO5: 60, BO7: 60 };
+  let s = fixture('groups-knockout', 6, { groupCount: 2, advancePerGroup: 2, startAt: day1, schedule: { ...defaultSchedule(480), minutes, restMinutes: 15, venues: ['主舞台'] } });
+  const semis = byRound(s, 'knockout', 1), final = byRound(s, 'knockout', 2)[0], chosen = '2027-01-20T02:00:00.000Z';
+  s = applyAction(s, { type: 'reschedule-tournament-match', matchId: final.id, scheduledAt: chosen, format: final.format });
+  const groups = structuredClone(event(s).groups);
+  groups[1].teamIds.push(groups[0].teamIds.pop()!);
+  const command: ArrangeCommand = { op: 'groups', groups };
+  const next = arrange(s, command), preview = previewArrangement(s, { type: 'arrange-tournament', tournamentId: event(s).id, command });
+  assert.equal(at(next, final.id).scheduledAt, chosen);
+  const moved = semis.filter(m => at(next, m.id).scheduledAt !== at(s, m.id).scheduledAt).map(m => m.id);
+  assert.ok(moved.length);
+  assert.deepEqual(preview.changes.filter(c => c.moved).map(c => c.matchId).sort(), moved.sort());
+  const elsewhere = applyAction(next, { type: 'reschedule-tournament-match', matchId: moved[0], scheduledAt: at(next, moved[0]).scheduledAt, format: at(next, moved[0]).format, venue: '副舞台' });
+  const back = at(arrange(JSON.parse(JSON.stringify(elsewhere)), { op: 'undo' }), moved[0]);
+  assert.equal(back.scheduledAt, at(s, moved[0]).scheduledAt, 'the stage was changed, the time still returns');
+  assert.equal(back.tournament!.venue, '副舞台');
+});
+
+test('without a daily plan, a postponed final passes over an extra match on the same stage', () => {
+  let s = fixture('groups-knockout', 6, { groupCount: 2, advancePerGroup: 1, startAt: day1, intervalMinutes: 60, schedule: undefined });
+  const ids = event(s).config.teamIds, final = byRound(s, 'knockout', 1)[0], busy = new Date(Date.parse(day1) + 9 * hour).toISOString();
+  s = arrange(s, extra(ids[0], ids[1], false, { scheduledAt: busy }));
+  const groups = structuredClone(event(s).groups);
+  groups[1].teamIds.push(groups[0].teamIds.pop()!);
+  s = arrange(s, { op: 'groups', groups });
+  assert.equal(at(s, final.id).scheduledAt, new Date(Date.parse(busy) + hour).toISOString());
+});
+
+test('a match already decided by a withdrawal does not stop the others from being rescheduled', () => {
+  let s = fixture('swiss', 4, { swissRounds: 2, startAt: day1, schedule: defaultSchedule(480) });
+  const ids = event(s).config.teamIds, second = byRound(s, 'swiss', 2)[0];
+  s = arrange(s, { op: 'pair', matchId: second.id, blue: team(ids[0]), red: team(ids[2]) });
+  s = adjust(s, { op: 'withdraw-team', teamId: ids[0], reason: '测试' });
+  assert.ok(at(s, second.id).tournament!.walkoverTeamId);
+  const matchIds = s.schedule.filter(m => ['ready', 'waiting'].includes(m.tournament!.state)).map(m => m.id), from = '2027-01-08T02:00:00.000Z';
+  const next = applyAction(s, { type: 'update-tournament', tournamentId: event(s).id, reflow: { from, matchIds } });
+  assert.ok(matchIds.every(id => at(next, id).scheduledAt >= from));
+});
+
+test('taking back an edit that let a round with exchanged seats be drawn opens the round again', () => {
+  let s = fixture('swiss', 4, { swissRounds: 2, bestOf: 'BO3' });
+  const [first, other] = byRound(s, 'swiss', 1), [a, b] = byRound(s, 'swiss', 2);
+  s = arrange(s, { op: 'pair', matchId: a.id, blue: team(first.redTeamId), red: team(first.blueTeamId) });
+  s = arrange(s, { op: 'pair', matchId: b.id, blue: team(first.redTeamId), exchange: true });
+  s = arrange(s, { op: 'pair', matchId: b.id, red: team(first.blueTeamId), exchange: true });
+  s = score(s, at(s, first.id), 'blue');
+  assert.equal(sourceEntry(at(s, a.id), 'blue').kind, 'swiss');
+  const done = adjust(s, { op: 'withdraw-team', teamId: other.blueTeamId, reason: '测试' });
+  assert.notEqual(at(done, a.id).tournament!.state, 'waiting');
+  assert.deepEqual(arrange(done, { op: 'undo' }).schedule, s.schedule);
+});

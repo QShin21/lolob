@@ -138,8 +138,8 @@ export function Impact({ desk, preview }: { desk: Desk; preview?: ArrangementPre
   const pair = (ids?: [string, string]) => ids?.map(id => desk.teamName(id)).join(' 对 ');
   return <div className="tc-impact" aria-live="polite">
     <strong>{changes.length ? `将改变 ${changes.length} 场比赛` : '没有比赛会改变'}</strong>
-    {changes.length > 0 && <ul>{changes.slice(0, 8).map(c => <li key={c.matchId}><span>{short(c.title)}{c.kind === 'changed' && pair(c.before) !== pair(c.after) ? `，原为 ${pair(c.before)}` : ''}</span>
-      {c.kind === 'removed' ? <em>取消这一场</em> : <em>{c.kind === 'added' ? '新增 ' : ''}{pair(c.after)}</em>}</li>)}</ul>}
+    {changes.length > 0 && <ul>{changes.slice(0, 8).map(c => <li key={c.matchId}><span>{short(c.title)}{c.kind === 'changed' && pair(c.before) !== pair(c.after) ? `，原为 ${pair(c.before)}` : ''}{c.moved && `，原定 ${dateText(c.moved[0])}`}</span>
+      {c.kind === 'removed' ? <em>取消这一场</em> : <em>{c.kind === 'added' ? '新增 ' : ''}{c.moved && pair(c.before) === pair(c.after) ? '' : pair(c.after)}{c.moved && `${pair(c.before) === pair(c.after) ? '' : '，'}改到 ${dateText(c.moved[1])}`}</em>}</li>)}</ul>}
     {changes.length > 8 && <small>另有 {changes.length - 8} 场</small>}
     {warnings.length > 0 && <div className="tc-note" data-tone="warn"><div><b>需要留意</b>{warnings.slice(0, 6).map((w, i) => <p key={i}>{short(w.text)}</p>)}{warnings.length > 6 && <p>另有 {warnings.length - 6} 条</p>}</div></div>}
   </div>;

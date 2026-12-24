@@ -54,7 +54,7 @@ function TeamEditor({ desk, teamId }: { desk: Desk; teamId: string }) {
     if (failed) setError(failed); else discard();
   }
   return <section className="tc-team-editor">{stale && <StaleNote reload={discard} />}<ErrorNote text={error} />
-    <TeamForm value={value} state={state} disabled={!canEdit || busy || stale} onSave={() => void save()} onDiscard={discard} onChange={next => { setError(undefined); setKept(next); }} /></section>;
+    <TeamForm value={value} state={state} disabled={!canEdit || busy || stale} onSave={() => void save()} onDiscard={discard} onChange={next => { setError(undefined); setKept(JSON.stringify(next) === JSON.stringify(team) ? {} : next); }} /></section>;
 }
 
 function GroupEditor({ desk, close }: { desk: Desk; close: () => void }) {

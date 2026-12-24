@@ -2,7 +2,7 @@ import type { BroadcastState, Match } from './types';
 import type { Tournament } from './tournament-types';
 import { roundRobinPairs } from './tournaments';
 import { successors } from './tournament-sources';
-import { applySchedule, earlyFollowers, planSchedule, postponeFollowers } from './tournament-schedule';
+import { applySchedule, earlyMatches, planSchedule, settleFollowers } from './tournament-schedule';
 
 export function reserveNumbers(event: Tournament, matches: Match[]) {
   event.lastMatchNumber = Math.max(event.lastMatchNumber ?? 0, ...matches.map(m => m.tournament!.order + 1));
@@ -25,6 +25,7 @@ export function regroup(state: BroadcastState, event: Tournament, rows: Match[],
   if (ids.length !== seeds.size || new Set(ids).size !== ids.length || ids.some(id => !seeds.has(id))) throw new Error('每支现任战队只能分入一个小组，请核对完整名单');
 
   reserveNumbers(event, rows);
+  const early = new Set(earlyMatches(event, rows).keys());
   const removed = new Set<string>(), added = new Set<string>();
   const updated = event.groups.map(g => ({ id: g.id, teamIds: [...groups.find(next => next.id === g.id)!.teamIds] }));
   const name = (id: string) => state.teams.find(team => team.id === id)?.name ?? id;
@@ -57,11 +58,13 @@ export function regroup(state: BroadcastState, event: Tournament, rows: Match[],
       if (i >= 0) {
         missing.splice(i, 1);
         // The pairing in force becomes the automatic one, so restoring it later stays within this group.
+        // A side that follows another match keeps doing so, and played matches keep their record.
         const meta = m.tournament!, [a, b] = meta.sidesSwapped ? [m.redTeamId, m.blueTeamId] : [m.blueTeamId, m.redTeamId];
         if (meta.override) {
+          const follows = [meta.override.blue, meta.override.red].some(e => e && e.kind !== 'team');
           meta.blue = { kind: 'team', teamId: a };
           meta.red = { kind: 'team', teamId: b };
-          delete meta.override;
+          if (!follows && !locked.has(m.id)) delete meta.override;
         }
       } else if (!locked.has(m.id)) unused.push(m);
     }
@@ -127,13 +130,9 @@ export function regroup(state: BroadcastState, event: Tournament, rows: Match[],
   config.teamIds = config.grouping.map(g => seeds.get(updated[g].teamIds[positions[g]++])!);
   if (added.size) {
     const all = state.schedule.filter(m => m.tournament?.tournamentId === event.id);
-    if (config.schedule) {
-      const place = (matchIds: Set<string>) => applySchedule(all, planSchedule(event, all, { from: config.startAt, matchIds }));
-      place(added);
-      // The knockout has to wait for the longer group stage.
-      const followers = earlyFollowers(event, all, added, locked);
-      if (followers.size) place(new Set([...added, ...followers]));
-    } else postponeFollowers(event, all, added, locked);
+    if (config.schedule) applySchedule(all, planSchedule(event, all, { from: config.startAt, matchIds: added }));
+    // The knockout has to wait for the longer group stage.
+    settleFollowers(event, all, added, locked, early);
   }
   return descriptions.join('；') || '小组名单与种子顺序保持不变';
 }

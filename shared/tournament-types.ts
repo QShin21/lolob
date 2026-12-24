@@ -52,7 +52,7 @@ export interface TournamentMatch {
   /** Generated name without the event name. Missing on events saved before 2.2. */
   label?: string;
   /** Participants set by hand, in the same orientation as blue / red (before sidesSwapped). */
-  override?: { blue?: TournamentEntry; red?: TournamentEntry; /** Frozen by the engine, not chosen by a person. */ pinned?: true };
+  override?: { blue?: TournamentEntry; red?: TournamentEntry; /** Frozen by the engine, not chosen by a person. */ pinned?: true; /** At least one side came from the draw, so the earlier rounds have to stay complete. */ drawn?: true };
   /** Added by hand. Only counting matches enter the standings. */
   extra?: { counts: boolean };
   /** Derived on every pass: the withdrawn team whose opponent advances. */
