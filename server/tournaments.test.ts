@@ -1,45 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceTournaments, buildTournament, tournamentStandings, winTarget } from '../shared/tournaments';
-import type { TournamentConfig, TournamentFormat } from '../shared/tournament-types';
+import { advanceTournaments, buildTournament, tournamentStandings } from '../shared/tournaments';
+import type { TournamentConfig } from '../shared/tournament-types';
 import { applyAction, createSeed, normalizeSavedState } from './state';
 import type { BroadcastState } from '../shared/types';
 import { finalizeGame, acceptNextGameSample } from './game-results';
 import { createFixture } from './test-support/fixture';
 
-function fixture(format: TournamentFormat, n: number, overrides: Partial<TournamentConfig> = {}) {
-  const s = createSeed();
-  s.teams = Array.from({ length: n }, (_, i) => ({ id: `team-${i}`, name: `队伍 ${i}`, tag: `T${i}`, color: '#123456', players: [] }));
-  s.match.blueTeamId = s.teams[0].id; s.match.redTeamId = s.teams[1].id;
-  const config: TournamentConfig = { name: '完整赛事', format, teamIds: s.teams.map(t => t.id), bestOf: 'BO3', finalBestOf: 'BO5', startAt: '2026-10-22T10:00:00+08:00', intervalMinutes: 90, legs: 1, groupCount: 2, advancePerGroup: 2, swissRounds: Math.min(n - 1, 5), grandFinalReset: true, ...overrides };
-  return applyAction(s, { type: 'create-tournament', config });
-}
-function play(s: BroadcastState, id: string, redWins = false) {
-  const m = s.schedule.find(m => m.id === id)!;
-  return applyAction(s, { type: 'set-tournament-result', matchId: id, blueScore: redWins ? 0 : winTarget(m.format), redScore: redWins ? winTarget(m.format) : 0, reason: '赛果核对' });
-}
-for (const format of ['single-elimination', 'double-elimination', 'round-robin', 'groups-knockout', 'swiss'] as const) {
+import { fixture, play, completeTournament } from './tournament-fixture.test';
+for (const format of ['single-elimination', 'double-elimination', 'swiss'] as const) {
   test(`${format}: complete tournaments with odd counts and byes survive reload, no self matches`, () => {
     for (const n of [2, 3, 4, 5, 7, 8, 13, 16, 31, 64]) {
-      if (format === 'groups-knockout' && n < 4) continue;
-      let s = fixture(format, n, { advancePerGroup: 1 });
-      const expected = s.schedule.length;
-      let played = 0;
-      while (s.tournaments![0].status !== 'finished') {
-        const ready = s.schedule.find(m => m.tournament!.state === 'ready' && m.status !== 'finished');
-        assert.ok(ready, `${format}/${n}: no ready match at ${played}`);
-        assert.notEqual(ready.blueTeamId, ready.redTeamId);
-        s = play(s, ready.id, played++ % 3 === 0);
-        assert.ok(played <= expected);
-      }
-      assert.ok(s.tournaments![0].championTeamId);
-      const restored = normalizeSavedState(JSON.parse(JSON.stringify(s)));
-      assert.deepEqual(restored.tournaments, s.tournaments);
-      assert.deepEqual(restored.schedule, s.schedule);
-      assert.equal(advanceTournaments(restored), false);
-      if (format === 'single-elimination') assert.equal(played, n - 1);
-      if (format === 'double-elimination') assert.ok(played === n * 2 - 2 || played === n * 2 - 1, `double ${n}: ${played}`);
-      if (format === 'round-robin') assert.equal(played, n * (n - 1) / 2);
+      completeTournament(format, n);
     }
   });
 }
@@ -259,4 +231,25 @@ test('event editor: moving an event out of and back into the directory changes n
   assert.deepEqual(restored.schedule,s.schedule);
   assert.deepEqual(archived.production!.program,s.production!.program);
   assert.deepEqual(restored.production!.program,JSON.parse(JSON.stringify(s.production!.program)));
+});
+
+test('legacy event without new fields retains a bye, archived game, score and champion on load', () => {
+  let s = fixture('single-elimination', 3, { bestOf:'BO1',finalBestOf:'BO1' });
+  const ready = s.schedule.find(m => m.tournament!.state === 'ready')!;
+  s = applyAction(s,{type:'load-match', matchId:ready.id});
+  s.players = createFixture().players;
+  s.players.forEach(p => { p.statsSource = 'api'; p.statsGameTime = 1800; });
+  s.gameTime = 1800;
+  finalizeGame(s, { source:'live', sourceGameId:'legacy-game', winner:'blue', terminal:true });
+  s = play(s,s.schedule.at(-1)!.id);
+  for (const m of s.schedule) delete m.tournament!.label;
+  const old = JSON.parse(JSON.stringify(s));
+  const restored = normalizeSavedState(structuredClone(old));
+  assert.ok(restored.tournaments![0].championTeamId);
+  assert.equal(restored.gameResults![0].matchId,ready.id);
+  assert.ok(restored.schedule.some(m => m.tournament!.state === 'bye'));
+  assert.deepEqual(restored.tournaments,old.tournaments);
+  assert.deepEqual(restored.schedule,old.schedule);
+  assert.equal(advanceTournaments(restored),false);
+  assert.ok(changeEvent(restored,{name:'新名称'}).schedule.every(m => m.tournament!.label));
 });

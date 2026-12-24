@@ -190,3 +190,25 @@ test("ranking scene announces the actual person selected for broadcast", () => {
     `个人数据 · ${s.players[0].name}`,
   );
 });
+
+test("schedule board selects an existing event and hides byes, skips and wholly unknown pairings", () => {
+  let s = createSeed();
+  const standalone = s.schedule.length;
+  const config = {
+    name: "杯赛", format: "single-elimination", teamIds: s.teams.slice(0,4).map(t => t.id),
+    bestOf: "BO1", finalBestOf: "BO3", startAt: "2026-10-02T00:00:00Z",
+    intervalMinutes: 45, legs: 1, groupCount: 2, advancePerGroup: 1, swissRounds: 1, grandFinalReset: false,
+  };
+  s = applyAction(s, { type: "create-tournament", config });
+  s = applyAction(s, { type: "create-tournament", config: { ...config, teamIds: config.teamIds.slice(0,3) } });
+  const [first, second] = s.tournaments!;
+  const filter = (tournamentId: string) => applyAction(s, { type: "set-overlay", patch: { scheduleView: { tournamentId, filter: "all", page: 0, day: "" } } });
+  assert.equal(schedulePage(filter(first.id)).total, 2);
+  assert.ok(schedulePage(filter(first.id)).matches.every(m => m.tournament!.tournamentId === first.id));
+  assert.equal(schedulePage(filter(second.id)).total, 2);
+  assert.equal(schedulePage(filter("deleted")).total, standalone + 4);
+  s.schedule.at(-1)!.tournament!.state = "skipped";
+  assert.equal(schedulePage(s).total, standalone + 3);
+  assert.equal(filter("").overlay.scheduleView!.tournamentId, undefined);
+  assert.throws(() => filter("x".repeat(81)));
+});

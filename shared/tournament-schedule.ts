@@ -1,5 +1,7 @@
 import type { Match } from './types';
-import type { Tournament, TournamentSchedule } from './tournament-types';
+import { dependencies, successors } from './tournament-sources';
+import { tournamentBestOf } from './tournament-edit';
+import type { BestOf, Tournament, TournamentSchedule } from './tournament-types';
 
 export interface ScheduleSlot { matchId: string; scheduledAt: string; endsAt: string; venue: string; /** Expected to finish after the daily window. */ late?: true }
 export interface SchedulePlan {
@@ -11,7 +13,141 @@ export function defaultSchedule(utcOffset: number): TournamentSchedule {
   return { dayStart: '10:00', dayEnd: '22:00', utcOffset, venues: ['主舞台'], minutes: { BO1: 60, BO3: 150, BO5: 240, BO7: 330 }, restMinutes: 0 };
 }
 
-export function validateSchedule(_schedule: TournamentSchedule): void { throw new Error('not implemented'); }
+const minute = 60_000, day = 1440 * minute;
+const wallTime = (value: string) => (Number(value.slice(0, 2)) * 60 + Number(value.slice(3))) * minute;
 
-/** Places open matches into daily windows. Never mutates its input. */
-export function planSchedule(_event: Tournament, _matches: Match[], _options: { from: string; matchIds?: ReadonlySet<string>; schedule?: TournamentSchedule }): SchedulePlan { throw new Error('not implemented'); }
+export function validateSchedule(schedule: TournamentSchedule): void {
+  if (!schedule || ![schedule.dayStart, schedule.dayEnd].every(v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v))) throw new Error('每日开赛与结束时间请使用 HH:MM 格式');
+  const integer = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max;
+  if (!integer(schedule.utcOffset, -840, 840)) throw new Error('时区偏移需为 -840 至 840 的整数分钟');
+  const venues = schedule.venues;
+  if (!Array.isArray(venues) || !integer(venues.length, 1, 8) || venues.some(v => typeof v !== 'string' || !v.trim() || v.trim().length > 80) || new Set(venues.map(v => v.trim())).size !== venues.length) throw new Error('请设置 1–8 个名称不同的直播台，每个名称 1–80 字');
+  for (const format of tournamentBestOf) if (!integer(schedule.minutes?.[format], 10, 1440)) throw new Error(`${format} 的预计时长需为 10–1440 的整数分钟`);
+  if (!integer(schedule.restMinutes, 0, 1440)) throw new Error('场间休息需为 0–1440 的整数分钟');
+}
+
+export function dailyWindow(schedule: TournamentSchedule) {
+  const start = wallTime(schedule.dayStart), offset = schedule.utcOffset * minute;
+  const duration = (wallTime(schedule.dayEnd) - start + day) % day || day;
+  const opening = (time: number) => Math.floor((time + offset - start) / day) * day + start - offset;
+  const fit = (time: number, length: number) => {
+    const open = opening(time);
+    return time === open || time + length <= open + duration ? time : open + day;
+  };
+  return { duration, opening, fit, date: (time: number) => new Date(opening(time) + offset).toISOString().slice(0, 10) };
+}
+
+interface Resource {
+  free: number;
+  fixed: [number, number][];
+}
+
+function nextGap(resource: Resource, time: number, length: number) {
+  let start = Math.max(time, resource.free);
+  for (const [from, to] of resource.fixed) {
+    if (from >= start + length) break;
+    if (to > start) start = to;
+  }
+  return start;
+}
+
+export function planSchedule(event: Tournament, matches: Match[], options: { from: string; matchIds?: ReadonlySet<string>; schedule?: TournamentSchedule }): SchedulePlan {
+  const schedule = options.schedule ?? event.config.schedule;
+  if (!schedule) throw new Error('请先设置每日时段、直播台与预计时长');
+  validateSchedule(schedule);
+  const from = typeof options.from === 'string' ? Date.parse(options.from) : NaN;
+  if (!Number.isFinite(from)) throw new Error('请设置有效的排期起始时间');
+  const window = dailyWindow(schedule), rest = schedule.restMinutes * minute;
+  const venues = schedule.venues.map(v => v.trim());
+  const rows = matches.filter(m => m.tournament?.tournamentId === event.id);
+  const { parents, children } = dependencies(rows), current = successors(event);
+  const resources = new Map<string, Resource>();
+  function resource(key: string) {
+    if (!resources.has(key)) resources.set(key, { free: from, fixed: [] });
+    return resources.get(key)!;
+  }
+  const stages = venues.map(v => resource('venue:' + v));
+  const jobs = rows.map(m => {
+    const meta = m.tournament!;
+    const empty = meta.state === 'bye' || meta.state === 'skipped';
+    const move = !empty && m.status === 'scheduled' && meta.state !== 'complete' && (!options.matchIds || options.matchIds.has(m.id));
+    const length = schedule.minutes[m.format as BestOf] * minute;
+    const teams = [m.blueTeamId, m.redTeamId].filter(Boolean).map(id => resource('team:' + current(id)));
+    const start = Date.parse(m.scheduledAt);
+    if (!empty && !move) {
+      const venue = meta.venue?.trim() || venues[0];
+      resource('venue:' + venue).fixed.push([start, start + length]);
+      for (const team of teams) team.fixed.push([start - rest, start + length + rest]);
+    }
+    return { m, meta, move, empty, length, teams, earliest: from, remaining: parents.get(m)!.size, start };
+  });
+  for (const r of resources.values()) r.fixed.sort((a, b) => a[0] - b[0]);
+  type Job = typeof jobs[number];
+  const byMatch = new Map(jobs.map(j => [j.m, j]));
+  const ready: Job[] = [];
+  const compare = (a: Job, b: Job) => a.meta.round - b.meta.round || a.meta.order - b.meta.order;
+  function release(batch: Job[]) {
+    for (const job of batch) {
+      if (job.move) { ready.push(job); continue; }
+      // Empty slots carry forward the time at which their own sources become available.
+      const after = job.empty ? job.earliest : job.start + job.length + rest;
+      for (const m of children.get(job.m) ?? []) {
+        const child = byMatch.get(m)!;
+        child.earliest = Math.max(child.earliest, after);
+        if (!--child.remaining) batch.push(child);
+      }
+    }
+    ready.sort(compare);
+  }
+  release(jobs.filter(j => !j.remaining));
+  const slots: ScheduleSlot[] = [], days = new Map<string, SchedulePlan['days'][number]>();
+  // Always dispatch the earliest possible start. Only fixed reservations can be in
+  // the future, so each resource needs just one free-time cursor for new slots.
+  while (ready.length) {
+    let best = Infinity, index = -1, venue = -1;
+    const floor = Math.min(...stages.map(s => s.free));
+    for (let i = 0; i < ready.length && best > floor; i++) {
+      const job = ready[i];
+      let time = Math.max(floor, job.earliest);
+      for (const team of job.teams) time = Math.max(time, team.free);
+      while (time < best) {
+        const start = window.fit(time, job.length);
+        if (start >= best) break;
+        time = start;
+        for (const team of job.teams) time = nextGap(team, time, job.length);
+        if (time !== start) continue;
+        let next = Infinity;
+        for (let v = 0; v < stages.length; v++) {
+          const gap = nextGap(stages[v], time, job.length);
+          if (gap === time) { best = time; index = i; venue = v; break; }
+          next = Math.min(next, gap);
+        }
+        time = next;
+      }
+    }
+    const [job] = ready.splice(index, 1);
+    job.move = false;
+    job.start = best;
+    const end = best + job.length;
+    stages[venue].free = end;
+    for (const team of job.teams) team.free = end + rest;
+    const scheduledAt = new Date(best).toISOString(), endsAt = new Date(end).toISOString();
+    slots.push({ matchId: job.m.id, scheduledAt, endsAt, venue: venues[venue], ...(job.length > window.duration ? { late: true as const } : {}) });
+    const date = window.date(best);
+    const entry = days.get(date) ?? { date, matches: 0, first: scheduledAt, last: endsAt };
+    entry.matches++;
+    if (entry.last < endsAt) entry.last = endsAt;
+    days.set(date, entry);
+    if (children.has(job.m)) release([job]);
+  }
+  return { slots, days: [...days.values()] };
+}
+
+export function applySchedule(matches: Match[], plan: SchedulePlan) {
+  const byId = new Map(matches.map(m => [m.id, m]));
+  for (const slot of plan.slots) {
+    const m = byId.get(slot.matchId)!;
+    m.scheduledAt = slot.scheduledAt;
+    m.tournament!.venue = slot.venue;
+  }
+}

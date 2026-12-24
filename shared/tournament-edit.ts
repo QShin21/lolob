@@ -3,6 +3,13 @@ import type { Tournament, TournamentConfig } from './tournament-types';
 
 export const tournamentBestOf = ['BO1','BO3','BO5','BO7'] as const;
 
+export function groupIndexes(config: TournamentConfig) {
+  return config.grouping ?? config.teamIds.map((_, i) => {
+    const position = i % config.groupCount;
+    return Math.floor(i / config.groupCount) % 2 ? config.groupCount - 1 - position : position;
+  });
+}
+
 /** Only changes that alter pairings need a new draw. Ignore hidden form fields. */
 export function drawChanged(before: TournamentConfig, next: TournamentConfig) {
   if (next.format !== before.format || next.teamIds.length !== before.teamIds.length ||
@@ -11,8 +18,11 @@ export function drawChanged(before: TournamentConfig, next: TournamentConfig) {
     case 'swiss': return before.swissRounds !== next.swissRounds;
     case 'double-elimination': return before.grandFinalReset !== next.grandFinalReset;
     case 'round-robin': return before.legs !== next.legs;
-    case 'groups-knockout': return before.groupCount !== next.groupCount ||
-      before.advancePerGroup !== next.advancePerGroup || before.legs !== next.legs;
+    case 'groups-knockout': {
+      const groups = groupIndexes(next);
+      return before.groupCount !== next.groupCount || before.advancePerGroup !== next.advancePerGroup ||
+        before.legs !== next.legs || groupIndexes(before).some((g, i) => g !== groups[i]);
+    }
     default: return false;
   }
 }
@@ -22,14 +32,24 @@ export function matchLoaded(state: BroadcastState, m: Match) {
   return !!(state.match.seriesId?.endsWith(suffix) || state.production?.program?.match.seriesId?.endsWith(suffix));
 }
 
+export function resultMatchId(result: { matchId?: string; seriesId?: string }) {
+  return result.matchId || result.seriesId?.split(':schedule:')[1];
+}
+
 /** A bye is marked finished for presentation, but has no actual result. */
 export function protectedMatchIds(state: BroadcastState, event: Tournament): Set<string> {
   const ids = new Set<string>();
-  for (const result of state.gameResults ?? []) if(result.matchId) ids.add(result.matchId);
-  for (const attempt of state.production?.invalidAttempts ?? []) if(attempt.result?.matchId) ids.add(attempt.result.matchId);
+  for (const result of state.gameResults ?? []) {
+    const id = resultMatchId(result);
+    if (id) ids.add(id);
+  }
+  for (const attempt of state.production?.invalidAttempts ?? []) {
+    const id = attempt.result && resultMatchId(attempt.result);
+    if (id) ids.add(id);
+  }
   for (const match of state.schedule) {
     if (match.tournament?.tournamentId !== event.id) continue;
-    if (match.tournament.manualResult || match.tournament.state==='complete' || match.status==='live' ||
+    if (match.tournament.manualResult || (match.tournament.state==='complete' && !match.tournament.walkoverTeamId) || match.status==='live' ||
         matchLoaded(state, match)) ids.add(match.id);
   }
   return ids;

@@ -12,7 +12,10 @@ export function schedulePage(state: BroadcastState) {
       month: "2-digit",
       day: "2-digit",
     }).format(new Date(iso));
+  const selected = state.tournaments?.find(t => t.id === view.tournamentId);
   const matches = state.schedule
+    .filter(m => !selected || m.tournament?.tournamentId === selected.id)
+    .filter(m => !m.tournament || (m.tournament.state !== 'bye' && m.tournament.state !== 'skipped' && (m.blueTeamId || m.redTeamId)))
     .filter((m) =>
       view.filter === "upcoming"
         ? m.status !== "finished"

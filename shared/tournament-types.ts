@@ -114,6 +114,8 @@ export interface Tournament {
   status: 'scheduled' | 'live' | 'finished';
   championTeamId?: string;
   blockedReason?: string;
+  /** Highest match number ever allocated, including deleted matches. */
+  lastMatchNumber?: number;
   adjustments?: TournamentAdjustments;
   edits?: TournamentEdit[];
   /** Data needed to take back the latest edit. Opaque to the interface. */
