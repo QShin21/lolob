@@ -31,6 +31,9 @@ import "./production-desk.css";
 
 export type AudioBus = {
   name: string;
+  /** A remote commentator's channel: the person's name and the slot 1–4. */
+  label?: string;
+  slot?: number;
   available: boolean;
   db?: number;
   muted?: boolean;
@@ -992,7 +995,7 @@ function IncidentTask(ctx: TaskContext) {
   );
 }
 
-function RundownTask(ctx: TaskContext) {
+export function RundownTask(ctx: TaskContext) {
   const { state, send, notify, status, busy, command, obs, run } = ctx,
     p = state.production!,
     currentKey = productionKey(state),

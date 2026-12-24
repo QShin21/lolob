@@ -27,6 +27,7 @@ import { NativeHudControls } from '../components/ObserverGraphics';
 import { LiveBottomControls } from '../components/LiveBottomControls';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import './settings.css';
+import { RemoteWorkspace } from '../components/RemoteWorkspace';
 import '../components/economy-source.css';
 
 type Target = keyof BroadcastState['connections'];
@@ -43,7 +44,7 @@ async function request<T = Record<string, unknown>>(url: string, body?: Record<s
   return api<T>(url, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
 }
 
-export type SettingsSection = 'data' | 'video' | 'audio' | 'output' | 'graphics' | 'appearance' | 'diagnostics' | 'collaboration' | 'cinematics' | 'integrations' | 'audience' | 'vdo' | 'demo' | 'transitions' | 'resources';
+export type SettingsSection = 'data' | 'video' | 'audio' | 'output' | 'graphics' | 'appearance' | 'diagnostics' | 'collaboration' | 'remote' | 'cinematics' | 'integrations' | 'audience' | 'vdo' | 'demo' | 'transitions' | 'resources';
 const settingsTasks: { id: SettingsSection; label: string; description: string; icon: typeof Plug }[] = [
   { id: 'data', label: '数据连接', description: '客户端、局内数据与本地回放', icon: Plug },
   { id: 'video', label: '画面', description: '引擎、游戏捕获与合成画面', icon: Monitor },
@@ -51,7 +52,8 @@ const settingsTasks: { id: SettingsSection; label: string; description: string; 
   { id: 'output', label: '输出', description: '信号路径、设备准备与独立启停', icon: Radio },
   { id: 'graphics', label: '节目包装', description: '比赛身份、HUD 与节目图层', icon: Layers },
   { id: 'diagnostics', label: '诊断', description: '采集来源、经济校准与回放控制', icon: Activity },
-  { id: 'collaboration', label: '协作', description: '画面链接、移动接入与操作席位', icon: Users },
+  { id: 'remote', label: '远端协作', description: '异地解说与导播，通过链接加入', icon: Users },
+  { id: 'collaboration', label: '本地与局域网', description: '画面链接、本机席位、开播检查与局域网协作', icon: Users },
   { id: 'cinematics', label: '镜头制作', description: '样条轨迹、游戏内预览与手柄', icon: Monitor },
   { id: 'resources', label: '资源维护', description: '版本匹配、下载进度及缓存清理', icon: Layers },
   { id: 'transitions', label: '转场与事件', description: '硬切、淡化、视频转场及自动规则', icon: Layers },
@@ -66,7 +68,7 @@ const settingsGroups: {label:string;ids:SettingsSection[]}[] = [
   {label:'信号与输出',ids:['data','video','audio','output']},
   {label:'节目制作',ids:['graphics','transitions','cinematics','vdo']},
   {label:'资源与扩展',ids:['resources','audience','integrations','demo']},
-  {label:'工作台',ids:['collaboration','diagnostics','appearance']},
+  {label:'工作台',ids:['remote','collaboration','diagnostics','appearance']},
 ];
 const graphicsTasks = [
   {id:'identity',label:'身份与品牌'}, {id:'analysis',label:'局内与分析'}, {id:'countdown',label:'赛前倒计时'},
@@ -329,6 +331,8 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
           </div>
           <EconomySourcePanel {...{ state, notify }} />
         </div>
+
+        <div className="settings-task-pane settings-measure" hidden={section !== 'remote'}><RemoteWorkspace notify={notify} active={section === 'remote'}/></div>
 
         <div className="settings-task-pane settings-collaboration-pane settings-measure" hidden={section !== 'collaboration'}>
           <TeamWorkspace />

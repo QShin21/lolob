@@ -7,6 +7,7 @@ declare global {
       captureSources:()=>Promise<{id:string;name:string}[]>;
       captureSelect:(id:string,audio:boolean)=>Promise<void>;
       programWindow:(action:'open'|'close'|'status')=>Promise<{open:boolean;minimized?:boolean;title?:string}>;
+      remoteEngine?:()=>Promise<void>;
       choosePath:(kind:'game'|'lockfile')=>Promise<string|null>;
       openLogs:()=>Promise<string>;
       update:(action:DesktopUpdateAction)=>Promise<DesktopUpdateStatus>;

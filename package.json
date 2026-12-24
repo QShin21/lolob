@@ -9,7 +9,7 @@
     "dev": "concurrently -k -n SERVICE,UI \"npm:dev:server\" \"npm:dev:ui\"",
     "dev:server": "tsx watch server/index.ts",
     "dev:ui": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode remote",
     "release:win": "node scripts/build-release.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "verify:update": "node scripts/verify-update-launcher.mjs",

@@ -57,7 +57,10 @@ export interface RemotePerson {
   kind: RemoteKind;
   /** The operator at the main workstation is listed with id "host". */
   onAir: boolean;
+  /** Nothing is heard from this person, whoever muted the microphone. */
   micMuted: boolean;
+  /** Muted by the main workstation; only the main workstation can undo it. */
+  blocked?: boolean;
   media: RemotePeerMedia;
 }
 
@@ -76,6 +79,7 @@ export interface RemoteLink {
   online: boolean;
   url?: string;
   micMuted?: boolean;
+  blocked?: boolean;
   media?: RemotePeerMedia;
 }
 
@@ -151,10 +155,13 @@ export type FromSlot = { type: 'signal'; data: SignalData };
 export interface RemoteIceServer { urls: string[]; username?: string; credential?: string }
 export type RemoteErrorCode =
   | 'bad-link' | 'revoked' | 'bound-elsewhere' | 'full' | 'replaced' | 'busy' | 'too-many-attempts'
-  | 'forbidden' | 'conflict' | 'invalid' | 'failed' | 'version';
+  | 'forbidden' | 'conflict' | 'invalid' | 'failed' | 'version' | 'stopped';
 export type FromRemote =
-  /** First message. token: the part after "#". device: returned by an earlier "welcome", if any. */
-  | { type: 'hello'; protocol: number; token: string; device?: string }
+  /** First message. token: the part after "#". device: returned by an earlier "welcome", if any.
+      session: random per page load; the same session gets its place in the call back after a dropped link. */
+  | { type: 'hello'; protocol: number; token: string; session: string; device?: string }
+  /** Leaves at once instead of keeping the place for a returning connection. */
+  | { type: 'leave' }
   | { type: 'signal'; data: SignalData }
   | { type: 'mic'; muted: boolean }
   | { type: 'video'; wanted: boolean }
@@ -174,13 +181,14 @@ export type ToRemote =
   | { type: 'state'; rev: number; view: RemoteView }
   | { type: 'patch'; rev: number; base: number; ops: PatchOp[] }
   | { type: 'result'; id: string; ok: boolean; code?: RemoteErrorCode; error?: string }
-  | { type: 'engine'; ready: boolean; video: boolean }
+  /** What the main workstation is sending: call ready, programme picture, game sound. */
+  | { type: 'engine'; ready: boolean; video: boolean; game: boolean }
   /** Followed by a close with the matching code from remoteCloseCodes. */
   | { type: 'bye'; code: RemoteErrorCode; error: string }
   | { type: 'pong'; t: number };
 export const remoteCloseCodes: Record<RemoteErrorCode, number> = {
   'bad-link': 4001, revoked: 4002, 'bound-elsewhere': 4003, full: 4004, replaced: 4005, busy: 4006,
-  'too-many-attempts': 4007, forbidden: 4008, conflict: 4009, invalid: 4010, failed: 4011, version: 4012,
+  'too-many-attempts': 4007, forbidden: 4008, conflict: 4009, invalid: 4010, failed: 4011, version: 4012, stopped: 4013,
 };
 
 /** [path, value] sets; [path] alone deletes. Arrays of a different length are replaced as a whole. */

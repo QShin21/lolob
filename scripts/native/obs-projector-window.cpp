@@ -54,6 +54,7 @@ std::wstring windowTitle(HWND hwnd) {
 }
 std::wstring windowKind(HWND hwnd) {
     if (GetPropW(hwnd, L"RiftCast.ProgramOutput") == reinterpret_cast<HANDLE>(1)) return L"output";
+    if (GetPropW(hwnd, L"RiftCast.RemoteReturn") == reinterpret_cast<HANDLE>(1)) return L"return";
     return kindFor(windowTitle(hwnd));
 }
 std::uint64_t number(const std::wstring &value, std::uint64_t maximum) {
@@ -98,7 +99,7 @@ std::wstring requestedKind(const Args &args, bool optional = false) {
     auto found = args.options.find(L"--kind");
     if (found == args.options.end() && optional) return {};
     const auto value = required(args, L"--kind");
-    if (value != L"program" && value != L"preview" && value != L"output") throw std::runtime_error("invalid_kind");
+    if (value != L"program" && value != L"preview" && value != L"output" && value != L"return") throw std::runtime_error("invalid_kind");
     return value;
 }
 struct Enumeration { DWORD pid; std::wstring kind; std::vector<Window> windows; };
@@ -267,7 +268,7 @@ int wmain(int argc, wchar_t **argv) {
         SetProcessDPIAware();
         const auto args = parse(argc, argv);
         if (args.action == L"self-test") { selfTest(); return 0; }
-        if (args.action != L"list" && args.action != L"find" && args.action != L"park" && args.action != L"embed" && args.action != L"position" && args.action != L"close" && args.action != L"make-output" && args.action != L"show-output") throw std::runtime_error("invalid_action");
+        if (args.action != L"list" && args.action != L"find" && args.action != L"park" && args.action != L"embed" && args.action != L"position" && args.action != L"close" && args.action != L"make-output" && args.action != L"show-output" && args.action != L"make-return" && args.action != L"show-return") throw std::runtime_error("invalid_action");
         const auto pid = processId(args);
         requireObs(pid);
         const auto kind = requestedKind(args, args.action == L"list");
@@ -293,6 +294,24 @@ int wmain(int argc, wchar_t **argv) {
                 SetWindowPos(hwnd, HWND_NOTOPMOST, monitor.rcWork.left, monitor.rcWork.top, width, height, SWP_FRAMECHANGED);
             }
             SetForegroundWindow(hwnd);
+            std::cout << "{\"open\":true}\n";
+        } else if (args.action == L"make-return" || args.action == L"show-return") {
+            // Captured by the remote collaboration engine. It stays a normal window at the
+            // bottom of the desktop: capture stops for minimised and hidden windows.
+            const auto hwnd = handle(args, L"--hwnd");
+            if (kind != (args.action == L"make-return" ? L"program" : L"return")) throw std::runtime_error("invalid_kind");
+            requireWindow(hwnd, pid, kind);
+            setStyle(hwnd, GWLP_HWNDPARENT, 0);
+            setStyle(hwnd, GWL_EXSTYLE, (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & ~(WS_EX_TOOLWINDOW | WS_EX_TOPMOST)) | WS_EX_APPWINDOW | WS_EX_NOACTIVATE);
+            if (!SetWindowTextW(hwnd, L"观澜 远端返送画面（使用中，请勿关闭）") || !SetPropW(hwnd, L"RiftCast.RemoteReturn", reinterpret_cast<HANDLE>(1))) throw std::runtime_error("return_identity_failed");
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            MONITORINFO monitor {}; monitor.cbSize = sizeof(monitor);
+            GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &monitor);
+            RECT frame {0, 0, 1280, 720};
+            AdjustWindowRectEx(&frame, static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE, static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)));
+            const int width = std::min<LONG>(frame.right - frame.left, monitor.rcWork.right - monitor.rcWork.left);
+            const int height = std::min<LONG>(frame.bottom - frame.top, monitor.rcWork.bottom - monitor.rcWork.top);
+            if (!SetWindowPos(hwnd, HWND_BOTTOM, monitor.rcWork.right - width, monitor.rcWork.bottom - height, width, height, SWP_NOACTIVATE | SWP_FRAMECHANGED)) throw std::runtime_error("window_position_failed");
             std::cout << "{\"open\":true}\n";
         } else if (args.action == L"park") park(args, pid, kind);
         else if (args.action == L"embed" || args.action == L"position") embed(args, pid, kind);

@@ -2,6 +2,9 @@
 .audio-workspace { display: grid; gap: 12px; min-width: 0; padding: 0 16px 16px; }
 .audio-channel-bank { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .audio-channel-bank[data-expanded="true"] { grid-template-columns: repeat(5, minmax(84px, 1fr)); overflow-x: auto; }
+.audio-channel-bank[data-count] { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.audio-remote-bank { display: grid; gap: 6px; }
+.audio-remote-bank h3 { color: var(--gl-text-2); font-size: var(--gl-fs-sm); }
 .audio-channel { display: grid; grid-template-rows: auto auto auto auto auto; gap: 6px; min-width: 0; padding: 10px 8px 8px; border-radius: 10px; background: var(--gl-control); }
 .audio-channel header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 2px; }
 .audio-channel header strong { overflow: hidden; font-size: var(--gl-fs-md); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
