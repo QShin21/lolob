@@ -66,7 +66,7 @@ export type PlayerFeedPair = Record<Side, PlayerFeedSettings>;
 export interface PlayerFeedControl { mode: 'manual' | 'auto'; activeIndex: number; nextSwitchAt?: number }
 export interface OverlaySettings { draftStatistics?: import('./draft-statistics').DraftStatisticsSettings }
 export interface OverlaySettings { combatReviewMode?: import('./combat-review').CombatReviewMode; combatMomentId?: string; lFrame?: boolean; championTabs?: boolean; draftLayout?: 'bottom' | 'full-height' }
-export interface OverlaySettings { analysisMode?: import('./broadcast-analysis').BroadcastAnalysisMode; killFeed?: boolean; announcer?: boolean; inhibitorTimers?: boolean; fullScoreboard?: boolean; stylePack?: StylePackRef; postgamePage?: 1 | 2 | 3; preset: BroadcastPreset; scoreboard: boolean; players: boolean; objectives: boolean; ticker: boolean; goldDiff: boolean; sponsor: string; sponsorLogo?: string; tickerText: string; accent: string; scale: number; countdownEnd: number | null; nativeHud?: 'auto' | 'mask' | 'off'; patchVersion?: string; bottomTitle?: string; playerFeeds?: PlayerFeedPair; playerFeedPairs?: PlayerFeedPair[]; playerFeedControl?: PlayerFeedControl; scheduleView?: { page: number; filter: 'all' | 'upcoming' | 'finished' | 'day'; day: string }; interview?: { name: string; team: string; role: string; topic: string; dock: 'left' | 'right' } }
+export interface OverlaySettings { analysisMode?: import('./broadcast-analysis').BroadcastAnalysisMode; killFeed?: boolean; announcer?: boolean; inhibitorTimers?: boolean; fullScoreboard?: boolean; stylePack?: StylePackRef; postgamePage?: 1 | 2 | 3; preset: BroadcastPreset; scoreboard: boolean; players: boolean; objectives: boolean; ticker: boolean; goldDiff: boolean; sponsor: string; sponsorLogo?: string; tickerText: string; accent: string; scale: number; countdownEnd: number | null; nativeHud?: 'auto' | 'mask' | 'off'; patchVersion?: string; bottomTitle?: string; playerFeeds?: PlayerFeedPair; playerFeedPairs?: PlayerFeedPair[]; playerFeedControl?: PlayerFeedControl; scheduleView?: { page: number; filter: 'all' | 'upcoming' | 'finished' | 'day'; day: string; tournamentId?: string }; interview?: { name: string; team: string; role: string; topic: string; dock: 'left' | 'right' } }
 export interface BroadcastState {
   /** Current embedded OBS texture. Never restored from a saved match. */
   gameCaptureSize?: import('./game-layout').GameCaptureSize;
@@ -94,10 +94,12 @@ export interface Recording { id: string; title: string; createdAt: string; obser
 export interface GameResult { id: string; key: string; seriesId: string; matchId?: string; game: number; blueTeamId: string; redTeamId: string; winner: Side | null; winnerTeamId?: string; endedAt: string; source: 'live' | 'lcu' | 'manual'; sourceGameId?: string; snapshot: Recording; match: BroadcastState['match']; teams: Team[]; draft: DraftState; seriesComplete: boolean; terminalSampleAccepted?: boolean; terminalSampleComplete?: boolean; selectedPlayerId?: string | null }
 export type BroadcastAction = (
   | { type: 'create-tournament'; config: TournamentConfig; newTeamNames?: string[] }
-  | { type: 'set-tournament-result'; matchId: string; blueScore: number; redScore: number; reason: string }
+  | { type: 'set-tournament-result'; matchId: string; blueScore?: number; redScore?: number; forfeit?: Side; reason?: string }
   | { type: 'clear-tournament-result'; matchId: string; reason: string }
   | { type: 'archive-tournament'; tournamentId: string; archived: boolean }
-  | { type: 'update-tournament'; tournamentId: string; name?: string; assetIds?: string[]; config?: TournamentConfig; newTeamNames?: string[]; confirmRedraw?: boolean; batch?: import('./tournament-types').TournamentBatch }
+  | { type: 'update-tournament'; tournamentId: string; name?: string; assetIds?: string[]; config?: TournamentConfig; newTeamNames?: string[]; confirmRedraw?: boolean; batch?: import('./tournament-types').TournamentBatch; reflow?: import('./tournament-types').TournamentReflow }
+  | { type: 'arrange-tournament'; tournamentId: string; command: import('./tournament-types').ArrangeCommand }
+  | { type: 'adjust-tournament'; tournamentId: string; command: import('./tournament-types').AdjustCommand }
   | { type: 'reschedule-tournament-match'; matchId: string; scheduledAt: string; format: string; label?: string; venue?: string; note?: string; swapSides?: boolean; pairing?: [string,string] }
   | { type: 'retry-game-archive'; resultId: string }
   | { type: 'set-style-pack'; id: string; revision: string }

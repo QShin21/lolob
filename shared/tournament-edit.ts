@@ -52,6 +52,7 @@ export function roundName(m: Match) {
     case 'league': return '循环赛 · '+round;
     case 'group': return meta.group+' 组 · '+round;
     case 'knockout': return '淘汰赛 · '+round;
+    case 'extra': return '加赛';
   }
 }
 
