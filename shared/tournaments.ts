@@ -1,5 +1,7 @@
 import type { BroadcastState, Match, Team } from './types';
-import { protectedMatchIds } from './tournament-edit';
+import { applySchedule, planSchedule, validateSchedule } from './tournament-schedule';
+import { counts, dependencies, successors } from './tournament-sources';
+import { groupIndexes, protectedMatchIds, resultMatchId } from './tournament-edit';
 import type { Standing, Tournament, TournamentConfig, TournamentEntry, TournamentMatch } from './tournament-types';
 
 export const tournamentFormats = {
@@ -22,6 +24,14 @@ export function validateTournament(config: TournamentConfig, teams: Team[]): voi
   if (!Number.isInteger(config.intervalMinutes) || config.intervalMinutes < 1 || config.intervalMinutes > 10080) throw new Error('对阵间隔需为 1–10080 分钟');
   if (![1, 2].includes(config.legs) || typeof config.grandFinalReset !== 'boolean') throw new Error('循环次数或双败决赛设置无效');
   if (config.format === 'groups-knockout' && (!Number.isInteger(config.groupCount) || config.groupCount < 2 || config.groupCount > 16 || Math.floor(config.teamIds.length / config.groupCount) < 2 || !Number.isInteger(config.advancePerGroup) || config.advancePerGroup < 1 || config.advancePerGroup > Math.floor(config.teamIds.length / config.groupCount))) throw new Error('每组需容纳晋级名额，至少分成两组');
+  if (config.schedule !== undefined) validateSchedule(config.schedule);
+  if (config.format === 'groups-knockout' && config.grouping !== undefined) {
+    const groups = config.grouping;
+    if (!Array.isArray(groups) || groups.length !== config.teamIds.length || groups.some(g => !Number.isInteger(g) || g < 0 || g >= config.groupCount)) throw new Error('请为每支队伍选择本届的一个小组');
+    for (let i = 0; i < config.groupCount; i++) {
+      if (groups.filter(g => g === i).length < Math.max(2, config.advancePerGroup)) throw new Error(`${String.fromCharCode(65+i)} 组队伍不足，请至少安排两队并满足晋级名额`);
+    }
+  }
   if (config.format === 'swiss' && (!Number.isInteger(config.swissRounds) || config.swissRounds < 1 || config.swissRounds > config.teamIds.length - 1)) throw new Error('瑞士轮轮数需为 1 至参赛队数减 1');
 }
 
@@ -35,11 +45,12 @@ export function seedOrder(size: number): number[] {
 export function buildTournament(id: string, config: TournamentConfig, teams: Team[], createdAt = new Date().toISOString()): { tournament: Tournament; matches: Match[] } {
   validateTournament(config, teams);
   const tournament: Tournament = { id, config: structuredClone({ ...config, name: config.name.trim() }), createdAt, teams: config.teamIds.map(id => structuredClone(teams.find(t => t.id === id)!)), groups: [], assetIds: [], status: 'scheduled', history: [] };
+  if (config.format !== 'groups-knockout') delete tournament.config.grouping;
   const matches: Match[] = [];
   const add = (label: string, stage: TournamentMatch['stage'], round: number, blue: TournamentEntry, red: TournamentEntry, extra: Partial<TournamentMatch> = {}, final = false) => {
     const order = matches.length;
     const match: Match = { id: `${id}-m${order + 1}`, title: `${config.name.trim()} · ${label}`, blueTeamId: '', redTeamId: '', format: final ? config.finalBestOf : config.bestOf, scheduledAt: new Date(Date.parse(config.startAt) + order * config.intervalMinutes * 60000).toISOString(), status: 'scheduled', blueScore: 0, redScore: 0,
-      tournament: { tournamentId: id, stage, round, order, blue, red, state: 'waiting', ...extra } };
+      tournament: { tournamentId: id, stage, round, order, blue, red, state: 'waiting', label, ...extra } };
     matches.push(match); return match.id;
   };
   const knockout = (entries: TournamentEntry[], stage: 'knockout' | 'upper', alreadySeeded = false) => {
@@ -54,16 +65,8 @@ export function buildTournament(id: string, config: TournamentConfig, teams: Tea
     return rounds;
   };
   const roundRobin = (ids: string[], group?: string) => {
-    let ring: (string | null)[] = [...ids]; if (ring.length % 2) ring.push(null);
-    const count = ring.length - 1;
-    for (let leg = 0; leg < config.legs; leg++) for (let round = 0; round < count; round++) {
-      for (let i = 0; i < ring.length / 2; i++) {
-        let a = ring[i], b = ring[ring.length - 1 - i];
-        if (!a || !b) continue;
-        if ((round + i + leg) % 2) [a, b] = [b, a];
-        add(`${group ? `${group} 组` : '循环赛'} · 第 ${leg * count + round + 1} 轮`, group ? 'group' : 'league', leg * count + round + 1, teamEntry(a), teamEntry(b), group ? { group } : {});
-      }
-      ring = [ring[0], ring.at(-1)!, ...ring.slice(1, -1)];
+    for (const { blue, red, round } of roundRobinPairs(ids, config.legs)) {
+      add(`${group ? `${group} 组` : '循环赛'} · 第 ${round} 轮`, group ? 'group' : 'league', round, teamEntry(blue), teamEntry(red), group ? { group } : {});
     }
   };
   const entries = config.teamIds.map(teamEntry);
@@ -91,10 +94,8 @@ export function buildTournament(id: string, config: TournamentConfig, teams: Tea
   if (config.format === 'round-robin') roundRobin(config.teamIds);
   if (config.format === 'groups-knockout') {
     tournament.groups = Array.from({ length: config.groupCount }, (_, i) => ({ id: String.fromCharCode(65 + i), teamIds: [] }));
-    config.teamIds.forEach((id, i) => {
-      const band = Math.floor(i / config.groupCount), position = i % config.groupCount;
-      tournament.groups[band % 2 ? config.groupCount - 1 - position : position].teamIds.push(id);
-    });
+    const indexes = groupIndexes(config);
+    config.teamIds.forEach((id, i) => tournament.groups[indexes[i]].teamIds.push(id));
     for (const group of tournament.groups) roundRobin(group.teamIds, group.id);
     const qualifiers: TournamentEntry[] = [];
     // Seed by finish first. For the common 2/4/8-group top-two format, pair winners
@@ -118,43 +119,77 @@ export function buildTournament(id: string, config: TournamentConfig, teams: Tea
     match.scheduledAt = new Date(Date.parse(config.startAt) + slot * config.intervalMinutes * 60000).toISOString();
     if (!['bye', 'skipped'].includes(match.tournament!.state)) slot++;
   }
+  if (config.schedule) applySchedule(matches, planSchedule(tournament, matches, { from: config.startAt }));
   return { tournament, matches };
 }
 
 export function tournamentStandings(t: Tournament, matches: Match[], group?: string, beforeRound = Infinity): Standing[] {
-  const ids = group ? t.groups.find(g => g.id === group)?.teamIds ?? [] : t.config.teamIds;
-  const rows = new Map(ids.map(teamId => [teamId, { teamId, rank: 0, played: 0, wins: 0, losses: 0, points: 0, gameWins: 0, gameLosses: 0, buchholz: 0, byes: 0 }]));
-  const relevant = matches.filter(m => m.tournament?.tournamentId === t.id && (!group || m.tournament.group === group) && m.tournament.round < beforeRound && done(m));
+  const current = successors(t);
+  const ids = (group ? t.groups.find(g => g.id === group)?.teamIds ?? [] : t.config.teamIds).map(current);
+  const rows = new Map<string, Standing>(ids.map(teamId => [teamId, { teamId, rank: 0, played: 0, wins: 0, losses: 0, points: 0, gameWins: 0, gameLosses: 0, buchholz: 0, byes: 0 }]));
+  const relevant = matches.filter(m => m.tournament?.tournamentId === t.id && counts(m.tournament) && (!group || m.tournament.group === group) && m.tournament.round < beforeRound && done(m));
   for (const m of relevant) {
     const meta = m.tournament!;
     if (meta.state === 'skipped') continue;
     for (const side of ['blue', 'red'] as const) {
-      const row = rows.get(m[`${side}TeamId`]); if (!row) continue;
+      const row = rows.get(current(m[`${side}TeamId`])); if (!row) continue;
       if (meta.state === 'bye') { if (meta.stage === 'swiss') { row.byes++; row.points += 3; } continue; }
       row.played++; row.gameWins += m[`${side}Score`]; row.gameLosses += m[side === 'blue' ? 'redScore' : 'blueScore'];
-      if (meta.winnerTeamId === row.teamId) { row.wins++; row.points += 3; } else row.losses++;
+      if (current(meta.winnerTeamId ?? '') === row.teamId) { row.wins++; row.points += 3; } else row.losses++;
+    }
+  }
+  for (const edit of t.adjustments?.points ?? []) {
+    const row = rows.get(current(edit.teamId));
+    if (row) {
+      row.adjustment = (row.adjustment ?? 0) + edit.points;
+      row.points += edit.points;
     }
   }
   for (const m of relevant) if (m.tournament!.state === 'complete') {
-    const a = rows.get(m.blueTeamId), b = rows.get(m.redTeamId);
+    const a = rows.get(current(m.blueTeamId)), b = rows.get(current(m.redTeamId));
     if (a && b) { a.buchholz += b.points; b.buchholz += a.points; }
   }
-  const headToHead = (a: Standing, b: Standing) => relevant.reduce((sum, m) => [m.blueTeamId, m.redTeamId].includes(a.teamId) && [m.blueTeamId, m.redTeamId].includes(b.teamId) ? sum + (m.tournament!.winnerTeamId === b.teamId ? 1 : -1) : sum, 0);
+  const headToHead = (a: Standing, b: Standing) => relevant.reduce((sum, m) => [current(m.blueTeamId), current(m.redTeamId)].includes(a.teamId) && [current(m.blueTeamId), current(m.redTeamId)].includes(b.teamId) ? sum + (current(m.tournament!.winnerTeamId ?? '') === b.teamId ? 1 : -1) : sum, 0);
   // Head-to-head applies only to an exact two-team tie, keeping the comparator transitive.
   const tieKey = (r: Standing) => `${r.points}:${r.gameWins - r.gameLosses}:${r.gameWins}`;
   const tieCounts = new Map<string, number>(); for (const r of rows.values()) tieCounts.set(tieKey(r), (tieCounts.get(tieKey(r)) ?? 0) + 1);
-  return [...rows.values()].sort((a, b) => b.points - a.points || (t.config.format === 'swiss' ? b.buchholz - a.buchholz : 0) || (b.gameWins - b.gameLosses) - (a.gameWins - a.gameLosses) || b.gameWins - a.gameWins || (tieCounts.get(tieKey(a)) === 2 ? headToHead(a, b) : 0) || ids.indexOf(a.teamId) - ids.indexOf(b.teamId)).map((r, i) => ({ ...r, rank: i + 1 }));
+  const sorted = [...rows.values()].sort((a, b) => b.points - a.points || (t.config.format === 'swiss' ? b.buchholz - a.buchholz : 0) || (b.gameWins - b.gameLosses) - (a.gameWins - a.gameLosses) || b.gameWins - a.gameWins || (tieCounts.get(tieKey(a)) === 2 ? headToHead(a, b) : 0) || ids.indexOf(a.teamId) - ids.indexOf(b.teamId));
+  for (const rank of t.adjustments?.ranks ?? []) {
+    if (rank.group !== group) continue;
+    const order = rank.teamIds.map(current);
+    const positions = new Map<number, number[]>();
+    sorted.forEach((row, i) => {
+      if (!order.includes(row.teamId)) return;
+      if (!positions.has(row.points)) positions.set(row.points, []);
+      positions.get(row.points)!.push(i);
+    });
+    for (const indexes of positions.values()) {
+      const tied = indexes.map(i => sorted[i]).sort((a,b) => order.indexOf(a.teamId) - order.indexOf(b.teamId));
+      indexes.forEach((i, j) => sorted[i] = tied[j]);
+    }
+  }
+  return sorted.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
 function swissPairs(t: Tournament, matches: Match[], round: number): { pairs: [TournamentEntry, TournamentEntry][]; repeat: boolean } {
-  const ranked = tournamentStandings(t, matches, undefined, round);
+  const current = successors(t);
+  const withdrawn = new Set(t.adjustments?.withdrawn?.map(w => current(w.teamId)));
+  const ranked = tournamentStandings(t, matches, undefined, round).filter(row => !withdrawn.has(row.teamId));
   const previous = matches.filter(m => m.tournament?.stage === 'swiss' && m.tournament.round < round && done(m));
   let byeTeam: string | undefined;
   if (ranked.length % 2) {
     const candidate = [...ranked].reverse().sort((a, b) => a.byes - b.byes)[0];
     byeTeam = candidate.teamId; ranked.splice(ranked.indexOf(candidate), 1);
   }
-  const met = (a: string, b: string) => previous.some(m => [m.blueTeamId, m.redTeamId].includes(a) && [m.blueTeamId, m.redTeamId].includes(b));
+  const opponents = new Map<string, Set<string>>();
+  for (const match of previous) {
+    const a = current(match.blueTeamId), b = current(match.redTeamId);
+    if (!opponents.has(a)) opponents.set(a, new Set());
+    if (!opponents.has(b)) opponents.set(b, new Set());
+    opponents.get(a)!.add(b);
+    opponents.get(b)!.add(a);
+  }
+  const met = (a: string, b: string) => opponents.get(a)?.has(b) ?? false;
   let budget = 60000;
   const search = (pool: Standing[]): [string, string][] | undefined => {
     if (!pool.length) return [];
@@ -182,92 +217,6 @@ function swissPairs(t: Tournament, matches: Match[], round: number): { pairs: [T
   return { pairs: entries, repeat };
 }
 
-/** Resolve dependencies to a fixed point. Completed/loaded descendants lock their participants. */
-export function advanceTournaments(state: BroadcastState, strict = false): boolean {
-  let changed = false;
-  for (const t of state.tournaments ?? []) {
-    const matches = state.schedule.filter(m => m.tournament?.tournamentId === t.id);
-    const before = JSON.stringify([matches, t.status, t.championTeamId, t.blockedReason]);
-    delete t.blockedReason;
-    const byId = new Map(matches.map(m => [m.id, m]));
-    const resultsByMatch = new Map<string, NonNullable<BroadcastState['gameResults']>>();
-    for (const result of state.gameResults ?? []) if (result.matchId && byId.has(result.matchId)) {
-      const rows = resultsByMatch.get(result.matchId) ?? []; rows.push(result); resultsByMatch.set(result.matchId, rows);
-    }
-    const locked = protectedMatchIds(state, t);
-    const conflict = (m: Match) => { const message = `「${m.title}」已经载入或记录赛果，前序修订会改变其对阵；请先处理该场结果`; if (strict) throw new Error(message); t.blockedReason = message; };
-    const resolve = (e: TournamentEntry): string | null | undefined => {
-      if (e.kind === 'team') return e.teamId;
-      if (e.kind === 'bye') return null;
-      if (e.kind === 'swiss') return undefined;
-      if (e.kind === 'rank') {
-        const groupMatches = matches.filter(m => m.tournament!.group === e.group);
-        if (!groupMatches.every(done)) return undefined;
-        return tournamentStandings(t, matches, e.group)[e.rank - 1]?.teamId ?? null;
-      }
-      const source = byId.get(e.matchId);
-      if (!source || !done(source)) return undefined;
-      return source.tournament![e.kind === 'winner' ? 'winnerTeamId' : 'loserTeamId'] ?? null;
-    };
-    // Every earlier Swiss round is final before later-round pairing is generated.
-    // Recompute unplayed pairs after a correction; locked participants are protected below.
-    for (let pass = 0; pass <= matches.length; pass++) {
-      let progress = false;
-      const pairings = new Map<number, ReturnType<typeof swissPairs>>();
-      for (const m of matches) {
-        const meta = m.tournament!;
-        const old = JSON.stringify(m);
-        let a: string | null | undefined, b: string | null | undefined;
-        let skip = false;
-        if (meta.stage === 'swiss') {
-          const previous = matches.filter(row => row.tournament!.round < meta.round);
-          if (previous.every(done)) {
-            if (!pairings.has(meta.round)) pairings.set(meta.round, swissPairs(t, matches, meta.round));
-            const pairing = pairings.get(meta.round)!, slot = matches.filter(row => row.tournament!.round === meta.round).indexOf(m), pair = pairing.pairs[slot];
-            a = resolve(pair[0]); b = resolve(pair[1]);
-            meta.pairingWarning = pairing.repeat ? '已采用允许重赛的配对，请核对本轮对阵' : undefined;
-          }
-        } else { a = resolve(meta.blue); b = resolve(meta.red); }
-        if (meta.resetOf) {
-          const final = byId.get(meta.resetOf)!;
-          if (!done(final)) { a = undefined; b = undefined; }
-          else if (final.tournament!.winnerTeamId === (final.tournament!.sidesSwapped ? final.redTeamId : final.blueTeamId)) { a = null; b = null; skip = true; }
-        }
-        if (meta.sidesSwapped) [a,b]=[b,a];
-        if ((m.blueTeamId !== (a ?? '') || m.redTeamId !== (b ?? '')) && locked.has(m.id)) { conflict(m); continue; }
-        m.blueTeamId = a ?? ''; m.redTeamId = b ?? '';
-        delete meta.winnerTeamId; delete meta.loserTeamId;
-        if (a === undefined || b === undefined) { meta.state = 'waiting'; m.status = 'scheduled'; m.blueScore = 0; m.redScore = 0; }
-        else if (skip || (!a && !b)) { meta.state = 'skipped'; m.status = 'finished'; m.blueScore = 0; m.redScore = 0; }
-        else if (!a || !b) { meta.state = 'bye'; meta.winnerTeamId = a || b || undefined; m.status = 'finished'; m.blueScore = 0; m.redScore = 0; }
-        else {
-          if (meta.manualResult) { m.blueScore = meta.manualResult.blue; m.redScore = meta.manualResult.red; }
-          else {
-            const results = resultsByMatch.get(m.id) ?? [];
-            m.blueScore = results.filter(r => r.winnerTeamId === a).length;
-            m.redScore = results.filter(r => r.winnerTeamId === b).length;
-            m.status = results.length || state.match.seriesId === `live:schedule:${m.id}` && ['draft', 'live'].includes(state.phase) ? 'live' : 'scheduled';
-          }
-          const target = winTarget(m.format);
-          if (Math.max(m.blueScore, m.redScore) >= target && m.blueScore !== m.redScore) {
-            meta.state = 'complete'; meta.winnerTeamId = m.blueScore > m.redScore ? a : b; meta.loserTeamId = meta.winnerTeamId === a ? b : a; m.status = 'finished';
-          } else { meta.state = 'ready'; if (m.status === 'finished') m.status = 'scheduled'; }
-        }
-        if (old !== JSON.stringify(m)) progress = true;
-      }
-      if (!progress) break;
-    }
-    t.status = matches.every(done) && !t.blockedReason ? 'finished' : matches.some(m => m.status === 'live' || m.tournament!.state === 'complete') ? 'live' : 'scheduled';
-    delete t.championTeamId;
-    if (t.status === 'finished') {
-      if (['round-robin', 'swiss'].includes(t.config.format)) t.championTeamId = tournamentStandings(t, matches)[0]?.teamId;
-      else t.championTeamId = [...matches].reverse().find(m => m.tournament!.state === 'complete' || m.tournament!.state === 'bye')?.tournament!.winnerTeamId;
-    }
-    if (before !== JSON.stringify([matches, t.status, t.championTeamId, t.blockedReason])) changed = true;
-  }
-  return changed;
-}
-
 export function entryLabel(entry: TournamentEntry, state: Pick<BroadcastState, 'teams' | 'schedule'>): string {
   if (entry.kind === 'team') return state.teams.find(t => t.id === entry.teamId)?.name ?? '待定';
   if (entry.kind === 'bye') return '轮空';
@@ -275,4 +224,189 @@ export function entryLabel(entry: TournamentEntry, state: Pick<BroadcastState, '
   if (entry.kind === 'swiss') return `第 ${entry.round} 轮自动配对`;
   const match = state.schedule.find(m => m.id === entry.matchId);
   return `第 ${(match?.tournament?.order ?? 0) + 1} 场${entry.kind === 'winner' ? '胜者' : '败者'}`;
+}
+
+export function pinSwiss(matches: Match[]) {
+  for (const m of matches) {
+    const meta = m.tournament!;
+    if (meta.stage !== 'swiss' || meta.override || meta.state === 'waiting') continue;
+    const entry = (id: string) => id ? teamEntry(id) : bye();
+    const [blue, red] = meta.sidesSwapped ? [m.redTeamId, m.blueTeamId] : [m.blueTeamId, m.redTeamId];
+    meta.override = { blue: entry(blue), red: entry(red), pinned: true };
+    delete meta.pairingWarning;
+  }
+}
+
+function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
+  const matches = state.schedule.filter(m => m.tournament?.tournamentId === t.id);
+  const byId = new Map(matches.map(m => [m.id, m]));
+  const resultsByMatch = new Map<string, NonNullable<BroadcastState['gameResults']>>();
+  for (const result of state.gameResults ?? []) {
+    const id = resultMatchId(result);
+    if (!id || !byId.has(id)) continue;
+    const rows = resultsByMatch.get(id) ?? [];
+    rows.push(result);
+    resultsByMatch.set(id, rows);
+  }
+  const current = successors(t), withdrawn = new Set(t.adjustments?.withdrawn?.map(w => current(w.teamId)));
+  const locked = protectedMatchIds(state, t);
+  let changed = false, blocked: string | undefined;
+  function conflict(message: string) {
+    if (strict) throw new Error(message);
+    blocked ??= message;
+  }
+  const groupRanks = new Map<string, Standing[] | undefined>();
+  function resolve(e: TournamentEntry): string | null | undefined {
+    if (e.kind === 'team') return e.teamId;
+    if (e.kind === 'bye') return null;
+    if (e.kind === 'swiss') return undefined;
+    if (e.kind === 'rank') {
+      if (!groupRanks.has(e.group)) {
+        const complete = matches.every(m => m.tournament!.group !== e.group || !counts(m.tournament!) || done(m));
+        groupRanks.set(e.group, complete ? tournamentStandings(t, matches, e.group) : undefined);
+      }
+      const ranks = groupRanks.get(e.group);
+      return ranks ? ranks[e.rank - 1]?.teamId ?? null : undefined;
+    }
+    const source = byId.get(e.matchId);
+    if (!source || !done(source)) return undefined;
+    return source.tournament![e.kind === 'winner' ? 'winnerTeamId' : 'loserTeamId'] ?? null;
+  }
+
+  // A manual source can point forward in the list. Validate locked descendants
+  // only once all their sources have reached the new result.
+  const ordered = matches.every(m => m.tournament!.stage === 'league' && !m.tournament!.override)
+    ? matches : dependencies(matches).ordered;
+  const pairings = new Map<number, ReturnType<typeof swissPairs>>();
+  for (const m of ordered) {
+    const meta = m.tournament!;
+    const left = meta.override?.blue ?? meta.blue, right = meta.override?.red ?? meta.red;
+    let a = resolve(left), b = resolve(right), warning: string | undefined;
+    if (meta.stage === 'swiss' && (left.kind === 'swiss' || right.kind === 'swiss') &&
+        matches.every(row => row.tournament!.stage !== 'swiss' || row.tournament!.round >= meta.round || done(row))) {
+      if (!pairings.has(meta.round)) pairings.set(meta.round, swissPairs(t, matches, meta.round));
+      const pairing = pairings.get(meta.round)!;
+      const participant = (slot: number) => pairing.pairs[Math.floor(slot / 2)]?.[slot % 2] ?? bye();
+      if (left.kind === 'swiss') a = resolve(participant(left.slot));
+      if (right.kind === 'swiss') b = resolve(participant(right.slot));
+      // An operator may edit a later round before its other pairings exist.
+      // Freeze those automatic sides as soon as the round is drawn.
+      if (meta.override) {
+        meta.override = {
+          blue: left.kind === 'swiss' ? participant(left.slot) : left,
+          red: right.kind === 'swiss' ? participant(right.slot) : right,
+        };
+        changed = true;
+      } else if (pairing.repeat) warning = '已采用允许重赛的配对，请核对本轮对阵';
+    }
+    if (meta.resetOf) {
+      const final = byId.get(meta.resetOf)!;
+      if (!done(final)) a = b = undefined;
+      else if (!final.tournament!.winnerTeamId || final.tournament!.winnerTeamId === (final.tournament!.sidesSwapped ? final.redTeamId : final.blueTeamId)) a = b = null;
+    }
+    if (meta.sidesSwapped) [a, b] = [b, a];
+    if (a) a = current(a);
+    if (b) b = current(b);
+    if (a && a === b) {
+      const name = t.teams.find(team => team.id === a)?.name ?? a;
+      conflict(`「${m.title}」双方都是${name}，请选择不同队伍或更换来源`);
+      continue;
+    }
+    if (locked.has(m.id)) {
+      if (current(m.blueTeamId) !== (a ?? '') || current(m.redTeamId) !== (b ?? '')) {
+        conflict(`「${m.title}」已经载入或记录赛果，前序修订会改变其对阵；请先处理该场结果`);
+        continue;
+      }
+      if (a) a = m.blueTeamId;
+      if (b) b = m.redTeamId;
+    }
+    let status: Match['status'] = 'scheduled', result: TournamentMatch['state'] = 'waiting';
+    let blue = 0, red = 0, winner: string | undefined, loser: string | undefined, walkover: string | undefined;
+    if (a !== undefined && b !== undefined) {
+      status = 'finished';
+      if (!a && !b) result = 'skipped';
+      else if (!a || !b) { result = 'bye'; winner = a || b || undefined; }
+      else if (!locked.has(m.id) && withdrawn.has(a) && withdrawn.has(b)) result = 'skipped';
+      else {
+        const target = winTarget(m.format);
+        if (meta.manualResult) ({ blue, red } = meta.manualResult);
+        else if (!locked.has(m.id) && (withdrawn.has(a) || withdrawn.has(b))) {
+          walkover = withdrawn.has(a) ? a : b;
+          if (walkover === a) red = target;
+          else blue = target;
+        } else {
+          const results = resultsByMatch.get(m.id);
+          if (results) for (const r of results) {
+            if (r.winnerTeamId === a) blue++;
+            if (r.winnerTeamId === b) red++;
+          }
+          status = results || state.match.seriesId === `live:schedule:${m.id}` && ['draft', 'live'].includes(state.phase) ? 'live' : 'scheduled';
+        }
+        if (Math.max(blue, red) >= target && blue !== red) {
+          result = 'complete';
+          winner = blue > red ? a : b;
+          loser = winner === a ? b : a;
+          status = 'finished';
+        } else result = 'ready';
+      }
+    }
+    if (m.blueTeamId === (a ?? '') && m.redTeamId === (b ?? '') && m.blueScore === blue && m.redScore === red &&
+        m.status === status && meta.state === result && meta.winnerTeamId === winner && meta.loserTeamId === loser &&
+        meta.walkoverTeamId === walkover && meta.pairingWarning === warning) continue;
+    changed = true;
+    m.blueTeamId = a ?? ''; m.redTeamId = b ?? '';
+    m.blueScore = blue; m.redScore = red;
+    m.status = status; meta.state = result;
+    if (winner) meta.winnerTeamId = winner; else delete meta.winnerTeamId;
+    if (loser) meta.loserTeamId = loser; else delete meta.loserTeamId;
+    if (walkover) meta.walkoverTeamId = walkover; else delete meta.walkoverTeamId;
+    if (warning) meta.pairingWarning = warning; else delete meta.pairingWarning;
+    if (meta.extra?.counts && t.config.format === 'swiss' && result === 'complete') pinSwiss(matches);
+  }
+  const finished = !blocked && matches.every(m => !counts(m.tournament!) || done(m));
+  const status = finished ? 'finished' : matches.some(m => m.status === 'live' || m.tournament!.state === 'complete') ? 'live' : 'scheduled';
+  let champion: string | undefined;
+  if (finished) {
+    if (['round-robin', 'swiss'].includes(t.config.format)) champion = tournamentStandings(t, matches)[0]?.teamId;
+    else {
+      const final = matches.filter(m => ['knockout', 'final', 'reset'].includes(m.tournament!.stage))
+        .sort((a, b) => b.tournament!.order - a.tournament!.order)
+        .find(m => m.tournament!.stage !== 'reset' || m.tournament!.state !== 'skipped');
+      if (final?.tournament!.winnerTeamId) champion = current(final.tournament.winnerTeamId);
+    }
+  }
+  if (t.status !== status || t.championTeamId !== champion || t.blockedReason !== blocked) changed = true;
+  t.status = status;
+  if (champion) t.championTeamId = champion; else delete t.championTeamId;
+  if (blocked) t.blockedReason = blocked; else delete t.blockedReason;
+  return changed;
+}
+
+export function advanceTournaments(state: BroadcastState, strict = false): boolean {
+  let changed = false;
+  for (const t of state.tournaments ?? []) {
+    try {
+      if (deriveEvent(state, t, strict)) changed = true;
+    } catch (error) {
+      if (strict) throw error;
+      const reason = error instanceof Error ? error.message : '请检查本届对阵来源';
+      if (reason !== t.blockedReason) changed = true;
+      t.blockedReason = reason;
+    }
+  }
+  return changed;
+}
+
+export function* roundRobinPairs(ids: string[], legs: number) {
+  let ring: (string | null)[] = [...ids]; if (ring.length % 2) ring.push(null);
+  const count = ring.length - 1;
+  for (let leg = 0; leg < legs; leg++) for (let round = 0; round < count; round++) {
+    for (let i = 0; i < ring.length / 2; i++) {
+      let a = ring[i], b = ring[ring.length - 1 - i];
+      if (!a || !b) continue;
+      if ((round + i + leg) % 2) [a, b] = [b, a];
+      yield { blue: a, red: b, round: leg * count + round + 1 };
+    }
+    ring = [ring[0], ring.at(-1)!, ...ring.slice(1, -1)];
+  }
 }

@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { undoNeedsDirector } from '../shared/tournament-arrange';
+import type { Tournament } from '../shared/tournament-types';
 import type { SeatRole } from '../shared/production-types';
 import { record, str, ValidationError } from './state';
 
@@ -27,16 +29,17 @@ export class ControlSeats {
     if (!str(note, 300).trim()) throw new ValidationError('接管需填写理由');
     this.owner = seat.id; return { owner: seat.id, name: seat.name };
   }
-  authorize(token: unknown, type: string, command?: Record<string, unknown>) {
+  authorize(token: unknown, type: string, command?: Record<string, unknown>, event?: Tournament) {
     const seat = this.resolve(token);
     // Before a UI has established seats, local CLI remains a supported maintenance entry point.
     if (!this.seats.size && token === undefined) return { id: 'local', role: 'director' as const, name: '主机导播' };
     if (!seat) throw new ValidationError('请重新连接操作席位');
-    const main = ['set-tournament-result','clear-tournament-result','archive-tournament','set-style-pack', 'save-custom-scene', 'delete-custom-scene', 'take', 'next-game', 'load-match', 'finalize-game', 'correct-result', 'set-mode', 'set-settings', 'output', 'engine', 'set-phase', 'obs-scene'].includes(type) || type === 'production' && ['immediate', 'pause', 'resume', 'remake', 'accept-final'].includes(String(command?.op));
+    const restrictedUndo = type === 'arrange-tournament' && command?.op === 'undo' && (!event || undoNeedsDirector(event));
+    const main = restrictedUndo || ['adjust-tournament','set-tournament-result','clear-tournament-result','archive-tournament','set-style-pack', 'save-custom-scene', 'delete-custom-scene', 'take', 'next-game', 'load-match', 'finalize-game', 'correct-result', 'set-mode', 'set-settings', 'output', 'engine', 'set-phase', 'obs-scene'].includes(type) || type === 'production' && ['immediate', 'pause', 'resume', 'remake', 'accept-final'].includes(String(command?.op));
     const casterConfig = type === 'production' && command?.op === 'settings' && ['hotkeys','hotkeyAliases','casterButtons','autoSides'].some(key => Object.hasOwn(command,key));
     if ((main || casterConfig) && (seat.role !== 'director' || seat.id !== this.owner)) throw new ValidationError('节目切入与局号推进由当前主导播控制席执行');
     if (seat.role === 'readonly') throw new ValidationError('当前席位为只读');
-    if (seat.role === 'data' && !['create-tournament','update-tournament','reschedule-tournament-match','retry-game-archive','set-teams','set-schedule','set-match','select-player','preview-scene','set-draft','set-overlay','set-player-feed-control','save-recording','delete-recording','production'].includes(type)) throw new ValidationError('资料席仅可准备赛事、素材与待播内容');
+    if (seat.role === 'data' && !['arrange-tournament','create-tournament','update-tournament','reschedule-tournament-match','retry-game-archive','set-teams','set-schedule','set-match','select-player','preview-scene','set-draft','set-overlay','set-player-feed-control','save-recording','delete-recording','production'].includes(type)) throw new ValidationError('资料席仅可准备赛事、素材与待播内容');
     if (seat.role === 'subtitle' && type !== 'set-overlay') throw new ValidationError('字幕席仅可编辑待播字幕');
     if (seat.role === 'replay' && !(type === 'replay' || type === 'obs-production' || type === 'production' && ['mark','rundown','check'].includes(String(command?.op)))) throw new ValidationError('回放席仅可准备回放');
     return seat;

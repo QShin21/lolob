@@ -195,8 +195,9 @@ app.post('/api/control/claim',async(req,res,next)=>{const run=actionQueue.catch(
 app.use('/api',(req,_res,next)=>{if(['GET','HEAD','OPTIONS'].includes(req.method)||req.path.startsWith('/control/')||req.path==='/action'||req.path==='/obs/engine/monitor'&&isLoopback(req.socket.remoteAddress)){next();return;}const type=(req.path==='/replay'||req.path==='/replay/director')?'replay':req.path.startsWith('/obs/production')?'obs-production':req.path.startsWith('/obs/')?'engine':req.path.startsWith('/assets')?'set-teams':req.path.startsWith('/economy')?'set-settings':'engine';seats.authorize(req.headers['x-seat-token'],type);if(req.path==='/replay/director')seats.authorize(req.headers['x-seat-token'],'output');if(type==='obs-production'&&['play-clip','emergency','return-live','audio','tracks','start-buffer','stop-buffer'].includes(String(req.body?.action)))seats.authorize(req.headers['x-seat-token'],'output');next();});
 app.post('/api/action',async(req,res,next)=>{
   const run=actionQueue.catch(()=>{}).then(async()=>{
-    const action=record(req.body),type=String(action.type),command=type==='production'?record(action.command):undefined;
-    const seat=seats.authorize(req.headers['x-seat-token'],type,command);
+    const action=record(req.body),type=String(action.type),command=type==='production'||type==='arrange-tournament'?record(action.command):undefined;
+    const event=type==='arrange-tournament'?state.tournaments?.find(t=>t.id===action.tournamentId):undefined;
+    const seat=seats.authorize(req.headers['x-seat-token'],type,command,event);
     if(seat.role==='subtitle'&&(type!=='set-overlay'||Object.keys(record(action.patch)).some(k=>!['ticker','tickerText'].includes(k))))throw new ValidationError('字幕席仅可编辑待播字幕');
     if(type==='set-match'&&['game','seriesId','blueTeamId','redTeamId'].some(k=>record(action.patch)[k]!==undefined))seats.authorize(req.headers['x-seat-token'],'load-match');
     const fingerprint=JSON.stringify(action);
@@ -209,7 +210,7 @@ app.post('/api/action',async(req,res,next)=>{
     if(applies&&state.connections.obs.status!=='connected')throw new ValidationError('请先连接 OBS，再核对预监后切入');
     let installedStyle;
     if(type==='set-style-pack'){try{const pack=stylePacks.get({id:String(action.id),revision:String(action.revision),name:'lookup'});installedStyle={id:pack.id,revision:pack.revision,name:pack.name};}catch(e){throw new ValidationError(e instanceof Error?e.message:'风格包不可用');}}
-    const nextState=applyAction(state,action,installedStyle),p=ensureProduction(nextState);
+    const nextState=applyAction(state,action,installedStyle,seat.name),p=ensureProduction(nextState);
     if(type==='set-settings'){const patch=record(action.patch);if(patch.obsPassword!==undefined)adapters.setPassword(String(patch.obsPassword));}
     if(p.audit.at(-1))p.audit.at(-1)!.actor=seat.name;
     if(type==='production'&&command?.op==='check'){const check=p.checks[command.id as keyof typeof p.checks];if(check)check.actor=seat.name;}

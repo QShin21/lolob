@@ -10,8 +10,7 @@ import { archiveSources, type PostgameArchiveStore } from './postgame-archive';
 
 export async function exportTournament(s: BroadcastState, t: Tournament, store: PostgameArchiveStore, uploadDir: string, res: Response) {
   const report = tournamentReport(s, t);
-  const matchIds = new Set(report.matches.map(m => m.id));
-  const invalidAttempts = s.production?.invalidAttempts.filter(attempt => attempt.result?.matchId && matchIds.has(attempt.result.matchId)) ?? [];
+  const { invalidAttempts } = report;
   const allResults = [...report.results, ...invalidAttempts.flatMap(attempt => attempt.result ? [attempt.result] : [])];
   const zip = archiver('zip', { zlib: { level: 6 } });
   const manifest: { path: string; bytes: number; sha256: string }[] = [], missing: { path: string; detail: string }[] = [];
@@ -19,8 +18,8 @@ export async function exportTournament(s: BroadcastState, t: Tournament, store: 
   zip.on('error', e => res.destroy(e));
   res.on('close', () => { if (!res.writableEnded) void zip.abort(); });
   res.type('application/zip').setHeader('Content-Disposition', `attachment; filename="${t.id}.zip"`); zip.pipe(res);
-  append('event.json', JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), tournament: t, teams: s.teams.filter(team => t.config.teamIds.includes(team.id)), ...report,
-    invalidAttempts, corrections: s.production?.corrections.filter(c => allResults.some(r => r.id === c.resultId)), draftHistory: s.draftHistory?.filter(h => allResults.some(r => r.seriesId === h.seriesId)) }, null, 2));
+  append('event.json', JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), tournament: t, ...report,
+    corrections: s.production?.corrections.filter(c => allResults.some(r => r.id === c.resultId)), draftHistory: s.draftHistory?.filter(h => allResults.some(r => r.seriesId === h.seriesId)) }, null, 2));
   append('statistics.csv', tournamentCsv(s, t));
   for (const result of allResults) for (const source of archiveSources) {
     const name = `games/${result.id}/${source}.json`;
