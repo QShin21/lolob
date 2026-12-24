@@ -28,7 +28,7 @@ export class RemoteCall {
   private mic?: MediaStreamTrack; private program = new MediaStream(); private sink = ''; private volume = { voices: 1, game: 0.7 };
   private lost?: ReturnType<typeof setTimeout>; private poll?: ReturnType<typeof setInterval>;
   private decode?: { frames: number; time: number };
-  constructor(private send: (data: SignalData) => void, private reportDelay: (ms: number) => void) { this.voices.autoplay = true; }
+  constructor(private send: (data: SignalData) => void, private report: (stats: { delayMs?: number; relayed: boolean }) => void) { this.voices.autoplay = true; }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
   private set(patch: Partial<CallState>) { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener(); }
@@ -86,7 +86,8 @@ export class RemoteCall {
       if (last && now.frames > last.frames) delayMs = Math.round((path.rttMs ?? 0) / 2 + (now.time - last.time) / (now.frames - last.frames) * 1000 + 60);
     });
     if (delayMs !== undefined && this.state.delayMs !== undefined) delayMs = Math.round(this.state.delayMs * 0.7 + delayMs * 0.3);
-    if (delayMs !== undefined) this.reportDelay(delayMs);
+    delayMs ??= this.state.delayMs;
+    this.report({ relayed: path.path === 'relay', ...(delayMs !== undefined ? { delayMs } : {}) });
     this.set({ ...path, ...(delayMs !== undefined ? { delayMs } : {}) });
   }
   async setMic(track?: MediaStreamTrack) { this.mic = track; await this.pc?.getTransceivers()[MEDIA_VOICE]?.sender.replaceTrack(track ?? null).catch(() => {}); }

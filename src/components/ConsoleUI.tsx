@@ -57,6 +57,8 @@ export function TakeControl({
     reasonId = useId();
   const reason = takeBlockReason(state, seat, connected),
     key = state.production?.hotkeys.take || "Control+Enter";
+  // A remote guest cannot claim control, so without the right there is nothing to offer.
+  if (seat?.id === "remote" && state.production?.control?.owner !== seat.id) return null;
   return (
     <div className="take-control">
       <button

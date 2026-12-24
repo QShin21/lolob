@@ -33,7 +33,7 @@ export class RemoteSession {
   private stream?: MediaStream; private meter?: MicLevel; private opening = 0;
   constructor(token: string) {
     this.connection = new RemoteConnection(token);
-    this.call = new RemoteCall(data => this.connection.signal(data), ms => this.connection.delay(ms));
+    this.call = new RemoteCall(data => this.connection.signal(data), stats => this.connection.stats(stats));
     this.connection.onSignal = data => this.call.signal(data);
     this.connection.onIce = ice => this.call.configure(ice);
     this.connection.onPlace = () => this.call.reset();

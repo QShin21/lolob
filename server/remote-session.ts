@@ -19,6 +19,7 @@ export class RemoteSession implements Viewer {
   mic = true;
   video = true;
   delayMs?: number;
+  relayed?: boolean;
   rev?: number;
   lastSent?: number;
   closed = false;
@@ -62,7 +63,9 @@ export class RemoteSession implements Viewer {
   get micMuted() { return this.mic || this.link.muted || !this.link.capabilities.includes('voice'); }
   person(media: RemotePeerMedia = { state: 'idle' }): RemotePerson {
     const { name, kind, slot } = this.link;
-    return { id: this.id, name, kind, onAir: !!slot, micMuted: this.micMuted, blocked: this.link.muted, media: { ...media, delayMs: this.delayMs ?? media.delayMs } };
+    return { id: this.id, name, kind, onAir: !!slot, micMuted: this.micMuted, blocked: this.link.muted, media: {
+      ...media, delayMs: this.delayMs ?? media.delayMs, ...(media.path && this.relayed ? { path: 'relay' as const } : {}),
+    } };
   }
   config(): RemoteEnginePeer {
     const { name, slot, capabilities } = this.link;

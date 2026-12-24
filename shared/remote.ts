@@ -165,7 +165,8 @@ export type FromRemote =
   | { type: 'signal'; data: SignalData }
   | { type: 'mic'; muted: boolean }
   | { type: 'video'; wanted: boolean }
-  | { type: 'stats'; delayMs?: number }
+  /** relayed: this end reaches the workstation through a relay, which the engine cannot always see. */
+  | { type: 'stats'; delayMs?: number; relayed?: boolean }
   | { type: 'action'; id: string; version: number; action: Record<string, unknown> }
   | { type: 'control'; id: string; command: Record<string, unknown> }
   /** The browser lost a patch and needs a full copy. */

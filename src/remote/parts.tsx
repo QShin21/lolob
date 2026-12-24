@@ -91,7 +91,8 @@ export function TopBar({ title, sidebar, onSidebar, onLeave }: { title: string; 
   const { theme, setTheme } = useUiTheme();
   const [full, setFull] = useState(false), [settings, setSettings] = useState(false);
   useEffect(() => { const sync = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', sync); return () => document.removeEventListener('fullscreenchange', sync); }, []);
-  const status = link.phase !== 'online' ? ['amber', '正在重连'] : !link.engine.ready ? ['amber', '等待主控端通话'] : call.state === 'connected' ? ['green', `${call.path === 'relay' ? '中转' : '直连'}${call.rttMs === undefined ? '' : ` · ${call.rttMs} ms`}`] : ['amber', '正在接通'];
+  const relayed = call.path === 'relay' || link.people.find(person => person.id === link.self?.id)?.media.path === 'relay';
+  const status = link.phase !== 'online' ? ['amber', '正在重连'] : !link.engine.ready ? ['amber', '等待主控端通话'] : call.state === 'connected' ? ['green', `${relayed ? '中转' : '直连'}${call.rttMs === undefined ? '' : ` · ${call.rttMs} ms`}`] : ['amber', '正在接通'];
   return <header className="remote-topbar">
     <span className="remote-brand"><BrandMark size={22} tile={false}/><strong className="gl-title" title={title}>{title || '观澜远端协作'}</strong></span>
     <span className="remote-link-status" role="status"><i className={`status-dot ${status[0]}`}/>{status[1]}</span>

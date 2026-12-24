@@ -298,7 +298,7 @@ export class RemoteGateway {
       case 'signal': localSend(this.engine, { type: 'signal', peer: s.id, data: msg.data }); break;
       case 'mic': if (s.mic !== msg.muted) { s.mic = msg.muted; this.config(); } break;
       case 'video': if (s.video !== msg.wanted) { s.video = msg.wanted; this.config(); } break;
-      case 'stats': s.delayMs = msg.delayMs; this.changed(); break;
+      case 'stats': s.delayMs = msg.delayMs; s.relayed = msg.relayed; this.changed(); break;
     }
   }
   private leave(s: RemoteSession, reason?: string) {

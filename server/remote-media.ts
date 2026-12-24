@@ -63,7 +63,7 @@ export function fromRemote(text: string): FromRemote {
     case 'signal': only(m, 'type data'); requireValid(Buffer.byteLength(text) <= 32768); signal(m.data); break;
     case 'mic': only(m, 'type muted'); requireValid(typeof m.muted === 'boolean'); break;
     case 'video': only(m, 'type wanted'); requireValid(typeof m.wanted === 'boolean'); break;
-    case 'stats': only(m, 'type delayMs'); if (m.delayMs !== undefined) range(m.delayMs, 600000); break;
+    case 'stats': only(m, 'type delayMs relayed'); requireValid(m.relayed === undefined || typeof m.relayed === 'boolean'); if (m.delayMs !== undefined) range(m.delayMs, 600000); break;
     case 'leave': case 'resync': only(m, 'type'); break;
     case 'ping': only(m, 'type t'); requireValid(typeof m.t === 'number'); break;
     default: throw new Error('invalid');

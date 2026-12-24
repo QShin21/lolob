@@ -30,8 +30,10 @@ function run(command, args, options = {}) { const child = spawn(command, args, {
 
 const relayBinary = process.env.GUANLAN_RELAY_BIN || path.join(sandbox, process.platform === 'win32' ? 'relay.exe' : 'relay');
 if (!process.env.GUANLAN_RELAY_BIN) execFileSync('go', ['build', '-buildvcs=false', '-o', relayBinary, '.'], { cwd: 'relay', stdio: 'inherit', env: { ...process.env, CGO_ENABLED: '0' } });
+// The media relay needs an address that other network interfaces can reach; tunnel and carrier ranges are skipped.
+const lan = Object.values(os.networkInterfaces()).flat().find(item => item.family === 'IPv4' && !item.internal && !/^(198\.1[89]\.|100\.|169\.254\.)/.test(item.address))?.address ?? '127.0.0.1';
 const relayConfig = path.join(sandbox, 'relay.json');
-execFileSync(relayBinary, ['init', '--config', relayConfig, '--role', 'both', '--domain', '127.0.0.1', '--name', '测试中转']);
+execFileSync(relayBinary, ['init', '--config', relayConfig, '--role', 'both', '--domain', lan, '--name', '测试中转']);
 const config = JSON.parse(await readFile(relayConfig, 'utf8'));
 Object.assign(config.entry, { listen: `127.0.0.1:${entryPort}`, publicUrl: entry });
 Object.assign(config.turn, { listen: `:${turnPort}`, minPort: 42000, maxPort: 42099, allowPrivatePeers: true });
@@ -113,6 +115,12 @@ try {
   assert.ok((await energy(slots[0], null, 1500)) < 1e-5, '禁麦后仍有声音');
   await pane.locator('.remote-person', { hasText: '解说甲' }).getByRole('button', { name: '解除禁麦' }).click(); await first.getByText('正在播出 · 进节目').waitFor();
   check('主控端可以单独禁麦和解除');
+
+  // Captures for the user manual, taken with everybody in the call.
+  await second.keyboard.press('Space'); await second.getByText('正在播出 · 进节目').waitFor(); await new Promise(done => setTimeout(done, 1200));
+  await desk.bringToFront(); await desk.evaluate(() => scrollTo(0, 0));
+  for (const [name, page] of [['remote-host', desk], ['remote-commentator', first], ['remote-director', director]]) await page.screenshot({ path: path.join(evidence, `${name}.png`) });
+  await second.keyboard.press('Space');
 
   // Direction, with rights taken back while the page is open.
   await director.getByRole('button', { name: '选手数据榜' }).click(); await until(async () => (await (await fetch(host + '/api/state')).json()).previewScene === 'ranking', '远端选择待播');

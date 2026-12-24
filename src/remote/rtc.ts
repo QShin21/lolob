@@ -46,8 +46,10 @@ export function pathOf(stats: RTCStatsReport): PathStats {
   stats.forEach(item => { if (item.type === 'transport' && item.selectedCandidatePairId) pair = stats.get(item.selectedCandidatePairId); });
   if (!pair) return {};
   const local = stats.get(String(pair.localCandidateId)), remote = stats.get(String(pair.remoteCandidateId));
+  // A relayed local route may carry the type prflx, and then only relayProtocol tells it apart. The same route seen
+  // from the other side is an unknown address, so each end reports what it knows and the service combines both.
   return {
-    path: local?.candidateType === 'relay' || remote?.candidateType === 'relay' ? 'relay' : 'direct',
+    path: local?.relayProtocol || local?.candidateType === 'relay' || remote?.candidateType === 'relay' ? 'relay' : 'direct',
     ...(typeof pair.currentRoundTripTime === 'number' ? { rttMs: Math.round(pair.currentRoundTripTime * 1000) } : {}),
   };
 }

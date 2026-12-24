@@ -117,6 +117,6 @@ export class RemoteConnection {
   signal(data: SignalData) { this.write({ type: 'signal', data }); }
   mic(muted: boolean) { this.wants.muted = muted; this.write({ type: 'mic', muted }); }
   video(wanted: boolean) { this.wants.video = wanted; this.write({ type: 'video', wanted }); }
-  delay(delayMs: number) { this.write({ type: 'stats', delayMs }); }
+  stats(stats: { delayMs?: number; relayed: boolean }) { this.write({ type: 'stats', ...stats }); }
   leave() { this.write({ type: 'leave' }); this.finish('left', ''); }
 }
