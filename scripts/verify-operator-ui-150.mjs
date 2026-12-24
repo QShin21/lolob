@@ -282,7 +282,7 @@ try {
   await page.getByRole('button', { name: '全部加入', exact: true }).click(); assert.match(await page.locator('.tc-setup-teams').innerText(), /参赛名单 · 8 队/);
   const beforeScroll = await wizardFooter.boundingBox(); await page.locator('.tc-setup-main').evaluate(el => el.scrollTo(0, 10000));
   assert.equal((await wizardFooter.boundingBox()).y, beforeScroll.y, 'creation footer remains pinned');
-  await page.getByRole('button', { name: '下一步：赛制', exact: true }).click(); await page.getByRole('button', { name: '下一步：时间与局数', exact: true }).click();
+  await page.getByRole('button', { name: '下一步：赛制', exact: true }).click(); await page.getByRole('button', { name: '下一步：名称与时间', exact: true }).click();
   await page.getByLabel('赛事名称', { exact: true }).fill('1.5.0 八队全流程验收赛事');
   await shot('tournament-eight-team-create'); await page.getByRole('button', { name: '生成赛事', exact: true }).click();
   await until(async () => (await state()).tournaments?.length === 1, 'eight-team tournament saved');

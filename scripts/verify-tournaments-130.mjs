@@ -47,7 +47,7 @@ try {
   await page.getByRole('button', { name: '加入名单', exact: true }).click(); assert.equal(await page.locator('.tc-seeds > li').count(), 8);
   await page.screenshot({ path: path.join(evidence, 'create-teams-1600.png') });
   await next('赛制'); assert.match(await page.locator('.tc-formats').innerText(), /7 场/); await page.screenshot({ path: path.join(evidence, 'create-format-1600.png') });
-  await next('时间与局数'); await page.getByLabel('赛事名称', { exact: true }).fill('冬季邀请赛 · 预选赛');
+  await next('名称与时间'); await page.getByLabel('赛事名称', { exact: true }).fill('冬季邀请赛 · 预选赛');
   await page.getByLabel('常规局数', { exact: true }).selectOption('BO1');
   await page.getByLabel('决赛局数', { exact: true }).selectOption('BO1');
   await page.screenshot({ path: path.join(evidence, 'create-1600.png') });

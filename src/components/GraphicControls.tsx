@@ -36,6 +36,13 @@ export function GraphicControls({ state, send, notify }: StateContext) {
   const events = (state.tournaments ?? []).filter(
     (t) => !t.archivedAt || t.id === view.tournamentId,
   );
+  const describeView = (value?: Partial<typeof view>) =>
+    [
+      events.find((t) => t.id === value?.tournamentId)?.config.name ??
+        "全部赛事",
+      { all: "全部赛程", upcoming: "进行中与接下来", finished: "仅已完赛", day: value?.day || "指定比赛日" }[value?.filter ?? "all"],
+      `第 ${(value?.page ?? 0) + 1} 页`,
+    ].join(" · ");
   const page = schedulePage({
     ...state,
     overlay: { ...state.overlay, scheduleView: view },
@@ -154,7 +161,7 @@ export function GraphicControls({ state, send, notify }: StateContext) {
               >
                 <option value="all">全部赛程</option>
                 <option value="upcoming">进行中与接下来</option>
-                <option value="finished">仅已完成</option>
+                <option value="finished">仅已完赛</option>
                 <option value="day">指定比赛日（北京时间）</option>
               </select>
             </label>
@@ -174,6 +181,7 @@ export function GraphicControls({ state, send, notify }: StateContext) {
           <div className="graphic-pager">
             <p>
               第 {page.index + 1} / {page.pages} 页 · 共 {page.total} 场 · 每页 4 场
+              <small>轮空和双方未定的场次不进入看板。</small>
             </p>
             <div className="inline-buttons">
               <button
@@ -212,9 +220,8 @@ export function GraphicControls({ state, send, notify }: StateContext) {
                 本地草稿：{interview.name || "通用标题"} · {interview.topic}
               </p>
               <p>
-                最新赛程：第 {(state.overlay.scheduleView?.page ?? 0) + 1} 页 /{" "}
-                {state.overlay.scheduleView?.filter ?? "all"}；本地第{" "}
-                {view.page + 1} 页 / {view.filter}
+                最新赛程：{describeView(state.overlay.scheduleView)}；本地：
+                {describeView(view)}
               </p>
             </div>
             <button className="button small" onClick={editor.rebase}>

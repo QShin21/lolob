@@ -4,24 +4,25 @@ import type { Standing } from '../../../shared/tournament-types';
 import { bracketLayout, bracketPath, bracketSize as size, inBracket } from '../../../shared/tournament-bracket';
 import { takesPlace, tournamentFocus } from '../../../shared/tournament-focus';
 import { tournamentStandings } from '../../../shared/tournaments';
-import { dateText, hasScore, matchNumber, PhaseText, roundText, sideText, winnerSide, type Desk } from './common';
+import { dateText, hasScore, matchNumber, matchPhase, roundText, sideText, winnerSide, type Desk } from './common';
 
 export function BracketView({ desk, selected }: { desk: Desk; selected?: string }) {
   const { event, matches } = desk, extras = matches.filter(m => m.tournament!.stage === 'extra');
   return <div className="tc-draw domain-scroll" key={event.id}>
-    {event.groups.map(g => <section key={g.id} className="tc-group"><h3>{g.id} 组<small>前 {event.config.advancePerGroup} 名晋级</small></h3>
-      <div className="tc-league"><Standings desk={desk} group={g.id} cut={event.config.advancePerGroup} /><Matrix desk={desk} selected={selected} rows={matches.filter(m => m.tournament!.group === g.id)} group={g.id} /></div></section>)}
-    {event.config.format === 'round-robin' && <section className="tc-group"><div className="tc-league"><Standings desk={desk} /><Matrix desk={desk} selected={selected} rows={matches.filter(m => m.tournament!.stage === 'league' || m.tournament!.extra?.counts)} /></div></section>}
-    {event.config.format === 'swiss' && <><Swiss desk={desk} selected={selected} /><section className="tc-group"><h3>积分排名</h3><Standings desk={desk} /></section></>}
+    {event.groups.map((g, i) => <section key={g.id} className="tc-group"><h3>{g.id} 组<small>前 {event.config.advancePerGroup} 名晋级</small></h3>
+      <div className="tc-league"><Standings desk={desk} group={g.id} cut={event.config.advancePerGroup} rules={i === event.groups.length - 1} /><Matrix desk={desk} selected={selected} rows={matches.filter(m => m.tournament!.group === g.id)} group={g.id} /></div></section>)}
+    {event.config.format === 'round-robin' && <section className="tc-group"><div className="tc-league"><Standings desk={desk} rules /><Matrix desk={desk} selected={selected} rows={matches.filter(m => m.tournament!.stage === 'league' || m.tournament!.extra?.counts)} /></div></section>}
+    {event.config.format === 'swiss' && <><Swiss desk={desk} selected={selected} /><section className="tc-group"><h3>积分排名</h3><Standings desk={desk} rules /></section></>}
     {matches.some(inBracket) && <Bracket desk={desk} selected={selected} titled={event.groups.length > 0} />}
     {extras.length > 0 && <section className="tc-group"><h3>加赛</h3><div className="tc-extras">{extras.map(m => <Card key={m.id} desk={desk} match={m} selected={selected === m.id} />)}</div></section>}
   </div>;
 }
 
 function Card({ desk, match: m, selected, dim, style }: { desk: Desk; match: Match; selected: boolean; dim?: boolean; style?: React.CSSProperties }) {
-  const winner = winnerSide(m);
-  return <button type="button" className="tc-card" data-match-id={m.id} data-state={m.tournament!.state} data-dim={dim || undefined} aria-pressed={selected} style={style} onClick={() => desk.open(m.id)}
-    aria-label={`${matchNumber(m)}，${sideText(m, 'blue', desk)} 对 ${sideText(m, 'red', desk)}`}>
+  const winner = winnerSide(m), { phase, text } = matchPhase(desk.state, m);
+  return <button type="button" className="tc-card" data-phase={phase} data-match-id={m.id} data-state={m.tournament!.state} data-dim={dim || undefined} aria-pressed={selected} style={style} onClick={() => desk.open(m.id)}
+    aria-label={`${matchNumber(m)}，${sideText(m, 'blue', desk)} 对 ${sideText(m, 'red', desk)}，${text}`}>
+    <i title={`${matchNumber(m)} · ${text}`}>{m.tournament!.order + 1}</i>
     {(['blue', 'red'] as const).map(side => <span key={side} data-won={winner === side || undefined} data-lost={winner && winner !== side || undefined} data-pending={!m[`${side}TeamId`] || undefined}><strong title={sideText(m, side, desk)}>{sideText(m, side, desk)}</strong><b>{hasScore(m) ? m[`${side}Score`] : ''}</b></span>)}
   </button>;
 }
@@ -38,13 +39,17 @@ function Bracket({ desk, selected, titled }: { desk: Desk; selected?: string; ti
   }, [fit, layout.width]);
   // Start where work remains, with one finished round still visible on the left.
   useEffect(() => {
-    const focus = tournamentFocus(desk.state, matches), target = layout.nodes.find(n => n.matchId === (selected ?? focus.current[0]?.id ?? focus.next[0]?.id));
-    const box = view.current; if (box && target) box.scrollLeft = Math.max(0, target.x - size.width - size.columnGap);
+    const focus = tournamentFocus(desk.state, matches), target = layout.nodes.find(n => n.matchId === (selected ?? focus.current[0]?.id ?? focus.next[0]?.id ?? layout.nodes.at(-1)?.matchId));
+    const box = view.current; if (!box || !target) return;
+    box.scrollLeft = Math.max(0, target.x - size.width - size.columnGap);
+    const draw = box.closest('.tc-draw')!, bottom = box.getBoundingClientRect().top - draw.getBoundingClientRect().top + target.y + size.height;
+    if (bottom > draw.clientHeight) draw.scrollTop += bottom - draw.clientHeight / 2;
   }, [event.id]);
   if (!layout.nodes.length) return null;
+  const upper = layout.links.some(l => l.kind === 'loser');
   const line = (points: [number, number][]) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('');
   return <section className="tc-bracket">
-    <header>{titled && <h3>淘汰赛</h3>}<div role="group" aria-label="晋级图大小"><button type="button" className="button small" aria-pressed={!fit} onClick={() => setFit(false)}>实际大小</button><button type="button" className="button small" aria-pressed={fit} onClick={() => setFit(true)}>适合宽度</button></div></header>
+    <header>{titled && <h3>淘汰赛</h3>}{upper && <p className="tc-hint">实线是胜者去向。选中一场，虚线会标出败者去向。</p>}<div role="group" aria-label="晋级图大小"><button type="button" className="button small" aria-pressed={!fit} onClick={() => setFit(false)}>实际大小</button><button type="button" className="button small" aria-pressed={fit} onClick={() => setFit(true)}>适合宽度</button></div></header>
     <div ref={view} className="tc-bracket-view" tabIndex={0} role="group" aria-label="晋级图，可以拖动查看"
       onPointerDown={e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; const box = e.currentTarget; drag.current = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.closest('.tc-draw')!.scrollTop, moved: false }; }}
       onPointerMove={e => { const d = drag.current; if (!d) return; if (!(e.buttons & 1)) { drag.current = undefined; return; } if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return; if (!d.moved) { d.moved = true; e.currentTarget.setPointerCapture(e.pointerId); } e.currentTarget.scrollLeft = d.left - e.clientX + d.x; e.currentTarget.closest('.tc-draw')!.scrollTop = d.top - e.clientY + d.y; }}
@@ -61,11 +66,14 @@ function Bracket({ desk, selected, titled }: { desk: Desk; selected?: string; ti
   </section>;
 }
 
-export function Standings({ desk, group, cut }: { desk: Desk; group?: string; cut?: number }) {
+export function Standings({ desk, group, cut, rules }: { desk: Desk; group?: string; cut?: number; /** Explain the order below the table. */ rules?: boolean }) {
   const { event, matches, teamName } = desk, rows: Standing[] = useMemo(() => tournamentStandings(event, matches, group), [event, matches, group]);
   const swiss = event.config.format === 'swiss', out = new Set(event.adjustments?.withdrawn?.map(w => w.teamId));
+  // A manual order counts only among teams that are level at the moment.
+  const ordered = (r: Standing) => event.adjustments?.ranks?.find(o => o.group === group && o.teamIds.includes(r.teamId) && rows.some(x => x !== r && x.points === r.points && o.teamIds.includes(x.teamId)));
   return <div className="tc-table"><table aria-label={group ? `${group} 组积分` : '积分'}><thead><tr><th>名次</th><th>战队</th><th className="num">胜负</th><th className="num">局分</th>{swiss && <th className="num">对手分</th>}<th className="num">积分</th></tr></thead>
-    <tbody>{rows.map(r => <tr key={r.teamId} data-cut={cut === r.rank || undefined}><td className="rank">{r.rank}</td><td><span title={teamName(r.teamId)}>{teamName(r.teamId)}</span>{out.has(r.teamId) && <small>已退赛</small>}</td><td className="num">{r.wins}-{r.losses}</td><td className="num">{r.gameWins}:{r.gameLosses}</td>{swiss && <td className="num">{r.buchholz}</td>}<td className="num"><strong>{r.points}</strong>{!!r.adjustment && <small>{r.adjustment > 0 ? `已加 ${r.adjustment}` : `已扣 ${-r.adjustment}`}</small>}</td></tr>)}</tbody></table></div>;
+    <tbody>{rows.map(r => <tr key={r.teamId} data-cut={cut === r.rank || undefined}><td className="rank">{r.rank}</td><td><span title={teamName(r.teamId)}>{teamName(r.teamId)}</span>{out.has(r.teamId) && <small>已退赛</small>}{ordered(r) && <small title={ordered(r)!.reason}>指定名次</small>}</td><td className="num">{r.wins}-{r.losses}</td><td className="num">{r.gameWins}:{r.gameLosses}</td>{swiss && <td className="num">{r.buchholz}</td>}<td className="num"><strong>{r.points}</strong>{!!r.adjustment && <small>{r.adjustment > 0 ? `已加 ${r.adjustment}` : `已扣 ${-r.adjustment}`}</small>}</td></tr>)}</tbody></table>
+    {rules && <p className="tc-hint">胜一场 3 分{swiss ? '，轮空 3 分。同分依次比较对手分、' : '。同分依次比较'}净胜局、胜局、两队交手和种子顺序。</p>}</div>;
 }
 
 /** Row team against column team. Two legs show as two results in one cell. */

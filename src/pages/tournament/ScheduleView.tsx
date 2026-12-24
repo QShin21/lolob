@@ -9,8 +9,8 @@ import { programState } from '../../../shared/production';
 import { BusTag, scheduleBus } from '../ManagementEditors';
 import { dayText, ErrorNote, hasScore, matchNumber, matchPhase, PhaseText, roundText, sideText, timeText, winnerSide, type Desk } from './common';
 
-export type StatusFilter = 'all' | 'open' | 'done' | 'waiting';
-export const statusFilters: Record<StatusFilter, string> = { all: '全部场次', open: '未赛', done: '已完赛', waiting: '等待前序' };
+export type StatusFilter = 'all' | 'open' | 'ready' | 'waiting' | 'done';
+export const statusFilters: Record<StatusFilter, string> = { all: '全部场次', open: '未完赛', ready: '可开赛与进行中', waiting: '等待前序', done: '已完赛' };
 
 export function FocusStrip({ desk, selected }: { desk: Desk; selected?: string }) {
   const { state, event, matches, teamName, open } = desk, { current, next } = useMemo(() => tournamentFocus(state, matches), [state, matches]);
@@ -35,7 +35,7 @@ export function ScheduleView({ desk, selected, query, filter, clearFilter, revea
   const text = query.trim().toLowerCase(), filtering = !!text || filter !== 'all';
   const rows = useMemo(() => matches.filter(m => {
     const { phase } = matchPhase(state, m);
-    if (filter === 'done' ? phase !== 'done' : filter === 'waiting' ? phase !== 'waiting' : filter === 'open' ? phase === 'done' : false) return false;
+    if (filter === 'open' ? phase === 'done' : filter === 'ready' ? phase !== 'ready' && phase !== 'live' : filter !== 'all' && phase !== filter) return false;
     if (!text) return true;
     const tags = [m.blueTeamId, m.redTeamId].map(id => state.teams.find(t => t.id === id)?.tag);
     return [m.title, roundText(m), matchNumber(m), m.tournament!.venue, m.tournament!.note, sideText(m, 'blue', desk), sideText(m, 'red', desk), ...tags].join(' ').toLowerCase().includes(text);
@@ -43,7 +43,8 @@ export function ScheduleView({ desk, selected, query, filter, clearFilter, revea
   const days = useMemo(() => matchDays(event, rows), [event, rows]);
   const opening = useMemo(() => openingDay(event, matchDays(event, matches), desk.now), [event.id]);
   const selectable = (m: Match) => canEdit && scheduleOpen(m, locked);
-  const picked = matches.filter(m => chosen.has(m.id) && selectable(m));
+  // Only what is on the list can be changed in bulk, so a new search never leaves hidden matches selected.
+  const picked = rows.filter(m => chosen.has(m.id) && selectable(m));
   const choose = (ids: string[], on: boolean) => setChosen(old => { const next = new Set(old); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; });
   // Large round robins hold thousands of matches: only the days in view are expanded at first.
   const expanded = (day: MatchDay) => toggled[day.key] ?? (filtering ? rows.length <= 400 : !day.finished && (rows.length <= 400 || day.key === opening));

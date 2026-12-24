@@ -10,7 +10,7 @@ type View = 'players' | 'archive' | 'edits' | 'assets';
 const directOps = new Set(['replace-team', 'withdraw-team', 'reinstate-team', 'points', 'remove-points', 'rank', 'clear-rank']);
 
 export function DataView({ desk, data }: { desk: Desk; data: ReturnType<typeof tournamentReport> }) {
-  const { state, event, canEdit, canDirect, busy, run, teamName } = desk, [view, setView] = useState<View>('players'), [error, setError] = useState<string>();
+  const { state, event, canEdit, canDirect, busy, run, teamName } = desk, [view, setView] = useState<View>('players'), [error, setError] = useState<string>(), [undoing, setUndoing] = useState<string>();
   const history = useMemo(() => [
     ...(event.edits ?? []).map(e => ({ id: e.id, at: e.at, actor: e.actor, text: e.summary, reason: e.reason, op: e.op as string })),
     ...event.history.map((h, i) => ({ id: `result-${i}`, at: h.at, actor: '', text: `${h.label || data.matches.find(m => m.id === h.matchId)?.title || '已删除的场次'}：${h.before && h.before[0] + h.before[1] > 0 ? h.before.join(':') : '未赛'} → ${h.cleared ? '已撤销' : h.after.join(':')}`, reason: h.reason, op: 'result' })),
@@ -20,7 +20,8 @@ export function DataView({ desk, data }: { desk: Desk; data: ReturnType<typeof t
     <CountTabs items={[{ id: 'players', label: '选手统计' }, { id: 'archive', label: '逐局档案', count: data.results.length }, { id: 'edits', label: '调整记录', count: history.length }, { id: 'assets', label: '赛事素材', count: data.assets.length }]} value={view} onChange={id => { setView(id); setError(undefined); }} label="数据与归档" />
     <div className="tournament-view domain-scroll" data-view={view}><ErrorNote text={error} />
       {view === 'edits' && <><ol className="tc-edits">{history.map(h => <li key={h.id}><time dateTime={h.at}>{dateText(h.at)}</time><div><strong>{h.text}</strong><small>{[h.actor, h.reason].filter(Boolean).join(' · ')}</small></div>
-        {h.id === undoable?.id && <button type="button" className="button small" disabled={!mayUndo || busy} onClick={() => void run({ type: 'arrange-tournament', tournamentId: event.id, command: { op: 'undo' } }, '已撤销这次改动').then(setError)}>撤销这次改动</button>}</li>)}</ol>
+        {h.id === undoable?.id && (undoing !== h.id ? <button type="button" className="button small" disabled={!mayUndo || busy} onClick={() => setUndoing(h.id)}>撤销这次改动</button>
+          : <div className="tc-actions"><span className="tc-hint">相关对阵会回到改动前。</span><button type="button" className="button small primary" disabled={!mayUndo || busy} onClick={() => void run({ type: 'arrange-tournament', tournamentId: event.id, command: { op: 'undo' } }, '已撤销这次改动').then(failed => { setError(failed); setUndoing(undefined); })}>确认撤销</button><button type="button" className="button small" onClick={() => setUndoing(undefined)}>取消</button></div>)}</li>)}</ol>
         {!history.length && <div className="domain-empty">还没有人工调整。改动对阵、分组、赛果后，会在这里留下记录。</div>}</>}
       {view === 'players' && <><p className="tournament-muted">根据逐局归档累计。括号内是有这项数据的局数，缺失的数据留空。</p>
         {data.players.length > 0 && <div className="tournament-table-scroll"><table><thead><tr>{['选手 / 战队', '局数', '胜局', '击杀 / 死亡 / 助攻', '场均补刀', '场均金币', '场均英雄伤害', '场均视野'].map((h, i) => <th key={h} className={i ? 'num' : undefined}>{h}</th>)}</tr></thead>

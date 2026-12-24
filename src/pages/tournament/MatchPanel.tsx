@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ArrowLeftRight, ArrowRight, ChevronDown, X } from 'lucide-react';
 import type { Match } from '../../../shared/types';
 import type { TournamentEntry } from '../../../shared/tournament-types';
@@ -8,12 +8,13 @@ import { advancement, legalScores, tournamentFocus } from '../../../shared/tourn
 import { programState } from '../../../shared/production';
 import { HoldButton } from '../../components/ProductionDesk';
 import { BusTag, scheduleBus } from '../ManagementEditors';
-import { dateText, entryKey, EntrySelect, ErrorNote, hasScore, Impact, localDate, matchNumber, PhaseText, roundText, sideText, StaleNote, useBaseVersion, winnerSide, type Desk } from './common';
+import { dateText, entryKey, useDraft, EntrySelect, ErrorNote, hasScore, Impact, localDate, matchNumber, PhaseText, roundText, sideText, StaleNote, useBaseVersion, winnerSide, type Desk } from './common';
 
 export function MatchPanel({ desk, match, close }: { desk: Desk; match: Match; close: () => void }) {
   const { state, matches, open } = desk, meta = match.tournament!;
   const next = advancement(matches, match), upcoming = tournamentFocus(state, matches).next.find(m => m.id !== match.id);
-  const editable = scheduleOpen(match, desk.locked);
+  const editable = scheduleOpen(match, desk.locked), preparing = desk.canEdit && (!desk.canDirect || meta.state === 'waiting');
+  const drafted = (part: string) => desk.drafts.has(`${part}:${match.id}`);
   return <aside className="tc-panel" aria-label={`${matchNumber(match)}详情`}>
     <header className="tc-panel-head">
       <div><strong>{matchNumber(match)} · {roundText(match)}</strong>
@@ -28,30 +29,31 @@ export function MatchPanel({ desk, match, close }: { desk: Desk; match: Match; c
       </div>
       <p className="tc-panel-facts">{dateText(match.scheduledAt)} · {match.format}{meta.venue ? ` · ${meta.venue}` : ''}{meta.customLabel ? ` · ${meta.customLabel}` : ''}</p>
       {meta.pairingWarning && <p className="tc-note" data-tone="warn">{meta.pairingWarning}</p>}
-      <Result key={match.id} desk={desk} match={match} upcoming={upcoming} advance={next.winner} />
+      <Result key={match.id} desk={desk} match={match} upcoming={upcoming} next={next} />
       <Loader desk={desk} match={match} />
       {(next.winner || next.loser) && <section className="tc-routes" aria-label="晋级去向">
         {next.winner && <button type="button" onClick={() => open(next.winner!.id)}><span>胜者进入{roundText(next.winner)}</span><small>{matchNumber(next.winner)}</small><ArrowRight size={14} /></button>}
         {next.loser && <button type="button" onClick={() => open(next.loser!.id)}><span>败者进入{roundText(next.loser)}</span><small>{matchNumber(next.loser)}</small><ArrowRight size={14} /></button>}
       </section>}
-      <Fold title="场次安排" note={meta.note}><Arrangement key={match.id} desk={desk} match={match} editable={editable} /></Fold>
-      <Fold title="对阵双方"><Pairing key={match.id} desk={desk} match={match} editable={!desk.locked.has(match.id)} /></Fold>
+      <Fold key={`arrangement:${match.id}`} title="场次安排" note={drafted('arrangement') ? '有未保存的修改' : meta.note} open={preparing || drafted('arrangement')}><Arrangement key={match.id} desk={desk} match={match} editable={editable} /></Fold>
+      <Fold key={`pairing:${match.id}`} title="对阵双方" note={drafted('pairing') ? '有未保存的修改' : manuallyArranged(match) ? '已人工调整' : undefined} open={drafted('pairing')}><Pairing key={match.id} desk={desk} match={match} editable={!desk.locked.has(match.id)} /></Fold>
     </div>
   </aside>;
 }
 
-function Fold({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return <details className="tc-fold"><summary><ChevronDown size={14} /><strong>{title}</strong>{note && <small title={note}>{note}</small>}</summary>{children}</details>;
+function Fold({ title, note, open, children }: { title: string; note?: string; open?: boolean; children: React.ReactNode }) {
+  const [initial] = useState(open);
+  return <details className="tc-fold" ref={useCallback((box: HTMLDetailsElement | null) => { if (box && initial) box.open = true; }, [])}><summary><ChevronDown size={14} /><strong>{title}</strong>{note && <small title={note}>{note}</small>}</summary>{children}</details>;
 }
 
 function Loader({ desk, match }: { desk: Desk; match: Match }) {
   const meta = match.tournament!, [error, setError] = useState<string>();
-  if (meta.manualResult || meta.walkoverTeamId || !['ready', 'complete'].includes(meta.state)) return null;
-  return <section className="tc-load"><HoldButton disabled={!desk.canDirect || desk.busy} onExecute={() => void desk.run({ type: 'load-match', matchId: match.id }, '已载入准备区，切入前请在导播台核对').then(setError)}>按住载入导播台</HoldButton><ErrorNote text={error} /></section>;
+  if (meta.manualResult || meta.walkoverTeamId || matchLoaded(desk.state, match) || !['ready', 'complete'].includes(meta.state)) return null;
+  return <section className="tc-load"><HoldButton disabled={!desk.canDirect || desk.busy} onExecute={() => void desk.run({ type: 'load-match', matchId: match.id }, '已载入准备区，切入前请在导播台核对').then(setError)}>按住载入准备区</HoldButton><ErrorNote text={error} /></section>;
 }
 
 type Choice = { blue: number; red: number; forfeit?: 'blue' | 'red' };
-function Result({ desk, match, upcoming, advance }: { desk: Desk; match: Match; upcoming?: Match; advance?: Match }) {
+function Result({ desk, match, upcoming, next }: { desk: Desk; match: Match; upcoming?: Match; next: ReturnType<typeof advancement> }) {
   const { state, canDirect, busy, run, teamName } = desk, meta = match.tournament!;
   const [mode, setMode] = useState<'score' | 'forfeit' | 'clear'>(), [choice, setChoice] = useState<Choice>(), [reason, setReason] = useState('');
   const [error, setError] = useState<string>();
@@ -59,12 +61,14 @@ function Result({ desk, match, upcoming, advance }: { desk: Desk; match: Match; 
   const reset = () => { setMode(undefined); setChoice(undefined); setReason(''); setError(undefined); };
   const archived = state.gameResults?.some(r => r.matchId === match.id), recorded = !!meta.manualResult;
   if (meta.state === 'bye' || meta.state === 'skipped') return null;
-  const hint = archived ? '这一场已有逐局记录。需要更正时，请载入后在“赛后收尾”修改胜方。' : matchLoaded(state, match) ? '这一场已在导播台，赛果会自动记录。' : meta.state === 'waiting' ? '前序比赛结束后可以记录赛果。' : !canDirect ? '赛果由持主控权的导播记录。' : '';
+  const hint = archived ? '这一场已有逐局记录。需要更正时，请载入后在“赛后收尾”修改胜方。' : matchLoaded(state, match) ? '这一场已在导播台，赛果会自动记录。' : meta.state === 'waiting' ? '前序比赛结束后可以记录赛果。' : !canDirect ? '赛果由当前主导播记录。' : '';
   const summary = recorded && <p className="tc-recorded">{meta.manualResult!.forfeit ? `${teamName(match[`${meta.manualResult!.forfeit}TeamId`])}弃权 · ` : ''}{meta.manualResult!.reason} · {dateText(meta.manualResult!.at)}</p>;
   if (hint) return <section className="tc-result">{summary}<p className="tc-hint">{hint}</p></section>;
 
   const scores = legalScores(match.format), blueName = teamName(match.blueTeamId), redName = teamName(match.redTeamId);
-  const winner = choice && (choice.blue > choice.red ? blueName : redName);
+  const winner = choice && (choice.blue > choice.red ? blueName : redName), loser = winner === blueName ? redName : blueName;
+  const outcome = choice && winner ? outcomeText(desk, match, next, choice.blue > choice.red ? 'blue' : 'red', winner, loser) : '';
+  const quitter = meta.walkoverTeamId && teamName(meta.walkoverTeamId);
   const needsReason = recorded || mode === 'forfeit' || mode === 'clear';
   async function save() {
     if (!choice && mode !== 'clear') return;
@@ -77,16 +81,17 @@ function Result({ desk, match, upcoming, advance }: { desk: Desk; match: Match; 
     <div className="tc-actions"><button type="button" className="button small" disabled={busy} onClick={() => setMode('score')}>修改赛果</button><button type="button" className="button small" disabled={busy} onClick={() => setMode('clear')}>撤销赛果</button></div>
     {upcoming && <button type="button" className="tc-next" onClick={() => desk.open(upcoming.id)}><span>下一场</span><strong>{sideText(upcoming, 'blue', desk)} 对 {sideText(upcoming, 'red', desk)}</strong><ArrowRight size={14} /></button>}
   </section>;
-  const button = ([blue, red]: [number, number]) => <button type="button" key={`${blue}:${red}`} className="tc-score" aria-pressed={choice?.blue === blue && choice.red === red} disabled={busy} aria-label={`${blueName} ${blue} 比 ${red} ${redName}`} onClick={() => setChoice({ blue, red })}>{blue}:{red}</button>;
+  const button = ([blue, red]: [number, number]) => <button type="button" key={`${blue}:${red}`} className="tc-score" aria-pressed={choice?.blue === blue && choice.red === red} disabled={busy} aria-label={`${blueName} ${blue} 比 ${red} ${redName}`} onClick={() => setChoice(choice?.blue === blue && choice.red === red ? undefined : { blue, red })}>{blue}:{red}</button>;
   return <section className="tc-result">
     <h3>{mode === 'clear' ? '撤销赛果' : recorded ? '修改赛果' : meta.walkoverTeamId ? '改为实际赛果' : '记录赛果'}</h3>
     {stale && <StaleNote reload={reset} />}
+    {quitter && !mode && <p className="tc-hint">{quitter}已退赛，这一场判对手获胜。要恢复比赛，请在“队伍”里操作“恢复参赛”。</p>}
     <fieldset disabled={busy || stale}>
       {mode === 'clear' ? <p className="tc-hint">撤销后，这一场回到未赛，后续对阵会重新计算。</p>
         : mode === 'forfeit' ? <div className="tc-choice" role="group" aria-label="哪一方弃权"><span>哪一方弃权</span>{(['blue', 'red'] as const).map(side => <button type="button" key={side} className="button small" aria-pressed={choice?.forfeit === side} onClick={() => { const target = scores.blue[0][0]; setChoice({ blue: side === 'blue' ? 0 : target, red: side === 'red' ? 0 : target, forfeit: side }); }}>{side === 'blue' ? blueName : redName}</button>)}</div>
         : <div className="tc-scores"><div role="group" aria-label={`${blueName}获胜`}><small title={blueName}>{blueName}胜</small><div>{scores.blue.map(button)}</div></div><div role="group" aria-label={`${redName}获胜`}><small title={redName}>{redName}胜</small><div>{scores.red.map(button)}</div></div></div>}
       {(choice || mode === 'clear') && <div className="tc-confirm">
-        {choice && <p><strong>{blueName} {choice.blue}:{choice.red} {redName}</strong>{advance && <small>{winner}进入{roundText(advance)}，{matchNumber(advance)}</small>}</p>}
+        {choice && <p><strong>{blueName} {choice.blue}:{choice.red} {redName}</strong>{outcome && <small>{outcome}</small>}</p>}
         <label className="field"><span>{needsReason ? '原因' : '备注（选填）'}</span><input maxLength={300} value={reason} required={needsReason} onChange={e => setReason(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (!needsReason || reason.trim())) void save(); }} /></label>
         <button type="button" className="button primary" disabled={needsReason && !reason.trim()} onClick={() => void save()}>{busy ? '正在保存…' : mode === 'clear' ? '确认撤销' : mode === 'forfeit' ? '确认判负' : '确认赛果'}</button>
       </div>}
@@ -99,12 +104,23 @@ function Result({ desk, match, upcoming, advance }: { desk: Desk; match: Match; 
   </section>;
 }
 
+/** What confirming a result leads to, in one line. */
+function outcomeText({ event, matches }: Desk, match: Match, next: ReturnType<typeof advancement>, side: 'blue' | 'red', winner: string, loser: string) {
+  const place = (m: Match) => `${roundText(m)}（${matchNumber(m)}）`, meta = match.tournament!;
+  // The upper-bracket finalist holds the original blue slot and only has to win once.
+  const decider = matches.find(m => m.tournament!.resetOf === match.id), upper = meta.sidesSwapped ? 'red' : 'blue';
+  if (decider && side !== upper) return `双方进入${place(decider)}`;
+  const parts = [next.winner && `${winner}进入${place(next.winner)}`, next.loser && `${loser}进入${place(next.loser)}`].filter(Boolean);
+  const last = !['round-robin', 'swiss'].includes(event.config.format) && ['knockout', 'final', 'reset'].includes(meta.stage) && !matches.some(m => ['knockout', 'final', 'reset'].includes(m.tournament!.stage) && m.tournament!.order > meta.order && m.id !== decider?.id);
+  return parts.length ? parts.join('，') : last ? `${winner}夺冠` : '';
+}
+
 function Arrangement({ desk, match, editable }: { desk: Desk; match: Match; editable: boolean }) {
   const meta = match.tournament!, saved = { date: localDate(match.scheduledAt), venue: meta.venue ?? '', format: match.format, label: meta.customLabel ?? '', note: meta.note ?? '' };
-  const [draft, setDraft] = useState<Partial<typeof saved>>({}), [error, setError] = useState<string>();
+  const [draft, setDraft] = useDraft<typeof saved>(desk, `arrangement:${match.id}`), [error, setError] = useState<string>();
   const value = { ...saved, ...draft }, dirty = (Object.keys(draft) as (keyof typeof saved)[]).some(k => draft[k] !== saved[k]);
   const { version, stale } = useBaseVersion(desk.state.production?.configVersion, dirty);
-  const set = (patch: Partial<typeof saved>) => setDraft(d => ({ ...d, ...patch }));
+  const set = (patch: Partial<typeof saved>) => setDraft({ ...draft, ...patch });
   const venues = [...new Set([...(desk.event.config.schedule?.venues ?? []), ...desk.matches.map(m => m.tournament!.venue ?? '')])].filter(Boolean);
   async function save() {
     const failed = await desk.run({ type: 'reschedule-tournament-match', matchId: match.id, expectedConfigVersion: version, scheduledAt: value.date === saved.date ? match.scheduledAt : new Date(value.date).toISOString(), format: value.format, venue: value.venue, label: value.label, note: value.note }, '场次安排已保存');
@@ -129,9 +145,11 @@ function Arrangement({ desk, match, editable }: { desk: Desk; match: Match; edit
 function Pairing({ desk, match, editable }: { desk: Desk; match: Match; editable: boolean }) {
   const { state, event, run } = desk, meta = match.tournament!, manual = manuallyArranged(match), swiss = meta.stage === 'swiss';
   const current = (side: 'blue' | 'red'): TournamentEntry | null => { const slot = meta.sidesSwapped ? (side === 'blue' ? 'red' : 'blue') : side; return meta.override?.pinned ? null : meta.override?.[slot] ?? null; };
-  const [draft, setDraft] = useState<{ blue?: TournamentEntry | null; red?: TournamentEntry | null }>({}), [exchange, setExchange] = useState(true), [error, setError] = useState<string>();
+  const [draft, setDraft] = useDraft<{ blue: TournamentEntry | null; red: TournamentEntry | null }>(desk, `pairing:${match.id}`), [exchange, setExchange] = useState(true), [error, setError] = useState<string>();
   const same = (a: TournamentEntry | null, b: TournamentEntry | null) => (a ? entryKey(a) : '') === (b ? entryKey(b) : '');
   const changed = (['blue', 'red'] as const).filter(side => draft[side] !== undefined && !same(draft[side]!, current(side)));
+  const swappable = desk.matches.some(m => m.id !== match.id && !desk.locked.has(m.id) && m.tournament!.stage === meta.stage && m.tournament!.round === meta.round && m.tournament!.group === meta.group
+    && changed.some(side => { const e = draft[side]; return e?.kind === 'team' && [m.blueTeamId, m.redTeamId].includes(e.teamId); }));
   const { version, stale } = useBaseVersion(state.production?.configVersion, changed.length > 0);
   const action = { type: 'arrange-tournament' as const, tournamentId: event.id, command: { op: 'pair' as const, matchId: match.id, ...Object.fromEntries(changed.map(side => [side, draft[side]])), exchange } };
   const key = JSON.stringify(action), preview = useMemo(() => changed.length ? previewArrangement(state, action) : undefined, [key, state]);
@@ -140,10 +158,10 @@ function Pairing({ desk, match, editable }: { desk: Desk; match: Match; editable
   return <div className="tc-form">
     {stale && <StaleNote reload={() => setDraft({})} />}
     <fieldset disabled={!desk.canEdit || desk.busy || stale}>
-      {(['blue', 'red'] as const).map(side => <div key={side} data-wide><EntrySelect desk={desk} match={match} label={side === 'blue' ? '蓝方' : '红方'} value={draft[side] !== undefined ? draft[side]! : current(side)} onChange={value => { setDraft(d => ({ ...d, [side]: value })); setError(undefined); }} />
+      {(['blue', 'red'] as const).map(side => <div key={side} data-wide><EntrySelect desk={desk} match={match} label={side === 'blue' ? '蓝方' : '红方'} value={draft[side] !== undefined ? draft[side]! : current(side)} onChange={value => { setDraft({ ...draft, [side]: value }); setError(undefined); }} />
         {(draft[side] !== undefined ? !draft[side] : !current(side)) && <small className="tc-hint">现在是{sideText(match, side, desk)}</small>}</div>)}
       {changed.length > 0 && <>
-        <label className="tc-check"><input type="checkbox" checked={exchange} onChange={e => setExchange(e.target.checked)} />与原场次互换</label>
+        {swappable && <label className="tc-check"><input type="checkbox" checked={exchange} onChange={e => setExchange(e.target.checked)} />与原场次互换</label>}
         {swiss && <p className="tc-hint">应用后，本轮其余对阵会保持现在的安排，不再自动配对。</p>}
         <Impact desk={desk} preview={preview} />
         <div className="tc-actions"><button type="button" className="button small primary" disabled={!!preview?.error} onClick={() => apply(action, '对阵已更新')}>应用对阵</button><button type="button" className="button small" onClick={() => { setDraft({}); setError(undefined); }}>放弃修改</button></div>
@@ -151,7 +169,7 @@ function Pairing({ desk, match, editable }: { desk: Desk; match: Match; editable
       <ErrorNote text={error} />
       {!changed.length && <div className="tc-actions">
         <button type="button" className="button small" disabled={match.status !== 'scheduled'} onClick={() => apply({ type: 'reschedule-tournament-match', matchId: match.id, scheduledAt: match.scheduledAt, format: match.format, swapSides: true }, '蓝红方已交换')}><ArrowLeftRight size={14} />交换蓝红方</button>
-        {manual && <button type="button" className="button small" onClick={() => apply({ type: 'arrange-tournament', tournamentId: event.id, command: { op: 'restore', matchIds: [match.id] } }, '已恢复自动对阵')}>恢复自动对阵</button>}
+        {manual && <button type="button" className="button small" onClick={() => apply({ type: 'arrange-tournament', tournamentId: event.id, command: { op: 'restore', matchIds: [match.id] } }, '已恢复自动对阵')}>{swiss ? '恢复本轮自动配对' : '恢复自动对阵'}</button>}
         {meta.stage === 'extra' && <button type="button" className="button small danger" onClick={() => apply({ type: 'arrange-tournament', tournamentId: event.id, command: { op: 'remove-match', matchId: match.id } }, '加赛已删除')}>删除这场加赛</button>}
       </div>}
     </fieldset>

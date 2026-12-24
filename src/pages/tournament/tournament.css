@@ -88,6 +88,7 @@
 .tc-row { display: flex; align-items: stretch; border-top: 1px solid var(--gl-line); }
 .tc-row-pick { display: grid; place-items: center; flex: none; width: 28px; }
 .tc-row-pick > input { opacity: 0; }
+@media (hover: none) { .tc-row-pick > input { opacity: 1; } }
 .tc-list[data-picking] .tc-row-pick > input, .tc-row:hover .tc-row-pick > input, .tc-row-pick > input:focus-visible { opacity: 1; }
 .tc-row > button { display: grid; grid-template-columns: 92px minmax(0, 1fr) minmax(96px, 150px) 156px; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 48px; padding: 4px 8px; border-radius: var(--gl-r-control); font-size: var(--gl-fs-sm); text-align: left; transition: background var(--gl-fast) var(--gl-ease); }
 .tc-row > button:hover { background: var(--gl-control); }
@@ -185,6 +186,7 @@
 .tc-league { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 6fr); align-items: start; gap: 8px 28px; }
 .tc-table { min-width: 0; overflow-x: auto; }
 .tc-table table { width: 100%; }
+.tc-table > .tc-hint { padding: 8px 6px 0; }
 .tc-table :is(th, td) { height: 38px; padding: 4px 6px; }
 .tc-table .num { text-align: right; }
 .tc-table td.num, .tc-table td.rank { font-family: var(--gl-font-mono); }
@@ -216,11 +218,13 @@
 .tc-bracket-canvas path[data-kind="loser"] { stroke-dasharray: 5 4; }
 .tc-bracket-canvas > h4 { position: absolute; overflow: hidden; color: var(--gl-text-3); font-size: var(--gl-fs-xs); font-weight: 500; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
 .tc-bracket-canvas > .tc-card { position: absolute; }
-.tc-card { display: grid; grid-template-rows: 1fr 1fr; min-width: 0; min-height: 64px; padding: 3px 0; border-radius: var(--gl-r-control); background: var(--gl-control); color: var(--gl-text); font-size: var(--gl-fs-sm); text-align: left; transition: background var(--gl-fast) var(--gl-ease), opacity var(--gl-fast) var(--gl-ease); }
+.tc-card { display: grid; grid-template: 1fr 1fr / 30px minmax(0, 1fr); min-width: 0; min-height: 64px; padding: 3px 0; border-radius: var(--gl-r-control); background: var(--gl-control); color: var(--gl-text); font-size: var(--gl-fs-sm); text-align: left; transition: background var(--gl-fast) var(--gl-ease), opacity var(--gl-fast) var(--gl-ease); }
 .tc-card:hover { background: var(--gl-control-hover); }
 .tc-card[aria-pressed="true"] { background: var(--gl-control-active); box-shadow: inset 0 0 0 1.5px var(--gl-text-2); }
 .tc-card[data-dim] { opacity: .55; }
-.tc-card > span { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; }
+.tc-card > span { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; padding: 0 10px 0 0; }
+.tc-card > i { grid-row: 1 / 3; align-self: center; color: var(--gl-text-3); font-family: var(--gl-font-mono); font-size: var(--gl-fs-xs); font-style: normal; text-align: center; }
+.tc-card[data-phase="live"] > i { color: var(--gl-warn); font-weight: 600; }
 .tc-card strong { overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .tc-card b { font-family: var(--gl-font-mono); font-weight: 500; }
 .tc-card [data-won] :is(strong, b) { font-weight: 600; }
@@ -251,6 +255,10 @@
 .tc-team-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tc-team-editor > .tc-note { margin: 10px 16px 0; }
 .tc-team-editor > .manage-team-form { flex: 1; min-height: 0; }
+.tc-order > li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; align-items: center; min-height: 38px; border-top: 1px solid var(--gl-line); }
+.tc-order > li:first-child { border-top: 0; }
+.tc-order i { color: var(--gl-text-3); font-family: var(--gl-font-mono); font-size: var(--gl-fs-xs); font-style: normal; }
+.tc-order span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tc-group-editor { display: grid; align-content: start; gap: 14px; flex: 1; min-height: 0; padding: 14px 16px 20px; }
 .tc-group-editor > .tc-actions { position: sticky; bottom: -20px; margin-bottom: -20px; padding: 10px 0 14px; background: var(--gl-panel); }
 .tc-group-editor .field { max-width: 480px; margin-top: 14px; }
@@ -294,6 +302,8 @@
 :is(.tc-plan, .tc-preview) li > b { font-weight: 600; }
 :is(.tc-plan, .tc-preview) small { color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
 .tc-plan { display: grid; gap: 8px; }
+.tc-plan summary { min-height: 32px; font-size: var(--gl-fs-sm); line-height: 32px; cursor: pointer; }
+.tc-plan li > span > small { display: block; }
 
 /* ── Setup ──────────────────────────────────────────────────────────────── */
 .tc-setup { display: flex; flex-direction: column; flex: 1; min-height: 0; }

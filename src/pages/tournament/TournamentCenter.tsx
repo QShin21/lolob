@@ -9,7 +9,7 @@ import { CountTabs } from '../ManagementEditors';
 import { ErrorNote, Menu, type Desk } from './common';
 import { FocusStrip, ScheduleView, statusFilters, type StatusFilter } from './ScheduleView';
 import { BracketView } from './BracketView';
-import { TeamsView } from './TeamsView';
+import { AddMatch, TeamsView } from './TeamsView';
 import { DataView } from './DataView';
 import { MatchPanel } from './MatchPanel';
 import { ReflowDialog } from './ReflowDialog';
@@ -22,8 +22,8 @@ const views = [{ id: 'schedule', label: '赛程' }, { id: 'draw', label: '对阵
 
 export function TournamentCenter({ state, seat, connected, send, notify }: StateContext) {
   const [chosen, setChosen] = useState(''), [view, setView] = useState<View>('schedule'), [matchId, setMatchId] = useState<string>(), [reveal, setReveal] = useState(0);
-  const [setup, setSetup] = useState<SetupMode>(), [reflowing, setReflowing] = useState(false), [query, setQuery] = useState(''), [filter, setFilter] = useState<StatusFilter>('all');
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string>(), active = useRef(false), [now, setNow] = useState(Date.now);
+  const [setup, setSetup] = useState<SetupMode>(), [reflowing, setReflowing] = useState(false), [adding, setAdding] = useState(false), [query, setQuery] = useState(''), [filter, setFilter] = useState<StatusFilter>('all');
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string>(), active = useRef(false), drafts = useRef(new Map<string, unknown>()), [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
   const events = state.tournaments ?? [], listed = events.filter(t => !t.archivedAt);
   const event = events.find(t => t.id === chosen) ?? listed.filter(t => t.status === 'live').at(-1) ?? listed.at(-1);
@@ -50,15 +50,16 @@ export function TournamentCenter({ state, seat, connected, send, notify }: State
   if (setup) return <div className="tc"><SetupWizard key={setup} mode={setup} state={state} event={event} now={now} canEdit={canEdit} busy={busy}
     run={async (action, message) => { if (action.type === 'create-tournament') before.current = new Set(events.map(t => t.id)); const failed = await run(action, message); if (failed) before.current = undefined; return failed; }}
     close={() => setSetup(undefined)} saved={id => { if (id) show(id); }} /></div>;
-  if (!event || !data) return <div className="tc"><div className="domain-empty tc-empty"><CalendarDays size={32} /><h2>还没有赛事</h2><p>选好队伍和赛制，赛程、晋级和积分会自动生成。</p>
+  if (!event || !data) return <div className="tc"><div className="domain-empty tc-empty"><CalendarDays size={32} />{events.length > 0 ? <><h2>当前没有显示中的赛事</h2><p>已收起的赛事和归档都保留着。</p></> : <><h2>还没有赛事</h2><p>选好队伍和赛制，赛程、晋级和积分会自动生成。</p></>}
     <button type="button" className="button primary" disabled={!canEdit} onClick={() => start('create')}>新建赛事</button>{events.length > 0 && <EventSwitcher events={events} show={show} label="查看已收起的赛事" />}</div></div>;
 
-  const matches = data.matches, match = matches.find(m => m.id === matchId), desk: Desk = { state, event, matches, locked, now, canEdit, canDirect, busy, run, teamName, open };
+  const matches = data.matches, match = matches.find(m => m.id === matchId), desk: Desk = { state, event, matches, locked, now, canEdit, canDirect, busy, run, teamName, open, drafts: drafts.current };
+  const blocking = event.blockedReason && matches.find(m => event.blockedReason!.includes(`「${m.title}」`));
   const openCount = matches.filter(m => scheduleOpen(m, locked)).length, withPanel = view === 'schedule' || view === 'draw';
   return <div className="tc">
     <header className="tc-head">
       <h2><EventSwitcher events={events} event={event} show={show} /></h2>
-      <p><span className="gl-tag" data-tone={event.status === 'live' ? 'ok' : undefined}>{eventStatus[event.status]}</span><span>{tournamentFormats[event.config.format]}</span><span>{event.config.teamIds.length} 队</span><span>已完成 {data.completed}/{data.actual}</span></p>
+      <p><span className="gl-tag" data-tone={event.status === 'live' ? 'ok' : undefined}>{eventStatus[event.status]}</span>{event.archivedAt && <span className="gl-tag">已收起</span>}<span>{tournamentFormats[event.config.format]}</span><span>{event.config.teamIds.length} 队</span><span>已完赛 {data.completed}/{data.actual}</span></p>
       <div className="tc-actions">
         <button type="button" className="button small" disabled={!canEdit || busy} onClick={() => start('edit')}>编辑赛事</button>
         <Menu label={<>更多<ChevronDown size={14} /></>} name="更多赛事操作">
@@ -76,9 +77,14 @@ export function TournamentCenter({ state, seat, connected, send, notify }: State
         <label className="domain-search"><Search size={15} /><input type="search" aria-label="搜索场次" placeholder="搜索队伍、轮次或直播台" value={query} onChange={e => setQuery(e.target.value)} /></label>
         <select aria-label="筛选状态" value={filter} onChange={e => setFilter(e.target.value as StatusFilter)}>{Object.entries(statusFilters).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
         <button type="button" className="button small" disabled={!canEdit || busy || !openCount} onClick={() => setReflowing(true)}><CalendarRange size={14} />重排未赛场次</button>
+        <button type="button" className="button small" disabled={!canEdit || busy} onClick={() => setAdding(true)}><Plus size={14} />加一场</button>
       </div>}
     </div>
-    {(error || event.blockedReason) && <div className="tc-alerts"><ErrorNote text={error} /><ErrorNote text={event.blockedReason} /></div>}
+    {(error || event.blockedReason || connected === false) && <div className="tc-alerts">
+      {connected === false && <p className="tc-note" data-tone="warn" role="alert">同步已中断。输入会保留，恢复连接后可以继续保存。</p>}
+      <ErrorNote text={error} />
+      {event.blockedReason && <div className="tc-note" data-tone="error" role="alert"><span>{event.blockedReason}</span>{blocking && <button type="button" className="button small" onClick={() => { setView('schedule'); open(blocking.id); }}>查看这一场</button>}</div>}
+    </div>}
     <div className="tc-body" data-panel={withPanel && !!match || undefined}>
       <div className="tc-main">
         {withPanel && <FocusStrip desk={desk} selected={match?.id} />}
@@ -90,6 +96,7 @@ export function TournamentCenter({ state, seat, connected, send, notify }: State
       {withPanel && (match ? <MatchPanel desk={desk} match={match} close={() => setMatchId(undefined)} /> : <aside className="tc-panel tc-panel-empty"><p>选择一场比赛，在这里记录赛果或调整安排。</p></aside>)}
     </div>
     {reflowing && <ReflowDialog desk={desk} close={() => setReflowing(false)} />}
+    {adding && <AddMatch desk={desk} close={() => setAdding(false)} />}
   </div>;
 }
 
@@ -99,7 +106,7 @@ function EventSwitcher({ events, event, show, label }: { events: Tournament[]; e
     <button type="button" key={t.id} aria-current={t.id === event?.id || undefined} onClick={() => { setSearch(''); show(t.id); }}><strong>{t.config.name}</strong><small>{eventStatus[t.status]} · {tournamentFormats[t.config.format]} · {t.config.teamIds.length} 队 · {new Date(t.config.startAt).toLocaleDateString('zh-CN')}</small></button>)}</section>;
   return <div className="tc-switcher"><Menu name={event ? `切换赛事，当前是${event.config.name}` : undefined} label={<><span>{event?.config.name ?? label}</span><ChevronDown size={16} /></>}>
     {events.length > 6 && <input type="search" aria-label="搜索赛事" placeholder="搜索赛事" value={search} onChange={e => setSearch(e.target.value)} />}
-    {group(found.filter(t => !t.archivedAt), '进行中与待开赛')}{group(found.filter(t => t.archivedAt), '已收起')}
+    {group(found.filter(t => !t.archivedAt), '当前赛事')}{group(found.filter(t => t.archivedAt), '已收起')}
     {!found.length && <p className="tc-hint">没有匹配的赛事。</p>}
   </Menu></div>;
 }

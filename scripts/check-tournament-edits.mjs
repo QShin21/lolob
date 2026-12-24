@@ -41,8 +41,10 @@ export async function checkTournamentEdits({ page, action, state, base, evidence
   const before = await state(), original = before.tournaments[0], ids = original.config.teamIds;
 
   await btn('编辑赛事').click();
+  // A started event opens on the step that can still be edited.
+  assert.ok(await field('赛事名称').isEnabled()); await page.locator('.tc-setup > header').getByRole('button', { name: /队伍/ }).click();
   assert.match(await page.locator('.tc-setup').innerText(), /已有赛果/); assert.ok(await btn('随机抽签').isDisabled());
-  await page.locator('.tc-setup > header').getByRole('button', { name: /时间与局数/ }).click();
+  await page.locator('.tc-setup > header').getByRole('button', { name: /名称与时间/ }).click();
   await field('赛事名称').fill('冬季邀请赛 · 正赛'); await field('常规局数').selectOption('BO3'); await field('决赛局数').selectOption('BO5');
   let s = await save('保存修改');
   assert.deepEqual([0, 1, 2, 6].map(i => s.schedule[i].format), ['BO1', 'BO1', 'BO3', 'BO5']);
@@ -54,7 +56,7 @@ export async function checkTournamentEdits({ page, action, state, base, evidence
   await btn('下一步：赛制').click(); await page.locator('.tc-formats label').filter({ hasText: '小组循环' }).click();
   assert.equal(await page.locator('.tc-groups > section').count(), 2); await btn('调整青山的分组').click(); await btn('与流水互换').click();
   await fits('setup-groups');
-  await btn('下一步：时间与局数').click(); await field('赛事名称').fill('冬季邀请赛 · 公开组'); await field('首场时间').fill('2027-01-16T13:00'); await field('每日开始').fill('12:00'); await field('每日结束').fill('22:00');
+  await btn('下一步：名称与时间').click(); await field('赛事名称').fill('冬季邀请赛 · 公开组'); await field('首场时间').fill('2027-01-16T13:00'); await field('每日开始').fill('12:00'); await field('每日结束').fill('22:00');
   await btn('添加直播台').click(); assert.match(await page.locator('.tc-preview').innerText(), /每天安排/); await fits('setup-time');
   s = await save('生成赛事');
   const event = s => s.tournaments[1], eventId = event(s).id, rows = s => s.schedule.filter(m => m.tournament?.tournamentId === eventId), named = (s, name) => s.teams.find(t => t.name === name).id;
@@ -71,24 +73,24 @@ export async function checkTournamentEdits({ page, action, state, base, evidence
   assert.match(await page.locator('.tc-dialog').innerText(), /将改变|判对手获胜/); await capture('withdraw-1600');
   s = await save('确认退赛'); assert.equal(rows(s).filter(m => m.tournament.walkoverTeamId).length, 2);
   await tab('数据与归档').click(); await tab(/^调整记录/).click(); assert.match(await page.locator('.tc-edits').innerText(), /队伍未能到场/); await fits('edits', [1600, 414]);
-  s = await save('撤销这次改动'); assert.equal(rows(s).filter(m => m.tournament.walkoverTeamId).length, 0); assert.equal(event(s).adjustments?.withdrawn?.length ?? 0, 0);
+  await btn('撤销这次改动').click(); s = await save('确认撤销'); assert.equal(rows(s).filter(m => m.tournament.walkoverTeamId).length, 0); assert.equal(event(s).adjustments?.withdrawn?.length ?? 0, 0);
   await tab('队伍').click(); await btn('青山的更多操作').click(); await btn('换队').click(); await field('由哪支队接替').selectOption({ label: '远帆' }); await field('原因').fill('名单变更');
   s = await save('确认换队'); assert.ok(rows(s).some(m => [m.blueTeamId, m.redTeamId].includes(named(s, '远帆')))); assert.ok(!rows(s).some(m => [m.blueTeamId, m.redTeamId].includes(named(s, '青山'))));
   await btn('流水的更多操作').click(); await btn('加减分').click(); await field('分数（减分填负数）').fill('-1'); await field('原因').fill('迟到处罚');
   s = await save('确认加减分'); assert.match(await page.locator('.tc-adjustments').innerText(), /-1 分/);
-  await btn('加一场').click(); await field('场次名称').fill('表演赛'); const dialog = page.locator('.tc-dialog');
+  await tab('赛程').click(); await btn('加一场').click(); await field('场次名称').fill('表演赛'); const dialog = page.locator('.tc-dialog');
   await dialog.getByLabel('蓝方', { exact: true }).selectOption({ label: '流水' }); await dialog.getByLabel('红方', { exact: true }).selectOption({ label: '星河' }); await dialog.getByLabel('原因', { exact: true }).fill('赞助商活动');
   await capture('add-match-1600'); s = await save('加入赛程', dialog); assert.equal(rows(s).filter(m => m.tournament.stage === 'extra').length, 1);
   checks.push('regroup, withdraw, undo, replace a team, deduct points and add a match, each with a preview and a reason in the log');
 
-  await btn('远帆的更多操作').waitFor(); await page.locator('.tc-teams-list li > button').filter({ hasText: '远帆' }).click();
+  await tab('队伍').click(); await btn('远帆的更多操作').waitFor(); await page.locator('.tc-teams-list li > button').filter({ hasText: '远帆' }).click();
   await btn('补齐五路').click(); const players = ['云岫', '南星', '风起', '晨光', '听潮'];
   for (const [i, name] of players.entries()) await field(`选手 ${i + 1} 名称`).fill(name);
   await fits('roster', [1366, 640, 414]); s = await save('保存战队');
   assert.deepEqual(s.teams.find(t => t.name === '远帆').players.map(p => p.name), players);
   await field('选手 2 名称').fill('过期草稿');
   await action({ type: 'update-tournament', tournamentId: eventId, name: '冬季邀请赛 · 公开组 A' }, dataToken);
-  await btn('载入最新内容').waitFor(); assert.ok(await btn('保存战队').isDisabled()); await btn('载入最新内容').click();
+  await btn('放弃修改并载入最新').waitFor(); assert.ok(await btn('保存战队').isDisabled()); await btn('放弃修改并载入最新').click();
   assert.equal(await field('选手 2 名称').inputValue(), players[1]); assert.deepEqual((await state()).production.program, before.production.program);
   checks.push('rosters save with stable players and a stale draft is stopped after another seat edits');
 

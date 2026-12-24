@@ -18,6 +18,7 @@
 
 .graphic-pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
 .graphic-pager > p { margin: 0; color: var(--gl-text-2); font-size: var(--gl-fs-sm); }
+.graphic-pager > p > small { display: block; margin-top: 2px; color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
 .graphic-controls .graphic-conflict { flex-wrap: wrap; align-items: flex-start; }
 .graphic-conflict strong { color: var(--gl-warn); }
 .graphic-conflict p { color: var(--gl-text-2); font-size: var(--gl-fs-sm); }

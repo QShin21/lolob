@@ -21,6 +21,8 @@ export interface Desk {
   run: (action: BroadcastAction, message: string) => Promise<string | undefined>;
   teamName: (id?: string) => string;
   open: (matchId: string) => void;
+  /** Unsaved input per match, kept while another match is looked at. */
+  drafts: Map<string, unknown>;
 }
 
 export const localDate = (value: string | number) => {
@@ -80,8 +82,14 @@ export function useBaseVersion(current: number | undefined, dirty: boolean) {
   if (!dirty) base.current = current;
   return { version: base.current, stale: dirty && base.current !== current };
 }
+/** State that survives leaving a match with unsaved input. An empty draft is forgotten. */
+export function useDraft<T extends object>(desk: Desk, key: string) {
+  const [value, setValue] = useState<Partial<T>>(() => desk.drafts.get(key) as Partial<T> ?? {});
+  const set = (next: Partial<T>) => { if (Object.keys(next).length) desk.drafts.set(key, next); else desk.drafts.delete(key); setValue(next); };
+  return [value, set] as const;
+}
 export function StaleNote({ reload }: { reload: () => void }) {
-  return <div className="tc-note" data-tone="warn" role="alert"><span>其他席位刚更新了赛事。</span><button type="button" className="button small" onClick={reload}>载入最新内容</button></div>;
+  return <div className="tc-note" data-tone="warn" role="alert"><span>其他席位刚更新了赛事。</span><button type="button" className="button small" onClick={reload}>放弃修改并载入最新</button></div>;
 }
 export const ErrorNote = ({ text }: { text?: string }) => text ? <p className="tc-note" data-tone="error" role="alert">{text}</p> : null;
 

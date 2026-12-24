@@ -13,9 +13,9 @@ import { isPlaceholder } from './TeamsView';
 
 export type SetupMode = 'create' | 'edit' | 'copy';
 type Entrant = { key: string; name: string; isNew?: true };
-const steps = ['队伍', '赛制', '时间与局数'] as const;
+const steps = ['队伍', '赛制', '名称与时间'] as const;
 const descriptions: Record<TournamentFormat, string> = {
-  'single-elimination': '输一场就出局，场次最少。', 'double-elimination': '输两场才出局，每队至少打两场。',
+  'single-elimination': '输一场就出局，场次最少。', 'double-elimination': '输一场后进败者组，再输才出局。每队至少打两场。',
   'round-robin': '每队都交手，按积分排名。', 'groups-knockout': '先分组循环，再进淘汰赛。', swiss: '战绩相近的队伍对阵，适合队伍多、时间少。',
 };
 const snake = (count: number, groups: number) => Array.from({ length: count }, (_, i) => { const band = Math.floor(i / groups), at = i % groups; return band % 2 ? groups - 1 - at : at; });
@@ -46,7 +46,7 @@ export function SetupWizard({ state, event, mode, now, canEdit, busy, run, close
   };
   const [initial] = useState(load), [config, setConfig] = useState(initial.config), [entrants, setEntrants] = useState(initial.entrants);
   const [version, setVersion] = useState(state.production?.configVersion), stale = version !== state.production?.configVersion;
-  const [step, setStep] = useState(0), [search, setSearch] = useState(''), [pasting, setPasting] = useState(false), [names, setNames] = useState(''), [confirmed, setConfirmed] = useState(''), [error, setError] = useState<string>();
+  const [step, setStep] = useState(() => editing && state.schedule.some(m => m.tournament?.tournamentId === editing.id && protectedMatchIds(state, editing).has(m.id)) ? 2 : 0), [leaving, setLeaving] = useState(false), [search, setSearch] = useState(''), [pasting, setPasting] = useState(false), [names, setNames] = useState(''), [confirmed, setConfirmed] = useState(''), [error, setError] = useState<string>();
   const set = (patch: Partial<TournamentConfig>) => setConfig(c => ({ ...c, ...patch }));
   const rows = editing ? state.schedule.filter(m => m.tournament?.tournamentId === editing.id) : [], locked = editing ? protectedMatchIds(state, editing) : new Set<string>();
   const fixed = rows.some(m => locked.has(m.id));
@@ -91,6 +91,7 @@ export function SetupWizard({ state, event, mode, now, canEdit, busy, run, close
       : await run({ type: 'create-tournament', ...payload }, '赛事已生成');
     if (failed) setError(failed); else saved(editing?.id);
   }
+  const dirty = JSON.stringify([config, entrants]) !== JSON.stringify([initial.config, initial.entrants]), leave = () => { if (dirty) setLeaving(true); else close(); };
   const days = preview.value ? matchDays(preview.value.tournament, preview.value.matches) : [];
   const usedFormats = [...new Set([config.bestOf, ...(['round-robin', 'swiss'].includes(config.format) ? [] : [config.finalBestOf])])].sort();
   const timing = !editing || redraw;
@@ -98,7 +99,7 @@ export function SetupWizard({ state, event, mode, now, canEdit, busy, run, close
   return <section className="tc-setup" aria-label={editing ? '编辑赛事' : '新建赛事'}>
     <header><h2>{editing ? '编辑赛事' : mode === 'copy' ? '复制新建' : '新建赛事'}</h2>
       <ol>{steps.map((label, i) => <li key={label}><button type="button" aria-current={step === i ? 'step' : undefined} onClick={() => setStep(i)}><b>{i + 1}</b>{label}</button></li>)}</ol>
-      <button type="button" className="button small" disabled={busy} onClick={close}>{editing ? '返回赛事' : '取消'}</button></header>
+      <button type="button" className="button small" disabled={busy} onClick={leave}>{editing ? '返回赛事' : '取消'}</button></header>
     <div className="tc-setup-body">
       <div className="tc-setup-main domain-scroll">
         {stale && <StaleNote reload={() => { const next = load(); if (editing) { setConfig(next.config); setEntrants(next.entrants); } setVersion(state.production?.configVersion); setConfirmed(''); }} />}
@@ -147,8 +148,8 @@ export function SetupWizard({ state, event, mode, now, canEdit, busy, run, close
       </aside>
     </div>
     <footer>{redraw && preview.value && !fixed && <label className="tc-check tc-redraw"><input type="checkbox" checked={confirmed === fingerprint} onChange={e => setConfirmed(e.target.checked ? fingerprint : '')} /><span>重新生成全部对阵。原来的时间、直播台、备注和人工调整会清除。</span></label>}
-      <ErrorNote text={error} /><div className="tc-actions">{step > 0 && <button type="button" className="button" onClick={() => setStep(step - 1)}>上一步</button>}{step < 2 && <button type="button" className={`button ${editing ? '' : 'primary'}`} onClick={() => setStep(step + 1)}>下一步：{steps[step + 1]}</button>}
-        {(step === 2 || editing) && <button type="button" className="button primary" disabled={!ready} onClick={() => void submit()}>{busy ? '正在保存…' : editing ? '保存修改' : '生成赛事'}</button>}</div></footer>
+      <ErrorNote text={error} />{leaving ? <div className="tc-actions" role="alert"><span>还有未保存的修改。</span><button type="button" className="button" onClick={() => setLeaving(false)}>继续编辑</button><button type="button" className="button danger" onClick={close}>放弃并离开</button></div> : <div className="tc-actions">{step > 0 && <button type="button" className="button" onClick={() => setStep(step - 1)}>上一步</button>}{step < 2 && <button type="button" className={`button ${editing ? '' : 'primary'}`} onClick={() => setStep(step + 1)}>下一步：{steps[step + 1]}</button>}
+        {(step === 2 || editing) && <button type="button" className="button primary" disabled={!ready} onClick={() => void submit()}>{busy ? '正在保存…' : editing ? '保存修改' : '生成赛事'}</button>}</div>}</footer>
   </section>;
 }
 const firstRound = (matches: Match[]) => matches.filter(m => m.tournament!.round === 1 && takesPlace(m) && m.blueTeamId && m.redTeamId).slice(0, 16);
