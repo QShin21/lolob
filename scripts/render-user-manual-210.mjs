@@ -6,9 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { browserExecutable } from './browser-executable.mjs';
 
 const version = process.argv[2] ?? '2.1.0';
-assert.ok(['2.1.0', '2.1.2', '2.2.0', '2.3.0'].includes(version), 'Choose the manual revision to render');
+assert.ok(['2.1.0', '2.1.2', '2.2.0', '2.3.0', '2.3.1'].includes(version), 'Choose the manual revision to render');
 const expanded = version !== '2.1.0';
-const pageCount = { '2.1.0': 47, '2.1.2': 49, '2.2.0': 51, '2.3.0': 56 }[version];
+const pageCount = { '2.1.0': 47, '2.1.2': 49, '2.2.0': 51, '2.3.0': 56, '2.3.1': 56 }[version];
 const root = path.resolve('docs', `user-manual-${version}`);
 const evidence = path.resolve('verification-output', `user-manual-${version}`);
 const name = `观澜-${version}-用户使用手册`;
