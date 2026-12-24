@@ -93,3 +93,29 @@ test('burst and outstanding caps cover action and control together', async () =>
   assert.equal((await send(23,2000)).code,'busy');
   release(); assert.ok((await Promise.all(pending)).every(v=>v.ok));
 });
+
+test('remote BP and player-feed controls require the exact component payload and capability', () => {
+  const production = (command: Record<string,unknown>) => action('production',{command});
+  for (const op of ['draft-undo','draft-clear']) {
+    check(production({op,reason:'裁判确认'}),'match');
+    for (const reason of [1,' ','x'.repeat(301)]) check(production({op,reason}));
+    check(production({op,reason:'valid',settings:{}}));
+  }
+  const rules={mode:'fearless',scope:'team',remakeHistory:'retain',exceptionGames:[1,99]};
+  const change=(patch:object,reason:unknown='裁判确认')=>production({op:'rules',rules:{...rules,...patch},reason});
+  check(change({}),'match');
+  check(production({op:'rules',rules:{mode:'standard',scope:'all',remakeHistory:'discard',exceptionGames:[]}}),'match');
+  for (const patch of [{mode:['fearless']},{mode:'other'},{scope:'secret'},{remakeHistory:'other'},{nested:{}},
+    ...[[0],[100],[1.1],['1'],Array(100).fill(1),{}].map(exceptionGames=>({exceptionGames}))]) check(change(patch));
+  for (const reason of [null,[],false,'','a'.repeat(301)]) check(change({},reason));
+  check(production({op:'rules',rules}));
+  const stats=(draftStatistics:unknown)=>action('set-overlay',{patch:{draftStatistics}});
+  for (const source of ['off','all','current']) check(stats({source}),'match');
+  check(stats({source:'tournament',tournamentId:'id'}),'match');
+  for (const value of [{source:'tournament'},{source:'tournament',tournamentId:'x'.repeat(151)},{source:['off']},{source:'all',extra:true}]) check(stats(value));
+  check(action('set-overlay',{patch:{draftStatistics:{source:'all'},sponsor:'unsafe'}}));
+  for(const feedHold of [true,false]) check(production({op:'settings',feedHold}),'preview');
+  for(const extra of [{feedHold:'yes'},{layout:'dual'},{dynamicPreview:true},{autoSides:true},{hotkeys:{}},{unknown:1}]) {
+    check(production({op:'settings',feedHold:false,...extra}));
+  }
+});

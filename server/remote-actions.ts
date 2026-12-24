@@ -1,3 +1,4 @@
+import { validateDraftStatistics } from '../shared/draft-statistics';
 import { createHash } from 'node:crypto';
 import { remotePresets, type FromRemote, type RemoteCapability, type ToRemote } from '../shared/remote';
 import type { StoredLink } from './remote-access';
@@ -23,6 +24,10 @@ const actions: Record<string, [RemoteCapability, string, string]> = {
   take: ['take', '切换节目', 'scene'],
 };
 const production: typeof actions = {
+  'draft-undo': ['match', '回退 BP', 'reason'],
+  'draft-clear': ['match', '清空 BP', 'reason'],
+  rules: ['match', '修改 BP 规则', 'rules reason'],
+  settings: ['preview', '切换选手画面保持', 'feedHold'],
   'draft-mode': ['match', '切换 BP 模式', 'mode resolution'],
   assign: ['match', '分配阵容', 'assignments'],
   mark: ['replay', '添加标记', 'kind text'],
@@ -46,12 +51,42 @@ function rule(table: typeof actions, body: Body, key: string, caps: RemoteCapabi
   if (caps.includes(cap) && only(body, key + ' ' + keys)) return text;
 }
 
+function validReason(reason: unknown) {
+  return typeof reason === 'string' && reason.length <= 300 && !!reason.trim();
+}
+
+function validRules(command: Body) {
+  const r = command.rules;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
+  const rules = record(r);
+  const { mode, scope, remakeHistory, exceptionGames } = rules;
+  return only(rules, 'mode scope remakeHistory exceptionGames') &&
+    (mode === 'standard' || mode === 'fearless' || mode === 'custom') &&
+    (scope === 'all' || scope === 'team') &&
+    (remakeHistory === 'discard' || remakeHistory === 'retain') &&
+    Array.isArray(exceptionGames) && exceptionGames.length <= 99 &&
+    exceptionGames.every(n => Number.isInteger(n) && n >= 1 && n <= 99) &&
+    (command.reason === undefined && !exceptionGames.length || validReason(command.reason));
+}
+
+function validStatistics(value: unknown) {
+  try {
+    const { source, tournamentId } = record(value);
+    if (typeof source !== 'string' || (tournamentId !== undefined && source !== 'tournament')) return false;
+    validateDraftStatistics(value);
+    return true;
+  } catch { return false; }
+}
+
 export function allowed(request: Request, caps: RemoteCapability[]): string | undefined {
   if (request.type === 'control') return rule(controls, request.command, 'action', caps);
   const a = request.action;
   if (a.type === 'production') {
     if (!only(a, 'type command')) return;
     const c = record(a.command);
+    if ((c.op === 'draft-undo' || c.op === 'draft-clear') && !validReason(c.reason)) return;
+    if (c.op === 'rules' && !validRules(c)) return;
+    if (c.op === 'settings' && typeof c.feedHold !== 'boolean') return;
     if (c.op === 'immediate' && !['live','analysis-off','feeds-off','ticker','undo'].some(v => c.action === v)) return;
     return rule(production, c, 'op', caps);
   }
@@ -59,6 +94,7 @@ export function allowed(request: Request, caps: RemoteCapability[]): string | un
     if (!only(a, 'type patch')) return;
     const p = record(a.patch);
     if (a.type === 'set-match') return caps.includes('match') && only(p, 'title subtitle blueScore redScore') ? '修改赛事资料' : undefined;
+    if (caps.includes('match') && only(p, 'draftStatistics') && validStatistics(p.draftStatistics)) return '修改 BP 统计来源';
     if (caps.includes('preview') && only(p, overlayKeys)) return '修改预监包装';
     if (caps.includes('ticker') && only(p, 'ticker tickerText')) return '编辑字幕';
     return;

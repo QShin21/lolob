@@ -6,15 +6,17 @@ import type { Viewer } from './remote-stream';
 
 const errors: Partial<Record<RemoteErrorCode, string>> = {
   'bad-link': '协作链接无效', 'bound-elsewhere': '此链接已绑定其他设备', 'too-many-attempts': '尝试过于频繁，请稍后再试',
-  revoked: '协作已结束或链接已作废', full: '在线人数已满', replaced: '此链接已在新连接中打开',
+  stopped: '主控端已停止协作', revoked: '链接已作废', full: '在线人数已满', replaced: '此链接已在新连接中打开',
   version: '协作协议版本不匹配', busy: '请求过于频繁', failed: '主控端暂不可用',
 };
 
 export class RemoteSession implements Viewer {
-  readonly id = randomToken(12);
+  id = randomToken(12);
+  session = '';
+  disconnectedUntil?: number;
   link!: StoredLink;
   assetKey = '';
-  mic = false;
+  mic = true;
   video = true;
   delayMs?: number;
   rev?: number;
@@ -26,7 +28,7 @@ export class RemoteSession implements Viewer {
   private started = false;
   constructor(private socket: TunnelSocket, readonly relay: string, readonly ip: string,
     receive: (session: RemoteSession, message: FromRemote) => void,
-    private leave: (session: RemoteSession, reason?: RemoteErrorCode) => void) {
+    private leave: (session: RemoteSession, reason?: RemoteErrorCode | 'leave') => void) {
     this.timeout = setTimeout(() => this.close('invalid'), 8000);
     socket.onClose = () => this.close();
     socket.onMessage = text => {
@@ -50,11 +52,17 @@ export class RemoteSession implements Viewer {
       } catch { this.close('invalid'); }
     };
   }
+  resume(previous: RemoteSession) {
+    this.id = previous.id;
+    this.mic = previous.mic;
+    this.video = previous.video;
+    this.delayMs = previous.delayMs;
+  }
   get queued() { return this.socket.queued; }
   get micMuted() { return this.mic || this.link.muted || !this.link.capabilities.includes('voice'); }
   person(media: RemotePeerMedia = { state: 'idle' }): RemotePerson {
     const { name, kind, slot } = this.link;
-    return { id: this.id, name, kind, onAir: !!slot, micMuted: this.micMuted, media: { ...media, delayMs: this.delayMs ?? media.delayMs } };
+    return { id: this.id, name, kind, onAir: !!slot, micMuted: this.micMuted, blocked: this.link.muted, media: { ...media, delayMs: this.delayMs ?? media.delayMs } };
   }
   config(): RemoteEnginePeer {
     const { name, slot, capabilities } = this.link;
@@ -63,13 +71,20 @@ export class RemoteSession implements Viewer {
   send(m: ToRemote) { this.sendText(JSON.stringify(m)); }
   sendText(text: string) {
     if (this.closed) return;
-    try { this.socket.send(text); } catch { this.close('failed'); }
+    try { this.socket.send(text); } catch { this.disconnect(); }
   }
-  close(code?: RemoteErrorCode) {
+  disconnect() {
+    if (this.closed) return;
+    this.close();
+    try { this.socket.close(1011); } catch {}
+  }
+  close(code?: RemoteErrorCode | 'leave') {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timeout);
-    if (code) {
+    if (code === 'leave') {
+      try { this.socket.close(1000); } catch {}
+    } else if (code) {
       const bye: ToRemote = { type: 'bye', code, error: errors[code] ?? '协作消息无效' };
       try { this.socket.send(JSON.stringify(bye)); } catch {}
       try { this.socket.close(remoteCloseCodes[code], code); } catch {}

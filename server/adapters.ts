@@ -206,7 +206,8 @@ export class Adapters {
   }
   async spectatorFrame():Promise<Buffer>{return captureGameFrame(()=>this.requireEngine().spectatorFrame());}
   async initializeObsEngine(options:Omit<ObsEngineOptions,'onConnection'|'onGameCaptureSize'>){this.transitionDataDir=options.dataDir;
-    this.remoteObs = new RemoteObs(this.obs, options.dataDir, () => this.get().connections.obs.status === 'connected');
+    this.remoteObs = new RemoteObs(this.obs, options.dataDir, () => this.get().connections.obs.status === 'connected',
+      () => this.requireEngine().requireDelayWindow());
     this.customScenes=new ObsCustomScenes((request,data)=>this.obs.call(request,data),options.dataDir,this.remoteObs);this.obs.on('Identified',()=>{this.customScenes?.reset();this.customPreviewActive=false;});this.engine=new ObsEngine(this.obs,{...options,onGameCaptureSize:size=>{
     const current=this.get().gameCaptureSize;
     if(size?.width===current?.width&&size?.height===current?.height)return;

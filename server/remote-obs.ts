@@ -26,7 +26,8 @@ export class RemoteObs {
   private active = false;
   private applied = new Map<string, number>();
   private loaded = false;
-  constructor(private obs: ObsClient, dir: string, private connected: () => boolean) {
+  constructor(private obs: ObsClient, dir: string, private connected: () => boolean,
+    private requireDelayWindow?: () => Promise<void>) {
     this.file = path.join(dir, 'remote-obs.json');
     obs.on('ConnectionClosed', () => { this.synced = false; });
     obs.on('Identified', () => { this.synced = false; });
@@ -61,8 +62,11 @@ export class RemoteObs {
     const run = this.serial.catch(() => {}).then(async () => {
       const previous = this.desired;
       if (checkDelay && this.connected() && config.delay !== previous.delay) {
-        const output = await this.outputs();
-        if (output.streaming || output.recording) throw new ValidationError('请在停播时调整节目延后');
+        if (this.requireDelayWindow) await this.requireDelayWindow();
+        else {
+          const output = await this.outputs();
+          if (output.streaming || output.recording) throw new ValidationError('请在停播时调整节目延后');
+        }
       }
       this.desired = config;
       this.active = true;

@@ -107,13 +107,9 @@ export class RemoteRelay {
 }
 
 export function parseRelay(transport: RemoteTransport, code: unknown) {
-  try {
-    const relay = transport.parseRelayCode(code);
-    if (!relay.entry && !relay.turn) throw new Error();
-    if (relay.entry) {
-      const url = new URL(relay.entry.url);
-      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error();
-    }
-    return relay;
-  } catch { throw new ValidationError('中转机代码无效'); }
+  try { return transport.parseRelayCode(code); }
+  catch (e) {
+    if (e instanceof ValidationError) throw e;
+    throw new ValidationError('中转机代码无效');
+  }
 }

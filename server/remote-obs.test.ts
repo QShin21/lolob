@@ -9,7 +9,7 @@ import { ObsCustomScenes } from './obs-custom-scenes';
 import { ObsProduction } from './obs-production';
 import { programAudioNames } from './companion-audio';
 import type { ObsClient } from './obs-client';
-import { emergencyScene, engineScene } from './obs-engine';
+import { emergencyScene, engineScene, ObsEngine } from './obs-engine';
 import { createFixture } from './test-support/fixture';
 import { productionKey, programState } from '../shared/production';
 
@@ -26,6 +26,8 @@ class FakeObs extends EventEmitter {
   programme = 'external';
   recording = false;
   streaming = false;
+  camera = false;
+  companion = false;
   calls:string[]=[];
   asClient(){return this as unknown as ObsClient;}
   async call(op:string, p:any={}):Promise<any>{
@@ -57,7 +59,8 @@ class FakeObs extends EventEmitter {
       case 'GetVideoSettings':return {baseWidth:1920,baseHeight:1080};
       case 'GetMediaInputStatus':return {mediaDuration:9000,mediaCursor:0};
       case 'GetRecordStatus':return {outputActive:this.recording};
-      case 'GetStreamStatus':return {outputActive:this.streaming};
+      case 'GetStreamStatus':return {outputActive:this.streaming,outputReconnecting:false};
+      case 'GetVirtualCamStatus':return {outputActive:this.camera};
       case 'GetRecordDirectory':return {};
       case 'GetReplayBufferStatus':return {outputActive:false};
       case 'TriggerMediaInputAction':case 'SetMediaInputCursor':case 'SetSceneItemTransform':break;
@@ -167,4 +170,25 @@ test('restart resolves a pending offset when OBS applied the write before losing
   assert.equal(obs.offsets.get(localAudio[0]),210);
   await restarted.configure({slots:[],delay:0});
   assert.equal(obs.offsets.get(localAudio[0]),-40);
+});
+
+test('program delay checks stream, recording, virtual camera and companion mix before changing OBS', async t => {
+  const { obs, dir } = await setup(t);
+  const engine = new ObsEngine(obs.asClient(), { root: dir, dataDir: dir, overlayUrl: '', onConnection() {} });
+  Object.defineProperty(engine.companionAudio, 'managing', { get: () => obs.companion });
+  const remote = new RemoteObs(obs.asClient(), dir, () => true, () => engine.requireDelayWindow());
+  const change = (delay: number) => engine.exclusive(() => remote.configure({ slots: [], delay }, true));
+  await change(200);
+  for (const key of ['streaming', 'recording', 'camera', 'companion'] as const) {
+    obs[key] = true;
+    obs.calls = [];
+    await assert.rejects(change(0), { message: '请先停止推流、伴侣音画和录制，再调整节目延后' });
+    assert.ok(obs.calls.every(op => op.startsWith('Get')));
+    assert.equal(obs.filters.get(engineScene), 200);
+    assert.equal(obs.offsets.get(localAudio[0]), 160);
+    obs[key] = false;
+  }
+  await change(0);
+  assert.equal(obs.filters.size, 0);
+  assert.equal(obs.offsets.get(localAudio[0]), -40);
 });

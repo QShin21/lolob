@@ -149,3 +149,23 @@ test('projected draft statistics and observed objectives work without raw OCR da
   assert.equal(objectiveCount(projected,'blue','towers'),6);
   assert.doesNotMatch(JSON.stringify(projected),/SECRET/);
 });
+
+test('director projection keeps BP undo and supplies missing lists for the shared desks',()=>{
+  const state=createFixture(), p=state.production!;
+  p.draftUndo=[{...state.draft,action:'人工 BP'}];
+  Object.assign(p.draftUndo[0],{extra:'private'});
+  Reflect.deleteProperty(p.draftUndo[0],'redBans');
+  Reflect.deleteProperty(state.draft,'bluePicks');
+  Reflect.deleteProperty(state,'events');
+  Reflect.deleteProperty(state,'economy');
+  for (const key of ['assignments','marks','rundown','clips','invalidAttempts','objectives'] as const) Reflect.deleteProperty(p,key);
+  delete state.draftHistory;delete state.tournaments;delete state.customScenes;
+  const view=directorState(state), shown=view.production!;
+  assert.equal(shown.draftUndo[0].action,'人工 BP');
+  for (const list of [shown.draftUndo[0].redBans,view.draft.bluePicks,view.events,view.economy,remoteConsole({})?.audio]) assert.deepEqual(list,[]);
+  assert.ok(!('extra' in shown.draftUndo[0]));
+  for(const list of [shown.assignments,shown.marks,shown.rundown,shown.clips,shown.invalidAttempts,shown.objectives,view.draftHistory,view.tournaments,view.customScenes]) assert.deepEqual(list,[]);
+  Reflect.deleteProperty(p,'draftUndo');
+  assert.deepEqual(directorState(state).production!.draftUndo,[]);
+  assert.ok(!Object.hasOwn(p,'draftUndo'));
+});

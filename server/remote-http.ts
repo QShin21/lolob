@@ -14,6 +14,7 @@ export interface RemoteFiles {
   champions: () => Promise<unknown>;
   stylePacks: Pick<StylePackStore, 'get'|'asset'>;
 }
+const artwork = /^\/(?:(?:champion-art|lineup-banners|runes)\/|style-packs\/(?:[\w-][\w.-]*\/)+)[\w-][\w.-]*\.(?:png|webp|jpg|svg)$/;
 const headers = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin', 'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
@@ -47,12 +48,12 @@ export class RemoteHttp {
   private size = 0;
   private active = 0;
   constructor(private files: RemoteFiles, private valid: (key: string) => boolean) {}
-  private async read(route: string, query: string) {
-    if (route === '/r/' || route === '/favicon.svg' || /^\/(assets|brand|fonts)\/[\w-][\w.-]*$/.test(route)) {
+  private async read({ path: route, query, headers }: TunnelRequest) {
+    if (artwork.test(route) || route === '/r/' || route === '/favicon.svg' || /^\/(assets|brand|fonts)\/[\w-][\w.-]*$/.test(route)) {
       return file(path.join(this.files.root, 'dist'), route === '/r/' ? 'remote.html' : route.slice(1));
     }
     const params = new URLSearchParams(query);
-    if (!this.valid(params.get('k') ?? '')) return;
+    if (!this.valid(headers['x-guanlan-key'] ?? params.get('k') ?? '')) return;
     if (/^\/uploads\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.(png|jpg|gif|webp)$/.test(route)) return file(this.files.uploadDir, route.slice(9));
     if (route === '/api/resources/asset') return this.files.resources.read(params.get('url'), process.env.RIFTCAST_OFFLINE === '1');
     if (route === '/api/champions') return json(await this.files.champions());
@@ -85,7 +86,7 @@ export class RemoteHttp {
       if (!['GET','HEAD'].includes(req.method) || req.path.length > 512 || req.query.length > 8192) return head(404);
       if (req.path === '/') return head(302, { Location: '/r/' });
       if (this.active > 32) return head(503);
-      const resource = await this.read(req.path, req.query);
+      const resource = await this.read(req);
       if (!resource) return head(404);
       if (res.aborted) return;
       const { type, bytes } = resource;
@@ -96,6 +97,7 @@ export class RemoteHttp {
       if (compressible) extra.Vary = 'Accept-Encoding';
       if (type.includes('html')) extra['Content-Security-Policy'] = csp;
       if (req.path.startsWith('/assets/')) extra['Cache-Control'] = 'public, max-age=31536000, immutable';
+      else if (artwork.test(req.path)) extra['Cache-Control'] = 'public, max-age=86400';
       else if (req.path === '/favicon.svg' || /^\/(brand|fonts)\//.test(req.path)) extra['Cache-Control'] = 'max-age=3600';
       if (req.headers['if-none-match']?.split(',').some(v => v.trim().replace(/^W\//,'') === tag || v.trim() === '*')) return head(304, extra);
       if (format) extra['Content-Encoding'] = format;

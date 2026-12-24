@@ -1,6 +1,6 @@
 import { mountRemote } from './remote-local';
 import { Conflict, type RemotePrincipal } from './remote-actions';
-import type { RemoteTransport } from './remote-transport';
+import { parseRelayCode, RelayTunnel, stunProbe, turnCredential } from './remote-tunnel';
 import { mountResourceMaintenanceRoutes } from './resource-maintenance';
 import { syncPowerPlay } from '../shared/power-play';
 import { mountVdoNinjaRoutes } from './vdo-ninja';
@@ -197,13 +197,6 @@ app.get('/api/control/seat',(req,res)=>{
 app.post('/api/control/seat',(req,res)=>{const seat=seats.issue(req.body,isLoopback(req.socket.remoteAddress),req.headers['x-seat-token']);const owner=seats.ownerInfo();if(owner)ensureProduction(state).control={owner:owner.id,name:owner.name};res.json(seat);});
 app.post('/api/control/invite',(req,res)=>{if(!isLoopback(req.socket.remoteAddress))throw new ValidationError('邀请操作席位请由主机导播发起');seats.authorize(req.headers['x-seat-token'],'engine');const seat=seats.issue({...record(req.body),fresh:true},true);const address=lanAddresses()[0];res.json({...seat,url:lan&&address?`http://${address}:${port}/remote?token=${encodeURIComponent(controlToken)}&seat=${encodeURIComponent(String(seat.token))}`:undefined});});
 app.post('/api/control/claim',async(req,res,next)=>{const run=actionQueue.catch(()=>{}).then(async()=>{const body=record(req.body);const control=seats.claim(req.headers['x-seat-token'],body.reason);commit(s=>{ensureProduction(s).control=control;audit(s,'claim-control',control.name,String(body.reason));});await persist();res.json(control);});actionQueue=run;try{await run;}catch(error){next(error);}});
-async function loadTransport(): Promise<RemoteTransport | undefined> {
-  // Keep a literal import so the release build includes the tunnel in index.mjs.
-  // @ts-ignore The transport is supplied independently of the gateway.
-  const transport = await import('./remote-tunnel').catch(() => undefined);
-  if (!transport) return;
-  return { ...transport, createTunnel: (entry, handlers) => new transport.RelayTunnel(entry, handlers) };
-}
 function enqueue(work: () => Promise<void>) {
   const run = actionQueue.catch(() => {}).then(work);
   actionQueue = run;
@@ -211,7 +204,8 @@ function enqueue(work: () => Promise<void>) {
 }
 async function champions() { await catalog.load(); return { version: catalog.version, champions: catalog.champions }; }
 remote = await mountRemote(app, {
-  root, uploadDir, dataDir, port, appVersion, resources, stylePacks, champions, transport: await loadTransport(),
+  root, uploadDir, dataDir, port, appVersion, resources, stylePacks, champions,
+  transport: { parseRelayCode, stunProbe, turnCredential, createTunnel: (entry, handlers) => new RelayTunnel(entry, handlers) },
   getState: () => state, productionStatus: () => adapters.productionStatus(), outputs: () => adapters.remoteOutputs(),
   audio: (config, check) => adapters.remoteAudio(config, check),
   parent: message => { if (process.connected) process.send?.(message, () => {}); },

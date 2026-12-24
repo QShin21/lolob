@@ -49,7 +49,8 @@ export function fromRemote(text: string): FromRemote {
   const m = message(text);
   switch (m.type) {
     case 'hello':
-      only(m, 'type protocol token device');
+      only(m, 'type protocol token device session');
+      requireValid(typeof m.session === 'string' && /^[\w-]{8,64}$/.test(m.session));
       requireValid(Number.isSafeInteger(m.protocol)); str(m.token, 128);
       if (m.device !== undefined) str(m.device, 128);
       break;
@@ -63,7 +64,7 @@ export function fromRemote(text: string): FromRemote {
     case 'mic': only(m, 'type muted'); requireValid(typeof m.muted === 'boolean'); break;
     case 'video': only(m, 'type wanted'); requireValid(typeof m.wanted === 'boolean'); break;
     case 'stats': only(m, 'type delayMs'); if (m.delayMs !== undefined) range(m.delayMs, 600000); break;
-    case 'resync': only(m, 'type'); break;
+    case 'leave': case 'resync': only(m, 'type'); break;
     case 'ping': only(m, 'type t'); requireValid(typeof m.t === 'number'); break;
     default: throw new Error('invalid');
   }

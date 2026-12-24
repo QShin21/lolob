@@ -2,7 +2,7 @@ import { TEAM_SCENES } from '../shared/collaboration';
 import { CLIENT_POLL_DEFAULT } from '../shared/client-poll';
 import { objectiveCount } from '../shared/objective-counts';
 import { programState } from '../shared/production';
-import type { BroadcastState, Side, OcrMatchData, Player } from '../shared/types';
+import type { BroadcastState, DraftState, Side, OcrMatchData, Player } from '../shared/types';
 import type { RemoteCapability, RemoteKind, RemoteSummary, RemoteView } from '../shared/remote';
 
 type Selector = (value: unknown) => unknown;
@@ -43,9 +43,18 @@ const events = list(fields('id time type text team actor victim objective streak
 const sample = fields('time blue red source');
 const economy = list(sample);
 const economyFeed = fields('source status blue red sampledAt expiresAt');
-const draft = fields('timer activeTeam action locked', {
+const draftFields = fields('timer activeTeam action locked', {
   bluePicks: list(), redPicks: list(), blueBans: list(), redBans: list(), bluePreselect: list(), redPreselect: list(),
 });
+const draft: Selector = value => {
+  const result = draftFields(value) as DraftState | undefined;
+  if (!result) return;
+  result.bluePicks ??= [];
+  result.redPicks ??= [];
+  result.blueBans ??= [];
+  result.redBans ??= [];
+  return result;
+};
 const draftHistory = list(fields('seriesId game blueTeamId redTeamId recordedAt source', { bluePicks: list(), redPicks: list() }));
 const customScenes = list(fields('id name'));
 const schedule = list(fields('id title blueTeamId redTeamId scheduledAt format status blueScore redScore', {
@@ -127,7 +136,39 @@ export function directorState(source: BroadcastState): BroadcastState {
   const state = project(source) as BroadcastState;
   state.settings = { lockfilePath: '', obsUrl: '', gamePath: '', autoPhase: true, pollInterval: CLIENT_POLL_DEFAULT };
   state.assets = [];
+  state.customScenes ??= [];
+  state.tournaments ??= [];
+  state.gameResults ??= [];
+  state.recordings ??= [];
+  state.draftHistory ??= [];
+  state.teams ??= [];
+  state.schedule ??= [];
+  state.players ??= [];
+  state.events ??= [];
+  state.economy ??= [];
+  for (const team of state.teams) team.players ??= [];
   if (state.production) {
+    const p = state.production;
+    p.draftUndo ??= [];
+    p.assignments ??= [];
+    p.invalidAttempts ??= [];
+    p.objectives ??= [];
+    p.marks ??= [];
+    p.rundown ??= [];
+    p.clips ??= [];
+    if (p.rules) p.rules.exceptionGames ??= [];
+    if (p.clientDraft) p.clientDraft.players ??= [];
+    if (p.program) {
+      p.program.assignments ??= [];
+      p.program.draftHistory ??= [];
+      p.program.customScenes ??= [];
+      p.program.schedule ??= [];
+      p.program.teams ??= [];
+      for (const team of p.program.teams) team.players ??= [];
+      p.program.telemetry.players ??= [];
+      p.program.telemetry.events ??= [];
+      p.program.telemetry.economy ??= [];
+    }
     state.production.scores = {};
     state.production.baseScores = {};
     const receipt = state.production.application;
@@ -179,6 +220,9 @@ export const needsConsole = (kind: RemoteKind, caps: RemoteCapability[]) =>
 
 export function remoteConsole(value: unknown): RemoteView['console'] {
   const view = fields('bufferActive', { audio: list(fields('name label available db muted peakDb slot')), playback: fields('id remainingSeconds') })(value) as RemoteView['console'];
-  if (view) for (const bus of view.audio) bus.label ??= bus.name;
+  if (view) {
+    view.audio ??= [];
+    for (const bus of view.audio) bus.label ??= bus.name;
+  }
   return view;
 }

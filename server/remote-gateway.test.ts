@@ -9,7 +9,9 @@ import type { Express, Request, Response } from 'express';
 import { mountRemote } from './remote-local';
 import { ValidationError } from './state';
 import type { WebSocket } from 'ws';
+import { REMOTE_MAX_ONLINE } from '../shared/remote';
 import { RemoteGateway, type GatewayHost } from './remote-gateway';
+import { parseRelayCode } from './remote-tunnel';
 import { RemoteHttp } from './remote-http';
 import { RemoteRelay } from './remote-relays';
 import type { TunnelHandlers, TunnelRequest, TunnelResponse, TunnelSocket, RelayCode } from './remote-transport';
@@ -73,10 +75,11 @@ async function setup(t:test.TestContext) {
     const response = await post('/links',{name:'张三',preset});
     return response.links.at(-1)!;
   };
-  const connect=(url?:string,device?:string)=>{
+  let page=0;
+  const connect=(url?:string,device?:string,session='session-'+(++page))=>{
     const s = new Wire();
     assert.notEqual(handlers[0].socket(request('/r/ws'),()=>s),null);
-    if(url)s.receive({type:'hello',protocol:1,token:url.split('#')[1],device});
+    if(url)s.receive({type:'hello',protocol:1,session,token:url.split('#')[1],device});
     return s;
   };
   return { dir, g, host, handlers, post, start, invite, connect, notices, audio, counts:()=>({stopped,calls,probes}) };
@@ -255,6 +258,31 @@ test('isolated HTTP allowlist, realpath, asset authentication, cache validators,
     assert.equal((await get(route)).status,404);
     assert.equal((await get(route,'url=a%2Fb&k=valid')).status,200);
   }
+  const keyHeaders={'x-guanlan-key':'valid'};
+  const protectedFile=await get('/api/champions','k=wrong',keyHeaders);
+  assert.equal(protectedFile.status,200);
+  assert.doesNotMatch(JSON.stringify(protectedFile.h)+protectedFile.bytes.toString(),/valid|wrong/);
+  assert.equal((await get('/api/champions','k=valid',{'x-guanlan-key':'wrong'})).status,404);
+  for (const route of ['/champion-art/A_1.png','/lineup-banners/a-b.webp','/runes/123.jpg','/style-packs/bundle/v1.2/icon.svg']) {
+    const target=path.join(dist,route);
+    await mkdir(path.dirname(target),{recursive:true});
+    await writeFile(target,'art');
+    const hit=await get(route);
+    assert.equal(hit.status,200);
+    assert.equal(hit.h['Cache-Control'],'public, max-age=86400');
+    assert.ok(hit.h.ETag);
+    assert.equal((await get(route,'',{'if-none-match':hit.h.ETag})).status,304);
+  }
+  for(const route of ['/champion-art/a/b.png','/runes/a.js','/style-packs/pack/file.json','/style-packs/.hidden/a.svg','/lineup-banners/x.gif']){
+    const target=path.join(dist,route);
+    await mkdir(path.dirname(target),{recursive:true});
+    await writeFile(target,'hidden');
+    assert.equal((await get(route,'k=valid')).status,404);
+  }
+  await symlink(path.join(dir,uuid),path.join(dist,'runes','escape.png'));
+  for(const route of ['/runes/escape.png','/style-packs/bundle/../bundle/v1.2/icon.svg','/runes/../champion-art/A_1.png','/style-packs/bundle/%2e%2e/a.svg']) {
+    assert.equal((await get(route)).status,404);
+  }
   const html=await get('/r/','',{'accept-encoding':'gzip, br'});
   assert.match(html.h['Content-Security-Policy'],/frame-ancestors 'none'/);
   assert.equal(brotliDecompressSync(html.bytes).toString(),'remote');
@@ -307,7 +335,7 @@ test('queued operation loses permission before execution, host snapshots coalesc
   await post('/relays',{code:{name:'B',entry:{url:'https://other.net',key:'SECRET-other'}}});
   const one=connect(a.url), two=new Wire();
   handlers[1].socket({...request('/r/ws'),headers:{origin:'https://other.net'}},()=>two);
-  two.receive({type:'hello',protocol:1,token:b.url!.split('#')[1]});
+  two.receive({type:'hello',protocol:1,session:'page-two',token:b.url!.split('#')[1]});
   await until(()=>one.last('welcome')&&two.last('welcome'));
   assert.equal(local.wire.messages.length,1);
   t.mock.timers.tick(250);assert.equal(local.wire.messages.length,2);
@@ -325,4 +353,149 @@ test('queued operation loses permission before execution, host snapshots coalesc
   const probes=counts().probes;
   t.mock.timers.tick(60000);
   await until(()=>counts().probes>probes);
+});
+
+test('control loss retains media, identity, mute, video and occupancy until the grace period expires', async t => {
+  const {g,start,invite,connect,handlers}=await setup(t);
+  t.mock.timers.enable({apis:['Date','setInterval','setTimeout'],now:200000});
+  await start();
+  const engine=new Local();g.attachLocal(engine.ws());
+  const link=await invite(), second=await invite();
+  const a=connect(link.url,undefined,'same-page'), observer=connect(second.url);
+  await until(()=>a.last('welcome') && observer.last('welcome'));
+  const {device,self}=a.last('welcome');
+  const configs=()=>engine.wire.messages.filter(m=>m.type==='config');
+  assert.equal(configs().find(m=>m.peers.length).peers[0].micMuted,true);
+  a.receive({type:'mic',muted:false});a.receive({type:'video',wanted:false});
+  const before=configs();
+  a.close(1006);
+  const signal={type:'signal',peer:self.id,data:{restart:true}};
+  engine.receive(signal);
+  assert.equal(a.last('signal'),undefined);
+  t.mock.timers.tick(10000);
+  assert.ok(g.snapshot().links[0].online);
+  assert.ok(observer.last('people').people.some((p:any)=>p.id===self.id && !p.micMuted));
+  const b=connect(link.url,device,'same-page');
+  await until(()=>b.last('welcome'));
+  assert.equal(b.last('welcome').self.id,self.id);
+  assert.equal(g.snapshot().links[0].micMuted,false);
+  engine.receive(signal);
+  assert.deepEqual(b.last('signal').data,signal.data);
+  b.receive({type:'mic',muted:false});
+  b.receive({type:'video',wanted:false});
+  t.mock.timers.tick(45000);
+  assert.deepEqual(configs(),before);
+  assert.ok(b.last('people') && b.last('state'));
+  handlers[0].status('offline');
+  assert.equal(b.last('bye'),undefined);
+  t.mock.timers.tick(44999);
+  assert.deepEqual(configs(),before);
+  t.mock.timers.tick(1);
+  assert.ok(!g.snapshot().links.some(l=>l.online));
+  assert.deepEqual(engine.wire.last('config').peers,[]);
+});
+
+test('a disconnected peer keeps its place at capacity and only its bound device can resume', async t => {
+  const {start,invite,connect}=await setup(t);
+  t.mock.timers.enable({apis:['Date','setInterval','setTimeout'],now:200000});
+  await start();
+  const link=await invite(), first=connect(link.url,undefined,'one-page');
+  await until(()=>first.last('welcome'));
+  const {device,self}=first.last('welcome');
+  first.close(1006);
+  for (let i=1;i<REMOTE_MAX_ONLINE;i++) {
+    const other=connect((await invite()).url);
+    await until(()=>other.last('welcome'));
+  }
+  const extra=await invite(), full=connect(extra.url);
+  await until(()=>full.closed);
+  assert.equal(full.last('bye').code,'full');
+  const unbound=connect(link.url,undefined,'one-page');
+  await until(()=>unbound.closed);
+  assert.equal(unbound.last('bye').code,'bound-elsewhere');
+  const back=connect(link.url,device,'one-page');
+  await until(()=>back.last('welcome'));
+  assert.equal(back.last('welcome').self.id,self.id);
+  back.close(1006);
+  t.mock.timers.tick(45000);
+  const admitted=connect(extra.url);
+  await until(()=>admitted.last('welcome'));
+});
+
+test('session validation, same-page takeover, new page, explicit leave, revocation and stop', async t => {
+  const {g,start,invite,connect,post}=await setup(t);
+  await start();
+  const engine=new Local();g.attachLocal(engine.ws());
+  const link=await invite();
+  for (const session of [undefined, 'short', 'A'.repeat(65), 'abcdefgh/', 12345678]) {
+    const s=connect();
+    s.receive({type:'hello',protocol:1,token:link.url!.split('#')[1],session});
+    assert.equal(s.last('bye').code,'invalid');
+  }
+  const first=connect(link.url,undefined,'page-one');
+  await until(()=>first.last('welcome'));
+  const {device,self}=first.last('welcome');
+  first.receive({type:'mic',muted:false});
+  const same=connect(link.url,device,'page-one');
+  await until(()=>same.last('welcome'));
+  assert.equal(same.last('welcome').self.id,self.id);
+  assert.ok(first.closed);
+  assert.equal(g.snapshot().links[0].micMuted,false);
+  same.close();
+  const next=connect(link.url,device,'page-two');
+  await until(()=>next.last('welcome'));
+  assert.notEqual(next.last('welcome').self.id,self.id);
+  assert.equal(g.snapshot().links[0].micMuted,true);
+  next.receive({type:'leave'});
+  assert.deepEqual(engine.wire.last('config').peers,[]);
+  const back=connect(link.url,device,'page-two');
+  await until(()=>back.last('welcome'));
+  back.close(); await post('/links/'+link.id+'/renew');
+  assert.deepEqual(engine.wire.last('config').peers,[]);
+  const renewed=connect(g.snapshot().links[0].url);
+  await until(()=>renewed.last('welcome'));
+  renewed.close();await g.update('DELETE','/links/'+link.id,{});
+  assert.deepEqual(engine.wire.last('config').peers,[]);
+  const a=connect((await invite()).url), b=connect((await invite()).url);
+  await until(()=>a.last('welcome') && b.last('welcome'));
+  b.close();await post('/stop');
+  assert.equal(a.last('bye').code,'stopped');assert.equal(a.closed,4013);
+  assert.ok(!g.snapshot().links.some(l=>l.online));
+});
+
+test('host block and effective mute are independent, game audio requires both setting and capture', async t=>{
+  const {g,start,invite,connect,post}=await setup(t);
+  t.mock.timers.enable({apis:['Date','setInterval','setTimeout'],now:200000});
+  await start();
+  const engine=new Local();g.attachLocal(engine.ws());
+  const link=await invite(), a=connect(link.url);
+  await until(()=>a.last('welcome'));
+  const check=(muted:boolean,blocked:boolean)=>{
+    t.mock.timers.tick(200);
+    const person=a.last('people').people.find((p:any)=>p.id===a.last('welcome').self.id);
+    for (const row of [person,g.snapshot().links[0]]) {
+      assert.equal(row.micMuted,muted);assert.equal(row.blocked,blocked);
+    }
+    assert.equal(engine.wire.last('config').peers[0].micMuted,muted);
+  };
+  check(true,false);
+  a.receive({type:'mic',muted:false});check(false,false);
+  await post('/links/'+link.id+'/mute',{muted:true});check(true,true);
+  a.receive({type:'mic',muted:true});
+  await post('/links/'+link.id+'/mute',{muted:false});check(true,false);
+  await g.update('PATCH','/links/'+link.id,{capabilities:[]});
+  a.receive({type:'mic',muted:false});check(true,false);
+  assert.equal(a.last('engine').game,false);
+  engine.receive({type:'report',report:{capture:{state:'running',gameAudio:true},devices:[],peers:{},slots:{}}});
+  assert.equal(a.last('engine').game,true);
+  await g.update('PATCH','/settings',{gameAudio:false});
+  assert.equal(a.last('engine').game,false);
+});
+
+test('real tunnel parser validation messages reach the host without exposing relay codes', async t=>{
+  const {host,post}=await setup(t);
+  host.transport.parseRelayCode=parseRelayCode;
+  await assert.rejects(post('/relays',{code:'broken'}),/中转连接码格式无效，请复制完整的 GLR1 连接码/);
+  const code='GLR1.'+Buffer.from(JSON.stringify({v:1,name:'test',entry:{url:'http://example.org',key:Buffer.alloc(32).toString('base64url')}})).toString('base64url');
+  await assert.rejects(post('/relays',{code}),/网页入口须使用 HTTPS 根地址，仅回环地址可使用 HTTP/);
 });

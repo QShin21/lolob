@@ -16,7 +16,7 @@ import type { RemoteAudio } from './remote-obs';
 import { record, ValidationError } from './state';
 
 export interface GatewayHost extends ActionHost, RemoteFiles, ViewHost {
-  transport?: RemoteTransport;
+  transport: RemoteTransport;
   dataDir: string;
   port: number;
   appVersion: string;
@@ -79,14 +79,14 @@ export class RemoteGateway {
   async initialize() {
     try {
       await this.access.load();
-      if (this.host.transport) for (const r of this.access.current.relays) this.relays.set(r.id, this.makeRelay(r));
+      for (const r of this.access.current.relays) this.relays.set(r.id, this.makeRelay(r));
     } catch {
       this.loadError = true;
       this.relays.clear();
       return;
     }
     const data = this.access.current;
-    if (data.enabled && this.host.transport) await this.start();
+    if (data.enabled) await this.start();
     else {
       // OBS may have acknowledged an offset just before a crash during the first settings save.
       const recovery = await access(path.join(this.host.dataDir, 'remote-obs.json')).then(() => true, () => false);
@@ -118,14 +118,14 @@ export class RemoteGateway {
     const { enabled, settings, links } = this.access.current;
     const relays = [...this.relays.values()].map(r => ({ ...r.status }));
     const detail = this.loadError ? '远端协作配置读取失败' : this.late ? '通话引擎未启动' :
-      enabled && !this.host.transport ? '中转服务不可用' : this.audioError ? '节目声音配置失败，请检查 OBS' : undefined;
+      this.audioError ? '节目声音配置失败，请检查 OBS' : undefined;
     const status = detail ? 'degraded' : !enabled ? 'off' : relays.some(r => r.entry === 'online') ? 'online' :
       relays.some(r => r.entry === 'connecting') ? 'starting' : 'offline';
     return { enabled, status, detail, settings, relays, activity: this.activity.slice(), engine: { connected: !!this.engine, report: this.report },
       links: links.map(({ id, name, kind, preset, capabilities, slot, createdAt, lastSeenAt, boundAt, muted }) => {
         const session = this.online.get(id);
         return { id, name, kind, preset, capabilities, slot, createdAt, lastSeenAt, boundAt, url: this.access.url(id, this.entry),
-          online: !!session, micMuted: muted, media: session?.person(this.report?.peers[session.id]).media };
+          online: !!session, blocked: muted, micMuted: session?.micMuted, media: session?.person(this.report?.peers[session.id]).media };
       }),
     };
   }
@@ -140,7 +140,7 @@ export class RemoteGateway {
     this.changed();
   }
   private makeRelay(r: Relay) {
-    return new RemoteRelay(r, this.host.transport!, ice => {
+    return new RemoteRelay(r, this.host.transport, ice => {
       if (ice && this.running) this.refreshIce();
       this.changed();
     });
@@ -163,7 +163,7 @@ export class RemoteGateway {
     relay.start(handlers, () => this.disconnectRelay(id));
   }
   private disconnectRelay(id: string) {
-    for (const s of this.sessions) if (s.relay === id) s.close('failed');
+    for (const s of this.sessions) if (s.relay === id) s.disconnect();
   }
   private ice(id: string) { return [...this.relays.values()].flatMap(r => r.ice(id)); }
   private refreshIce() {
@@ -178,7 +178,9 @@ export class RemoteGateway {
     this.engineState();
   }
   private engineMessage(): Extract<ToRemote, {type:'engine'}> {
-    return { type: 'engine', ready: !!this.engine, video: this.access.current.settings.returnQuality !== 'off' && this.report?.capture.state === 'running' };
+    const { gameAudio, returnQuality } = this.access.current.settings;
+    return { type: 'engine', ready: !!this.engine, game: gameAudio && this.report?.capture.gameAudio === true,
+      video: returnQuality !== 'off' && this.report?.capture.state === 'running' };
   }
   private engineState() {
     const message = this.engineMessage(), key = JSON.stringify(message);
@@ -200,11 +202,12 @@ export class RemoteGateway {
       this.lastCheck = now;
       for (const relay of this.relays.values()) void relay.check();
     }
+    this.expire(now);
     if (!this.online.size) return;
     const viewers = [...this.online.values()];
     if (now - this.lastPeople >= 200) {
       const people = viewers.map(s => s.person(this.report?.peers[s.id]));
-      people.unshift({ id: 'host', name: '主控端', kind: 'director', micMuted: !this.access.current.settings.talkbackDevice,
+      people.unshift({ id: 'host', name: '主控端', kind: 'director', blocked: false, micMuted: !this.access.current.settings.talkbackDevice,
         onAir: false, media: { ...this.report?.peers.host ?? { state: this.engine ? 'connected' : 'idle' } } });
       for (const person of people) if (person.media.level !== undefined) person.media.level = Math.round(person.media.level * 20) / 20;
       const text = JSON.stringify({ type: 'people', people });
@@ -214,7 +217,7 @@ export class RemoteGateway {
       }
       this.lastPeople = now;
     }
-    this.stream.flush(viewers, now);
+    this.stream.flush(viewers.filter(s => !s.closed), now);
   }
   private async start() {
     if (this.running) return;
@@ -235,7 +238,8 @@ export class RemoteGateway {
     clearInterval(this.timer);
     this.timer = undefined;
     this.notify(false);
-    for (const s of this.sessions) s.close('revoked');
+    for (const s of this.sessions) s.close('stopped');
+    for (const s of this.online.values()) this.remove(s, 'stopped');
     this.access.stop();
     this.engine?.close(); this.engine = undefined; this.report = undefined;
     for (const ws of this.slots.values()) ws.close();
@@ -258,29 +262,37 @@ export class RemoteGateway {
       case 'hello':
         void this.queue(async () => {
           if (s.closed || !this.running) return;
+          this.expire(Date.now());
           const result = await this.access.login(s.ip, msg.token, msg.device, new Set(this.online.keys()));
           if (result.code) return s.close(result.code);
           if (s.closed) return this.access.disconnect(result.assetKey);
-          this.online.get(result.id)?.close('replaced');
+          const previous = this.online.get(result.id);
           const link = s.link = this.access.link(result.id);
           s.assetKey = result.assetKey;
+          s.session = msg.session;
+          const resume = previous?.session === msg.session;
+          if (resume) s.resume(previous);
+          else if (previous) this.evict(previous, 'replaced');
           this.online.set(link.id, s);
+          if (resume) previous.disconnect();
           const { name, kind, preset, capabilities, slot } = link;
           s.send({ type: 'welcome', protocol: REMOTE_PROTOCOL, assetKey: s.assetKey, appVersion: this.host.appVersion,
             self: { id: s.id, name, kind, preset, capabilities, onAir: !!slot }, device: result.device, ice: this.ice(s.id) });
           s.send(this.engineMessage());
-          this.log(name, '加入协作');
-          this.config();
+          this.log(name, resume ? '恢复连接' : '加入协作');
+          if (!resume) this.config();
+          this.people = '';
           this.stream.dirty();
         }).catch(() => s.close('failed'));
         break;
       case 'action': case 'control': {
         const id = s.link.id;
         if (!this.actions.has(id)) this.actions.set(id, new RemoteActions(this.host));
-        const current = () => this.online.get(id) === s ? s.link : undefined;
+        const current = () => !s.closed && this.online.get(id) === s ? s.link : undefined;
         void this.actions.get(id)!.submit(msg, current, (text, ok) => this.log(s.link.name, text, ok)).then(result => s.send(result));
         break;
       }
+      case 'leave': s.close('leave'); break;
       case 'resync': s.rev = undefined; break;
       case 'ping': s.send({ type: 'pong', t: msg.t }); break;
       case 'signal': localSend(this.engine, { type: 'signal', peer: s.id, data: msg.data }); break;
@@ -292,8 +304,26 @@ export class RemoteGateway {
   private leave(s: RemoteSession, reason?: string) {
     this.sessions.delete(s);
     if (!s.link) { this.log('访客', '登录被拒绝', false); return; }
-    this.online.delete(s.link.id);
     this.access.disconnect(s.assetKey);
+    if (this.online.get(s.link.id) !== s) return;
+    // A lost control socket does not imply that WebRTC media has stopped.
+    if (!reason && this.running) {
+      s.disconnectedUntil = Date.now() + 45000;
+      return;
+    }
+    this.remove(s, reason);
+  }
+  private expire(now: number) {
+    for (const s of this.online.values()) {
+      if (s.disconnectedUntil !== undefined && s.disconnectedUntil <= now) this.remove(s);
+    }
+  }
+  private evict(s: RemoteSession, reason: 'revoked' | 'replaced') {
+    if (s.closed) this.remove(s, reason);
+    else s.close(reason);
+  }
+  private remove(s: RemoteSession, reason?: string) {
+    this.online.delete(s.link.id);
     for (const relay of this.relays.values()) relay.forget(s.id);
     if (!this.online.size) this.stream.clear();
     this.log(s.link.name, reason === 'replaced' ? '连接已替换' : '离开协作');
@@ -358,7 +388,6 @@ export class RemoteGateway {
   }
 
   private async relayEdit(id?: string, code?: unknown) {
-    if (!this.host.transport) throw new ValidationError('中转服务不可用');
     const parsed = id ? undefined : parseRelay(this.host.transport, code);
     const previous = this.access.current.relays.filter(r => id ? r.id === id :
       (parsed?.entry && r.entry && new URL(r.entry.url).host === new URL(parsed.entry.url).host) ||
@@ -387,7 +416,8 @@ export class RemoteGateway {
     const old = this.access.link(id);
     if (operation === 'renew' || operation === 'delete') {
       await this.access.revoke(id, operation === 'renew');
-      this.online.get(id)?.close('revoked');
+      const session = this.online.get(id);
+      if (session) this.evict(session, 'revoked');
       this.actions.delete(id);
     } else {
       if (operation === 'mute' && typeof body.muted !== 'boolean') throw new ValidationError('静音设置无效');

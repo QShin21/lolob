@@ -142,12 +142,15 @@ export class ObsEngine {
       this.operation = operation; return await operation;
     } finally { this.operation = undefined; this.busy = false; }
   }
-  private async requireStopped() {
+  requireDelayWindow() {
+    return this.requireStopped('请先停止推流、伴侣音画和录制，再调整节目延后');
+  }
+  private async requireStopped(message?: string) {
     const [stream, recording] = await Promise.all([this.call('GetStreamStatus'), this.call('GetRecordStatus')]);
     if (typeof stream.outputActive !== 'boolean' || typeof stream.outputReconnecting !== 'boolean' || typeof recording.outputActive !== 'boolean') throw new Error('无法确认输出是否已停止，请重新连接引擎');
-    if (stream.outputActive || stream.outputReconnecting || recording.outputActive) throw new ValidationError('请先在工作台停止推流和录制，再修改输出引擎');
-    if (await this.virtualCameraState()) throw new ValidationError('请先停止伴侣画面输出，再修改来源或输出方式');
-    if (this.companionAudio.managing) throw new ValidationError('请先停止伴侣混音输出，再修改输出引擎');
+    if (stream.outputActive || stream.outputReconnecting || recording.outputActive) throw new ValidationError(message ?? '请先在工作台停止推流和录制，再修改输出引擎');
+    if (await this.virtualCameraState()) throw new ValidationError(message ?? '请先停止伴侣画面输出，再修改来源或输出方式');
+    if (this.companionAudio.managing) throw new ValidationError(message ?? '请先停止伴侣混音输出，再修改输出引擎');
   }
   private async virtualCameraState(): Promise<boolean | null> {
     try {
