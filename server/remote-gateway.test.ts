@@ -236,6 +236,23 @@ test('DNS changes, temporary failure, credential refresh and STUN failure',async
   assert.equal(r.ice('peer')[0].urls[0],'stun:192.0.2.3:3478');
 });
 
+test('an address invented by a local proxy is never handed out; the name is, until a real address returns',async t=>{
+  const {host}=await setup(t);
+  let ip='198.18.3.222', updates=0;const probed:string[]=[];
+  host.transport!.stunProbe=async address=>{probed.push(address);throw Error('no UDP through the proxy');};
+  const r=new RemoteRelay({...relay,id:'relay',turn:{...relay.turn!,host:'turn.example.com'}},host.transport!,changed=>{if(changed)updates++;},async()=>ip);
+  await r.check();
+  assert.ok(r.ice('peer').flatMap(item=>item.urls).every(url=>/^(stun|turn):turn\.example\.com:3478/.test(url)));
+  assert.equal(r.status.turnAddress,undefined);assert.equal(r.status.turn,'unknown');assert.match(r.status.detail!,/代理/);
+  await r.check();assert.equal(updates,1);
+  ip='198.19.0.7';await r.check();assert.equal(updates,1);assert.equal(probed.at(-1),'198.19.0.7');
+  ip='192.0.2.9';host.transport!.stunProbe=async(address,port)=>({address,port});await r.check();
+  assert.equal(r.status.turnAddress,'192.0.2.9');assert.equal(r.status.turn,'reachable');assert.equal(r.status.detail,undefined);
+  assert.equal(r.ice('peer')[0].urls[0],'stun:192.0.2.9:3478');assert.equal(updates,2);
+  const fixed=new RemoteRelay({...relay,id:'fixed',turn:{...relay.turn!,host:'198.18.0.5'}},host.transport!,()=>{},async host=>host);
+  await fixed.check();assert.equal(fixed.status.turnAddress,'198.18.0.5');
+});
+
 test('isolated HTTP allowlist, realpath, asset authentication, cache validators, compression and HEAD',async t=>{
   const {host,dir}=await setup(t);
   const dist=path.join(dir,'dist');

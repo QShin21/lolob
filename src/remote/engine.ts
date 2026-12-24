@@ -319,7 +319,7 @@ async function testRelay(id: string, servers: RemoteIceServer[]) {
     await a.setLocalDescription(await a.createOffer()); await b.setRemoteDescription(a.localDescription!);
     await b.setLocalDescription(await b.createAnswer()); await a.setRemoteDescription(b.localDescription!);
     if (await passed) done('ok', '声音可以经中转传输');
-    else done('failed', candidates ? '已连上中转，但声音传不过去。请检查 UDP 端口范围是否全部转发' : '无法登录中转。请检查 3478 端口转发和连接码');
+    else done('failed', candidates ? '已连上中转，但声音传不过去。请检查 UDP 端口范围是否全部转发' : '无法登录中转。请检查中转端口转发和连接码');
   } catch { done('failed', '中转测试没有完成，请稍后重试'); }
 }
 
