@@ -276,22 +276,20 @@ try {
       await shot(`management-${['赛事中心', '独立对阵', '战队与选手', '图片素材', '赛季统计', '赛后图形', '比赛记录'].indexOf(label)}-${theme}`);
     }
   }
-  await page.getByRole('tab', { name: /赛事中心/ }).click(); await page.getByRole('button', { name: '建立整届赛事', exact: true }).first().click();
-  await inViewport(page.locator('.tournament-create-footer'), 'tournament initial action area', 64);
-  await page.getByRole('button', { name: '定位待补充项', exact: true }).click();
-  assert.equal(await page.getByLabel('赛事名称', { exact: true }).evaluate(el => el === document.activeElement), true);
+  await page.getByRole('tab', { name: /赛事中心/ }).click(); await page.getByRole('button', { name: '新建赛事', exact: true }).first().click();
+  const wizardFooter = page.locator('.tc-setup > footer'); await inViewport(wizardFooter, 'tournament initial action area', 64);
+  assert.match(await page.locator('.tc-preview').innerText(), /至少选择 2 支队伍/);
+  await page.getByRole('button', { name: '全部加入', exact: true }).click(); assert.match(await page.locator('.tc-setup-teams').innerText(), /参赛名单 · 8 队/);
+  const beforeScroll = await wizardFooter.boundingBox(); await page.locator('.tc-setup-main').evaluate(el => el.scrollTo(0, 10000));
+  assert.equal((await wizardFooter.boundingBox()).y, beforeScroll.y, 'creation footer remains pinned');
+  await page.getByRole('button', { name: '下一步：赛制', exact: true }).click(); await page.getByRole('button', { name: '下一步：时间与局数', exact: true }).click();
   await page.getByLabel('赛事名称', { exact: true }).fill('1.5.0 八队全流程验收赛事');
-  assert.match(await page.locator('.tournament-create-footer').innerText(), /8 支队伍/);
-  const beforeScroll = await page.locator('.tournament-create-footer').boundingBox();
-  await page.locator('.tournament-create-body').evaluate(el => el.scrollTo(0, 10000));
-  const afterScroll = await page.locator('.tournament-create-footer').boundingBox();
-  assert.equal(afterScroll.y, beforeScroll.y, 'creation footer remains pinned');
-  await shot('tournament-eight-team-create'); await page.getByRole('button', { name: '生成整届赛事', exact: true }).click();
+  await shot('tournament-eight-team-create'); await page.getByRole('button', { name: '生成赛事', exact: true }).click();
   await until(async () => (await state()).tournaments?.length === 1, 'eight-team tournament saved');
   assert.equal((await state()).tournaments[0].config.teamIds.length, 8);
   await shot('tournament-eight-team-created');
   passed('UI-07', 'selected team has five-player roster and account status; actual edit/save works; all seven management tasks rendered with twenty image assets');
-  passed('UI-10', 'eight-team tournament creation has pinned summary and submit area, missing-field focus and actual create/save');
+  passed('UI-10', 'eight-team tournament creation has a live preview, a pinned submit area, a hint for missing teams and actual create/save');
 
   for (const theme of ['dark', 'light']) {
     await setTheme(theme); await route('实时数据'); await fits(`data ${theme}`); await shot(`data-${theme}`);

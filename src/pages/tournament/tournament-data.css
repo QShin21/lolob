@@ -1,0 +1,57 @@
+/* Player statistics, per-game archive and linked assets inside 数据与归档. */
+.tournament-muted { color: var(--gl-text-3); font-size: var(--gl-fs-xs); line-height: 1.6; }
+.tournament-view > .tournament-muted { max-width: 92ch; margin: 12px 0; }
+.tournament-view > .domain-empty { font-size: var(--gl-fs-sm); line-height: 1.6; }
+
+/* ── Standings and player tables ────────────────────────────────────────── */
+.tournament-table-scroll { overflow-x: auto; }
+.tournament-view td { height: 44px; padding-block: 6px; }
+.tournament-view :is(th, td):first-child { padding-left: 4px; }
+.tournament-view :is(th, td):last-child { padding-right: 4px; }
+.tournament-view :is(th, td).num { text-align: right; }
+.tournament-view td.num, .tournament-view td.rank { font-family: var(--gl-font-mono); }
+.tournament-view td.rank { width: 56px; color: var(--gl-text-3); }
+.tournament-view td small { display: block; color: var(--gl-text-3); font-size: var(--gl-fs-xs); }
+.tournament-view tbody tr { transition: background var(--gl-fast) var(--gl-ease); }
+.tournament-view tbody tr:hover { background: var(--gl-control); }
+
+/* ── Per-game archive: disclosure rows ──────────────────────────────────── */
+.tournament-archive { border-top: 1px solid var(--gl-line); }
+.tournament-archive:last-of-type { border-bottom: 1px solid var(--gl-line); }
+.tournament-archive > summary { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 4px; list-style: none; font-size: var(--gl-fs-md); }
+.tournament-archive > summary::-webkit-details-marker { display: none; }
+.tournament-archive > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px 0 4px; border-right: 1.5px solid var(--gl-text-3); border-bottom: 1.5px solid var(--gl-text-3); transform: rotate(-45deg); transition: transform var(--gl-fast) var(--gl-ease); }
+.tournament-archive[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px); }
+.tournament-archive > summary:hover { background: var(--gl-control); }
+.tournament-archive > summary strong { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.tournament-archive[open] > summary strong { font-weight: 600; }
+.tournament-archive > summary span { margin-left: auto; color: var(--gl-text-3); font-size: var(--gl-fs-xs); text-align: right; }
+.tournament-archive > :not(summary) { margin: 0 4px 12px 28px; }
+.tournament-archive > p { color: var(--gl-text-2); font-size: var(--gl-fs-sm); line-height: 1.6; }
+.tournament-archive > p .button { margin-left: 8px; vertical-align: middle; }
+.tournament-source-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+.tournament-source-grid > div { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.tournament-source-grid strong { color: var(--gl-text-3); font-size: var(--gl-fs-xs); font-weight: 500; }
+.tournament-source-grid span { display: flex; align-items: baseline; gap: 6px; color: var(--gl-text-2); font-size: var(--gl-fs-sm); }
+.tournament-source-grid span::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--gl-text-off); }
+.tournament-source-grid [data-status="saved"] span { color: var(--gl-text); }
+.tournament-source-grid [data-status="saved"] span::before { background: var(--gl-pvw); box-shadow: none; }
+.tournament-source-grid [data-status="unavailable"] span { color: var(--gl-warn); }
+.tournament-source-grid [data-status="unavailable"] span::before { background: var(--gl-warn); box-shadow: none; }
+.tournament-source-grid small { color: var(--gl-text-3); overflow-wrap: anywhere; }
+.tournament-archive details > summary { width: fit-content; min-height: 28px; padding: 0 4px; color: var(--gl-text-2); font-size: var(--gl-fs-xs); line-height: 28px; }
+.tournament-archive details > summary:hover { color: var(--gl-text); }
+.tournament-archive pre { max-height: 320px; margin: 6px 0 0; padding: 10px 12px; border-radius: var(--gl-r-control); background: var(--gl-well); color: var(--gl-text-2); font-size: var(--gl-fs-xs); line-height: 1.5; overflow: auto; }
+
+/* ── Linked assets: media tiles with a checkbox caption ─────────────────── */
+.tournament-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 2px; margin: 0 -8px; }
+.tournament-asset { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 8px; border-radius: 10px; cursor: pointer; transition: background var(--gl-fast) var(--gl-ease); }
+.tournament-asset:hover { background: var(--gl-control); }
+.tournament-asset:has(input:disabled) { cursor: default; }
+.tournament-asset img { width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; background: var(--gl-media); object-fit: contain; }
+.tournament-asset > span { display: flex; align-items: flex-start; gap: 8px; min-width: 0; font-size: var(--gl-fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.tournament-asset > span input { margin-top: 1px; }
+.tournament-asset > small { justify-self: start; padding: 0 7px; border-radius: var(--gl-r-chip); background: var(--gl-control); color: var(--gl-text-2); font-size: var(--gl-fs-xs); font-weight: 500; line-height: 20px; }
+.tournament-asset:hover > small { background: var(--gl-control-hover); }
+
+@container tc (max-width: 900px) { .tournament-source-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

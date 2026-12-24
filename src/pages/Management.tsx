@@ -1,7 +1,7 @@
 import { AutoSidesControls } from '../components/AutoSidesControls';
 import { ArchiveGraphicsLinks } from '../components/ArchiveGraphics';
 import { SeasonStatistics } from '../components/SeasonStatistics';
-import { TournamentWorkspace } from "./TournamentWorkspace";
+import { TournamentCenter } from "./tournament/TournamentCenter";
 import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -275,7 +275,7 @@ export function Management(
           {error}
         </div>
       )}
-      {tab === "schedule" && <TournamentWorkspace {...ctx} />}
+      {tab === "schedule" && <TournamentCenter {...ctx} />}
       {tab === "season" && <SeasonStatistics state={state}/>}
       {tab === "archive-graphics" && <ArchiveGraphicsLinks state={state}/>}
       {(tab === "matches" || tab === "teams") && <AutoSidesControls {...ctx}/>}

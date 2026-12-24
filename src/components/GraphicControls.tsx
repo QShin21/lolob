@@ -33,6 +33,9 @@ export function GraphicControls({ state, send, notify }: StateContext) {
       editor.setDraft((d) => ({ ...d, interview: value })),
     setView = (value: typeof view) =>
       editor.setDraft((d) => ({ ...d, view: value }));
+  const events = (state.tournaments ?? []).filter(
+    (t) => !t.archivedAt || t.id === view.tournamentId,
+  );
   const page = schedulePage({
     ...state,
     overlay: { ...state.overlay, scheduleView: view },
@@ -115,6 +118,28 @@ export function GraphicControls({ state, send, notify }: StateContext) {
         <section className="tpanel-section graphic-schedule">
           <h3 className="tpanel-subtitle">赛程看板</h3>
           <div className="graphic-fields">
+            {events.length > 0 && (
+              <label className="field">
+                <span>赛事</span>
+                <select
+                  value={view.tournamentId ?? ""}
+                  onChange={(e) =>
+                    setView({
+                      ...view,
+                      page: 0,
+                      tournamentId: e.target.value || undefined,
+                    })
+                  }
+                >
+                  <option value="">全部赛事</option>
+                  {events.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.config.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="field">
               <span>赛程范围</span>
               <select
