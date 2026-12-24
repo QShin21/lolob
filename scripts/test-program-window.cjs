@@ -2,11 +2,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createProgramWindow } = require('../electron/program-window.cjs');
 
-function fixture() {
+function fixture(options = {}) {
   const windows = [{ hwnd: '10', kind: 'program', visible: true }];
   const calls = [];
   let failFind = false, pendingClose = false, serial = 10;
   const controller = createProgramWindow({
+    ...options,
     monitor: async (_kind, open) => {
       if (open) windows.push({ hwnd: String(++serial), kind: 'program', visible: true });
       return { obsProcessId: 123 };
@@ -21,7 +22,8 @@ function fixture() {
       }
       const window = windows.find(w => w.hwnd === hwnd);
       assert.ok(window);
-      if (action === 'make-output') { window.kind = 'output'; window.title = 'RiftCast 节目输出'; }
+      const made = /^make-(output|return)$/.exec(action);
+      if (made) { window.kind = made[1]; window.title = made[1] === 'output' ? 'RiftCast 节目输出' : '远端返送画面'; }
       if (action === 'close') {
         if (pendingClose) return { closed: false };
         windows.splice(windows.indexOf(window), 1);
@@ -58,4 +60,16 @@ test('temporary status errors and pending close retain ownership for recovery', 
   assert.equal(f.controller.owned, true);
   f.pending(false); await f.controller.close();
   assert.equal(f.controller.owned, false);
+});
+test('the return window for remote ends is separate from the output and leaves other windows alone', async () => {
+  const f = fixture({ kind: 'return' });
+  f.windows.push({ hwnd: '5', kind: 'output', visible: true });
+  assert.equal(f.controller.hwnd, undefined);
+  assert.equal((await f.controller.open()).open, true);
+  assert.equal(f.controller.hwnd, '11');
+  await f.controller.open();
+  assert.deepEqual(f.calls.filter(c => /^(make|show)-/.test(c.action)).map(c => c.action), ['make-return', 'show-return']);
+  await f.controller.close();
+  assert.equal(f.controller.hwnd, undefined);
+  assert.deepEqual(f.windows.map(w => [w.hwnd, w.kind]), [['10', 'program'], ['5', 'output']]);
 });

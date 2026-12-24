@@ -31,6 +31,9 @@ import "./production-desk.css";
 
 export type AudioBus = {
   name: string;
+  /** A remote commentator's channel: the person's name and the slot 1–4. */
+  label?: string;
+  slot?: number;
   available: boolean;
   db?: number;
   muted?: boolean;

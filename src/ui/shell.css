@@ -40,6 +40,9 @@
 .control-match span::before { content: ""; display: inline-block; width: 1px; height: 12px; margin-right: 12px; background: var(--gl-line-strong); vertical-align: -1px; }
 
 .control-status { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; font-size: var(--gl-fs-sm); color: var(--gl-text-2); white-space: nowrap; }
+.control-remote { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 32px; margin-right: 6px; padding: 0 10px; border-radius: var(--gl-r-control); color: var(--gl-text); font-weight: 500; }
+.control-remote:hover { background: var(--gl-on-canvas-hover); }
+.control-remote[data-tone="rose"] { background: var(--gl-error-wash); color: var(--gl-error); }
 .control-seat { margin-right: 8px; overflow: hidden; text-overflow: ellipsis; }
 .control-sync { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; color: var(--gl-pvw); font-weight: 500; }
 .control-sync.disconnected { color: var(--gl-warn); }
@@ -139,6 +142,9 @@
 
 @container body (max-width: 1180px) { .control-match span { display: none; } }
 @container body (max-width: 980px) { .control-seat { display: none; } .control-header { gap: 8px; } }
+/* The remote pill needs the room the centred score would otherwise reserve on the left. */
+@container body (max-width: 1240px) { .control-header:has(.control-remote) { grid-template-columns: auto auto minmax(0, 1fr); } .control-header:has(.control-remote) .control-seat { display: none; } }
+@container body (max-width: 900px) { .control-header:has(.control-remote) { grid-template-columns: minmax(0, 1fr) auto; } .control-header:has(.control-remote) .control-match { display: none; } }
 @container body (max-width: 760px) { .control-header { grid-template-columns: minmax(0, 1fr) auto; } .control-match { display: none; } }
 
 /* ── Loading screen: the one authored moment ────────────────────────────── */

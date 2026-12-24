@@ -24,6 +24,7 @@ import { Remote } from './pages/Remote';
 import { Help } from './pages/Help';
 import { version } from '../package.json';
 import { loadStylePack } from './components/useStylePack';
+import { RemoteStatus } from './components/RemoteStatus';
 import type { SettingsSection } from './pages/Settings';
 const Draft = lazy(() => import('./pages/Draft').then(m => ({ default: m.Draft })));
 const LiveData = lazy(() => import('./pages/LiveData').then(m => ({ default: m.LiveData })));
@@ -111,6 +112,7 @@ export default function App() {
             <span>{onAir.match.title}</span>
           </button>
           <div className="control-status">
+            <RemoteStatus open={() => guideNavigate('settings', 'remote')}/>
             <span className="control-seat" title={`当前节目控制者：${state.production?.control?.name ?? '等待席位'}`}>{seat?.name ?? (seatStatus === 'invalid' ? '席位失效' : '验证席位中')}</span>
             <span className={`control-sync ${connected && seat ? '' : 'disconnected'}`}><Wifi size={14}/>{connected ? seat ? '已同步' : '数据已同步 · 待验证席位' : '同步中断'}</span>
             <button className="button small ghost app-operation-link" onClick={()=>openAppOperation('update')}>检查更新</button>

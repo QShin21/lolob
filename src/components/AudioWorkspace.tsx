@@ -3,15 +3,18 @@ import { Music2, Pause, Play, SlidersHorizontal, Square, Volume2, VolumeX } from
 import type { AudioBus, TaskContext } from './ProductionDesk';
 import { ProgramAudioStatus } from './OutputSignals';
 import { api } from '../lib';
+import { useRemoteHost } from './useRemoteHost';
 import './audio-workspace.css';
 
 export function AudioWorkspace(ctx: TaskContext) {
   const [expanded, setExpanded] = useState(false);
   const buses = ctx.status?.audio ?? ['RiftCast 桌面音频', 'RiftCast 解说麦克风', 'RiftCast 采访', 'RiftCast 音乐', 'RiftCast 回放片段'].map(name => ({ name, available: false }) as AudioBus);
+  const remote = buses.filter(bus => bus.slot), links = useRemoteHost()?.links;
   return <div className="audio-workspace">
     <div className="audio-channel-bank" data-expanded={expanded}>
-      {buses.filter(bus => expanded || /桌面|解说|音乐/.test(bus.name)).map(bus => <AudioChannel key={bus.name} bus={bus} ctx={ctx}/>)}
+      {buses.filter(bus => !bus.slot && (expanded || /桌面|解说|音乐/.test(bus.name))).map(bus => <AudioChannel key={bus.name} bus={bus} ctx={ctx}/>)}
     </div>
+    {remote.length > 0 && <div className="audio-remote-bank" role="group" aria-label="远端解说"><h3>远端解说</h3><div className="audio-channel-bank" data-count={remote.length}>{remote.map(bus => <AudioChannel key={bus.name} bus={bus} ctx={ctx} offline={!links?.some(link => link.slot === bus.slot && link.online)}/>)}</div></div>}
     <button className="audio-more-channels" onClick={() => setExpanded(!expanded)}>{expanded ? '收起采访与回放' : '采访与回放通道'}</button>
     <ProgramAudioStatus audio={ctx.status?.companionAudio}/>
     <MusicTransport ctx={ctx}/>
@@ -19,7 +22,7 @@ export function AudioWorkspace(ctx: TaskContext) {
   </div>;
 }
 
-function AudioChannel({ bus, ctx }: { bus: AudioBus; ctx: TaskContext }) {
+function AudioChannel({ bus, ctx, offline = false }: { bus: AudioBus; ctx: TaskContext; offline?: boolean }) {
   const [gain, setGain] = useState(bus.db ?? 0);
   const editing = useRef(false), panelId = useId();
   const disabled = ctx.busy || !ctx.canOutput || !bus.available;
@@ -27,9 +30,9 @@ function AudioChannel({ bus, ctx }: { bus: AudioBus; ctx: TaskContext }) {
   const meter = bus.meterAvailable && bus.peakDb !== undefined && Number.isFinite(bus.peakDb);
   useEffect(() => { if (!editing.current) setGain(bus.db ?? 0); }, [bus.db]);
   const submit = (value: number) => { if (!editing.current) return; editing.current = false; ctx.obs({ action: 'audio', name: bus.name, db: value }); };
-  const label = bus.name.replace('RiftCast ', '').replace('桌面音频', '桌面').replace('解说麦克风', '解说').replace('回放片段', '回放');
+  const label = bus.slot ? bus.label || `远端解说 ${bus.slot}` : bus.name.replace('RiftCast ', '').replace('桌面音频', '桌面').replace('解说麦克风', '解说').replace('回放片段', '回放');
   return <section className="audio-channel" aria-label={`${label}通道`} data-muted={bus.muted}>
-    <header><strong title={bus.name}>{label}</strong><button className="audio-channel-settings" aria-label={`${label}通道设置`} popoverTarget={panelId}><SlidersHorizontal size={13}/></button><span>{!bus.available ? '未接入' : bus.muted === undefined ? '状态未知' : bus.muted ? '已静音' : '送往节目'}</span></header>
+    <header><strong title={bus.slot ? `${label} · 远端解说 ${bus.slot}` : bus.name}>{label}</strong><button className="audio-channel-settings" aria-label={`${label}通道设置`} popoverTarget={panelId}><SlidersHorizontal size={13}/></button><span>{bus.slot && `通道 ${bus.slot} · `}{!bus.available ? '未接入' : bus.muted === undefined ? '状态未知' : bus.muted ? '已静音' : offline ? '离线' : '送往节目'}</span></header>
     <output aria-label={`${bus.name} 增益`}>{bus.available && gainKnown ? gain.toFixed(1) : '—'} <small>dB</small></output>
     <div className="audio-fader-well">
       <div className="audio-fader-scale" aria-hidden="true"><span>+6</span><span>0</span><span>−18</span><span>−60</span></div>
