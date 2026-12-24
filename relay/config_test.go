@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -22,7 +23,8 @@ func TestConfigAndDashboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s, err := os.Stat(path); err != nil || s.Mode().Perm() != 0600 {
+	// Windows 没有权限位，文件沿用所在目录的访问控制。
+	if s, err := os.Stat(path); err != nil || runtime.GOOS != "windows" && s.Mode().Perm() != 0600 {
 		t.Fatal("配置权限错误")
 	}
 	d := dashboard{cfg: c, entry: newEntry(c.Entry), media: newMediaRelay(c.Turn)}
