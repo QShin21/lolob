@@ -349,3 +349,28 @@ test('three-way exchange keeps every team, zero-result withdrawal can be restore
   assert.ok(event(absent).undo && !('undo' in report.tournament));
   assert.match(tournamentCsv(s,event(s)),/人工调整记录[\s\S]*时间.*席位.*内容.*原因/);
 });
+
+test('undoing a withdrawal also releases the Swiss round it caused to be drawn', () => {
+  let s = fixture('swiss', 4, { swissRounds: 2 });
+  const [first, second, ...later] = s.schedule.map(m => m.id);
+  const { blueTeamId } = s.schedule[1];
+  s = play(s, first);
+  // The scored extra finishes after round 2 has been drawn in the same pass, which freezes that round.
+  s = arrange(s, { ...extra(s, true), blue: team(blueTeamId), red: { kind: 'winner', matchId: second } } as ArrangeCommand);
+  const before = structuredClone(s.schedule);
+  s = adjust(s, { op: 'withdraw-team', teamId: blueTeamId, reason });
+  assert.ok(s.schedule.filter(m => later.includes(m.id)).every(m => m.tournament!.override?.pinned));
+  s = arrange(s, { op: 'undo' });
+  assert.deepEqual(s.schedule.filter(m => later.includes(m.id)), before.filter(m => later.includes(m.id)));
+  finish(play(s, second, true));
+});
+
+test('new teams take the seed position and the group chosen for them', () => {
+  const s = fixture('single-elimination', 4), known = s.teams.map(t => t.id);
+  const next = applyAction(s, { type: 'create-tournament', newTeamNames: ['青山', '流水'], config: { ...event(s).config, format: 'groups-knockout',
+    teamIds: [known[0], 'new:1', known[1], 'new:0'], grouping: [0, 0, 1, 1], groupCount: 2, advancePerGroup: 1 } });
+  const created = next.tournaments!.at(-1)!, name = (id: string) => next.teams.find(t => t.id === id)!.name;
+  assert.deepEqual(created.config.teamIds.map(name), ['队伍 0', '流水', '队伍 1', '青山']);
+  assert.deepEqual(created.groups.map(g => g.teamIds.map(name)), [['队伍 0', '流水'], ['队伍 1', '青山']]);
+  assert.throws(() => applyAction(s, { type: 'create-tournament', config: { ...event(s).config, teamIds: [known[0], 'new:0'] } }), ValidationError);
+});

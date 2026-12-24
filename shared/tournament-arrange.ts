@@ -33,6 +33,8 @@ interface Undo {
   added: string[];
   removed: [number, Match][];
   guard: string[];
+  /** Swiss matches whose sides were still automatic before the edit, and whether they were locked. */
+  automatic: [string, TournamentMatch['override'], boolean][];
   groups?: Tournament['groups'];
   seeds?: string[];
   grouping?: number[];
@@ -59,7 +61,11 @@ function beginEdit(state: BroadcastState, event: Tournament, rows: Match[], lock
     if (state.schedule.length > 10000) throw new Error('赛程库最多支持 10000 场对阵');
     const after = rowsFor(state, event);
     dependencies(after);
-    const data: Undo = { adjustment, summary, sources: [], added: [], removed: [], guard: [] };
+    const data: Undo = { adjustment, summary, sources: [], added: [], removed: [], guard: [],
+      automatic: rows.flatMap(m => {
+        const old = before.get(m.id)!.override;
+        return m.tournament!.stage === 'swiss' && !(old?.blue && old.red) ? [[m.id, old, locked.has(m.id)]] : [];
+      }) };
     if (priorGroups !== event.groups) data.groups = priorGroups;
     if (priorSeeds !== event.config.teamIds) { data.seeds = priorSeeds; data.grouping = grouping; }
     if (adjustment) {
@@ -101,6 +107,15 @@ function undo(state: BroadcastState, event: Tournament, locked: Set<string>, con
     meta.blue = sources.blue;
     meta.red = sources.red;
     if (sources.override) meta.override = sources.override;
+    else delete meta.override;
+  }
+  // Deriving the edit may have drawn or frozen a Swiss round. Let go of it, unless the round has been played since.
+  const automatic = data.automatic.filter(([id]) => rows.has(id));
+  const played = new Set(automatic.filter(([id,, before]) => !before && locked.has(id)).map(([id]) => rows.get(id)!.tournament!.round));
+  for (const [id, override] of automatic) {
+    const meta = rows.get(id)!.tournament!;
+    if (played.has(meta.round)) continue;
+    if (override) meta.override = override;
     else delete meta.override;
   }
   const added = new Set(data.added);

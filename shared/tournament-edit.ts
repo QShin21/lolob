@@ -81,14 +81,3 @@ export function initialPairing(m: Match) {
   return !!meta && (meta.stage==='knockout'||meta.stage==='upper') && meta.round===1 &&
     meta.blue.kind==='team' && meta.red.kind==='team';
 }
-
-/** Swap the selected seeds instead of copying a team into two slots. */
-export function exchangeSeeds(ids: string[], before: [string,string], after: [string,string]) {
-  if (after[0]===after[1] || [...after,...before].some(id=>!ids.includes(id))) throw new Error('请选择两支不同的参赛战队');
-  const result=[...ids], positions=before.map(id=>ids.indexOf(id));
-  for (const [i,id] of after.entries()) {
-    const from=result.indexOf(id), to=positions[i];
-    [result[from],result[to]]=[result[to],result[from]];
-  }
-  return result;
-}

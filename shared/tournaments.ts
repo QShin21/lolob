@@ -226,6 +226,8 @@ export function entryLabel(entry: TournamentEntry, state: Pick<BroadcastState, '
   return `第 ${(match?.tournament?.order ?? 0) + 1} 场${entry.kind === 'winner' ? '胜者' : '败者'}`;
 }
 
+const repeatWarning = '已采用允许重赛的配对，请核对本轮对阵';
+
 export function pinSwiss(matches: Match[]) {
   for (const m of matches) {
     const meta = m.tournament!;
@@ -233,7 +235,6 @@ export function pinSwiss(matches: Match[]) {
     const entry = (id: string) => id ? teamEntry(id) : bye();
     const [blue, red] = meta.sidesSwapped ? [m.redTeamId, m.blueTeamId] : [m.blueTeamId, m.redTeamId];
     meta.override = { blue: entry(blue), red: entry(red), pinned: true };
-    delete meta.pairingWarning;
   }
 }
 
@@ -278,10 +279,13 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
   const ordered = matches.every(m => m.tournament!.stage === 'league' && !m.tournament!.override)
     ? matches : dependencies(matches).ordered;
   const pairings = new Map<number, ReturnType<typeof swissPairs>>();
+  // A scored extra changes the table at any time, so each round is frozen as it is drawn.
+  const freeze = t.config.format === 'swiss' && matches.some(m => m.tournament!.extra?.counts);
   for (const m of ordered) {
     const meta = m.tournament!;
     const left = meta.override?.blue ?? meta.blue, right = meta.override?.red ?? meta.red;
     let a = resolve(left), b = resolve(right), warning: string | undefined;
+    let drawn: TournamentMatch['override'];
     if (meta.stage === 'swiss' && (left.kind === 'swiss' || right.kind === 'swiss') &&
         matches.every(row => row.tournament!.stage !== 'swiss' || row.tournament!.round >= meta.round || done(row))) {
       if (!pairings.has(meta.round)) pairings.set(meta.round, swissPairs(t, matches, meta.round));
@@ -297,7 +301,10 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
           red: right.kind === 'swiss' ? participant(right.slot) : right,
         };
         changed = true;
-      } else if (pairing.repeat) warning = '已采用允许重赛的配对，请核对本轮对阵';
+      } else {
+        if (pairing.repeat) warning = repeatWarning;
+        if (freeze && left.kind === 'swiss' && right.kind === 'swiss') drawn = { blue: participant(left.slot), red: participant(right.slot), pinned: true };
+      }
     }
     if (meta.resetOf) {
       const final = byId.get(meta.resetOf)!;
@@ -319,6 +326,16 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
       }
       if (a) a = m.blueTeamId;
       if (b) b = m.redTeamId;
+    }
+    if (drawn) {
+      meta.override = drawn;
+      changed = true;
+    }
+    if (meta.override?.pinned) {
+      const pair = [a, b].map(id => id && current(id));
+      const met = !!a && !!b && matches.some(row => row.tournament!.stage === 'swiss' && row.tournament!.round < meta.round &&
+        pair.includes(current(row.blueTeamId)) && pair.includes(current(row.redTeamId)));
+      warning = met ? repeatWarning : undefined;
     }
     let status: Match['status'] = 'scheduled', result: TournamentMatch['state'] = 'waiting';
     let blue = 0, red = 0, winner: string | undefined, loser: string | undefined, walkover: string | undefined;
@@ -361,7 +378,6 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
     if (loser) meta.loserTeamId = loser; else delete meta.loserTeamId;
     if (walkover) meta.walkoverTeamId = walkover; else delete meta.walkoverTeamId;
     if (warning) meta.pairingWarning = warning; else delete meta.pairingWarning;
-    if (meta.extra?.counts && t.config.format === 'swiss' && result === 'complete') pinSwiss(matches);
   }
   const finished = !blocked && matches.every(m => !counts(m.tournament!) || done(m));
   const status = finished ? 'finished' : matches.some(m => m.status === 'live' || m.tournament!.state === 'complete') ? 'live' : 'scheduled';

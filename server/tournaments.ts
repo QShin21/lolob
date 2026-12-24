@@ -26,11 +26,12 @@ function configFor(s: BroadcastState, action: Input) {
     const names = action.newTeamNames.map(v => str(v, 80).trim()).filter(Boolean);
     if (new Set(names).size !== names.length) throw new Error('批量战队名称重复');
     if (s.teams.length + names.length > 256) throw new Error('战队库最多支持 256 支战队');
-    for (const name of names) {
-      const id = randomUUID();
+    names.forEach((name, i) => {
+      const id = randomUUID(), seat = config.teamIds.indexOf(`new:${i}`);
       s.teams.push({ id, name, tag: name.slice(0, 12), color: '#70d7c2', players: [] });
-      config.teamIds.push(id);
-    }
+      // `new:<i>` holds the seed position of the i-th new team, so grouping stays aligned with it.
+      if (seat < 0) config.teamIds.push(id); else config.teamIds[seat] = id;
+    });
   }
   validateTournament(config, s.teams);
   config.name = config.name.trim();
