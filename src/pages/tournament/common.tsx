@@ -21,8 +21,8 @@ export interface Desk {
   run: (action: BroadcastAction, message: string) => Promise<string | undefined>;
   teamName: (id?: string) => string;
   open: (matchId: string) => void;
-  /** Unsaved input per match, kept while another match is looked at. */
-  drafts: Map<string, unknown>;
+  /** Unsaved input per match and team, kept while another one is looked at. */
+  drafts: Map<string, { value: unknown; print: string }>;
 }
 
 export const localDate = (value: string | number) => {
@@ -82,11 +82,15 @@ export function useBaseVersion(current: number | undefined, dirty: boolean) {
   if (!dirty) base.current = current;
   return { version: base.current, stale: dirty && base.current !== current };
 }
-/** State that survives leaving a match with unsaved input. An empty draft is forgotten. */
-export function useDraft<T extends object>(desk: Desk, key: string) {
-  const [value, setValue] = useState<Partial<T>>(() => desk.drafts.get(key) as Partial<T> ?? {});
-  const set = (next: Partial<T>) => { if (Object.keys(next).length) desk.drafts.set(key, next); else desk.drafts.delete(key); setValue(next); };
-  return [value, set] as const;
+/**
+ * Unsaved input that survives leaving a match or a team. An empty draft is forgotten.
+ * `stored` describes the saved values it edits. It is remembered with the draft, so a change made
+ * by another seat in the meantime is noticed even after coming back.
+ */
+export function useDraft<T extends object>(desk: Desk, key: string, stored: unknown) {
+  const print = JSON.stringify(stored), kept = desk.drafts.get(key), [value, setValue] = useState<Partial<T>>(() => kept?.value as Partial<T> ?? {});
+  const set = (next: Partial<T>) => { if (Object.keys(next).length) desk.drafts.set(key, { value: next, print: desk.drafts.get(key)?.print ?? print }); else desk.drafts.delete(key); setValue(next); };
+  return [value, set, !!kept && kept.print !== print] as const;
 }
 export function StaleNote({ reload }: { reload: () => void }) {
   return <div className="tc-note" data-tone="warn" role="alert"><span>其他席位刚更新了赛事。</span><button type="button" className="button small" onClick={reload}>放弃修改并载入最新</button></div>;

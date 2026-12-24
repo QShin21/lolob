@@ -6,7 +6,7 @@ import { tournamentBestOf } from '../../../shared/tournament-edit';
 import { currentTeamIds, previewArrangement } from '../../../shared/tournament-arrange';
 import { tournamentStandings } from '../../../shared/tournaments';
 import { managementId, TeamForm } from '../ManagementEditors';
-import { Dialog, EntrySelect, ErrorNote, Impact, localDate, Menu, StaleNote, useBaseVersion, type Desk } from './common';
+import { Dialog, EntrySelect, ErrorNote, Impact, localDate, Menu, StaleNote, useBaseVersion, useDraft, type Desk } from './common';
 import { GroupBoard, type Groups } from './GroupBoard';
 
 type Task = { op: 'replace-team' | 'withdraw-team' | 'reinstate-team' | 'points' | 'rank'; teamId: string };
@@ -17,7 +17,7 @@ export function TeamsView({ desk }: { desk: Desk }) {
   const teamId = picked && ids.includes(picked) ? picked : ids[0], out = new Set(event.adjustments?.withdrawn?.map(w => w.teamId));
   const scored = ['round-robin', 'swiss', 'groups-knockout'].includes(event.config.format), points = event.adjustments?.points ?? [], ranks = event.adjustments?.ranks ?? [];
   const row = (id: string, index: number) => { const team = state.teams.find(t => t.id === id), extra = points.filter(p => p.teamId === id).reduce((sum, p) => sum + p.points, 0); return <li key={id} data-selected={id === teamId || undefined}>
-    <button type="button" aria-pressed={id === teamId} onClick={() => setPicked(id)}><i>{index + 1}</i><span title={teamName(id)}>{teamName(id)}</span>{out.has(id) ? <small className="gl-tag">已退赛</small> : extra ? <small>{extra > 0 ? '+' : ''}{extra} 分</small> : <small>{team?.players.length ?? 0} 人</small>}</button>
+    <button type="button" aria-pressed={id === teamId} onClick={() => setPicked(id)}><i>{index + 1}</i><span title={teamName(id)}>{teamName(id)}</span>{desk.drafts.has(`team:${id}`) && id !== teamId && <small className="gl-tag">未保存</small>}{out.has(id) ? <small className="gl-tag">已退赛</small> : extra ? <small>{extra > 0 ? '+' : ''}{extra} 分</small> : <small>{team?.players.length ?? 0} 人</small>}</button>
     <Menu label="更多" name={`${teamName(id)}的更多操作`} disabled={!canDirect || busy}>
       {!out.has(id) && <button type="button" onClick={() => setTask({ op: 'replace-team', teamId: id })}>换队</button>}
       <button type="button" onClick={() => setTask({ op: out.has(id) ? 'reinstate-team' : 'withdraw-team', teamId: id })}>{out.has(id) ? '恢复参赛' : '退赛'}</button>
@@ -43,10 +43,9 @@ export function TeamsView({ desk }: { desk: Desk }) {
 function inGroup(desk: Desk, seeds: string[]) { const swaps = desk.event.adjustments?.replacements ?? []; return seeds.map(id => swaps.reduce((now, r) => r.from === now ? r.to : now, id)); }
 
 function TeamEditor({ desk, teamId }: { desk: Desk; teamId: string }) {
-  const { state, run, canEdit, busy } = desk, team = state.teams.find(t => t.id === teamId), [draft, setDraft] = useState<Team>(), [error, setError] = useState<string>();
-  const { version, stale } = useBaseVersion(state.production?.configVersion, !!draft);
+  const { state, run, canEdit, busy } = desk, team = state.teams.find(t => t.id === teamId), [kept, setKept, stale] = useDraft<Team>(desk, `team:${teamId}`, team), [error, setError] = useState<string>();
   if (!team) return <div className="domain-empty">战队库里没有这支队伍。</div>;
-  const value = draft ?? team, discard = () => { setDraft(undefined); setError(undefined); };
+  const value = kept.id ? kept as Team : team, version = state.production?.configVersion, discard = () => { setKept({}); setError(undefined); };
   async function save() {
     const next = { ...value, name: value.name.trim(), tag: value.tag.trim().toUpperCase(), players: value.players.map(p => ({ ...p, name: p.name.trim(), account: p.account?.trim(), id: p.id ?? managementId() })) };
     if (!next.name || !next.tag) return setError('请填写战队名称和缩写。');
@@ -55,7 +54,7 @@ function TeamEditor({ desk, teamId }: { desk: Desk; teamId: string }) {
     if (failed) setError(failed); else discard();
   }
   return <section className="tc-team-editor">{stale && <StaleNote reload={discard} />}<ErrorNote text={error} />
-    <TeamForm value={value} state={state} disabled={!canEdit || busy || stale} onSave={() => void save()} onDiscard={discard} onChange={next => { setError(undefined); setDraft(next); }} /></section>;
+    <TeamForm value={value} state={state} disabled={!canEdit || busy || stale} onSave={() => void save()} onDiscard={discard} onChange={next => { setError(undefined); setKept(next); }} /></section>;
 }
 
 function GroupEditor({ desk, close }: { desk: Desk; close: () => void }) {

@@ -45,18 +45,28 @@ export function emptyMatches(matches: Match[]): Set<string> {
   return new Set(matches.filter(m => count(m, new Set()) < 2).map(m => m.id));
 }
 
-/** Follows a source through byes to the match that is really played, if there is one. */
-export function playedSource(entry: TournamentEntry, byId: Map<string, Match>, empty: Set<string>): { matchId: string; kind: 'winner' | 'loser' } | undefined {
-  let current: TournamentEntry | undefined = entry;
-  for (let hops = 0; current && hops <= byId.size; hops++) {
-    if (current.kind !== 'winner' && current.kind !== 'loser') return undefined;
-    const source = byId.get(current.matchId);
-    if (!source) return undefined;
-    if (!empty.has(source.id)) return { matchId: source.id, kind: current.kind };
-    if (current.kind === 'loser') return undefined;
-    current = entriesOf(source).find(e => e.kind !== 'bye' && (e.kind !== 'winner' && e.kind !== 'loser' || !!playedSource(e, byId, empty) || leadsToTeam(e, byId)));
+type Played = { matchId: string; kind: 'winner' | 'loser' } | undefined;
+const followed = new WeakMap<Set<string>, Map<string, Played>>();
+/** Follows a source through byes to the match that is really played, if there is one. Results are kept per set of empty matches. */
+export function playedSource(entry: TournamentEntry, byId: Map<string, Match>, empty: Set<string>): Played {
+  if (entry.kind !== 'winner' && entry.kind !== 'loser') return undefined;
+  const source = byId.get(entry.matchId);
+  if (!source) return undefined;
+  if (!empty.has(source.id)) return { matchId: source.id, kind: entry.kind };
+  if (entry.kind === 'loser') return undefined;
+  if (!followed.has(empty)) followed.set(empty, new Map());
+  const known = followed.get(empty)!;
+  if (known.has(source.id)) return known.get(source.id);
+  known.set(source.id, undefined);
+  let result: Played;
+  for (const e of entriesOf(source)) {
+    if (e.kind === 'bye') continue;
+    if (e.kind !== 'winner' && e.kind !== 'loser') break;
+    result = playedSource(e, byId, empty);
+    if (result || leadsToTeam(e, byId)) break;
   }
-  return undefined;
+  known.set(source.id, result);
+  return result;
 }
 function leadsToTeam(entry: TournamentEntry, byId: Map<string, Match>): boolean {
   let current: TournamentEntry | undefined = entry;

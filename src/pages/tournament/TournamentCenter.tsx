@@ -23,7 +23,7 @@ const views = [{ id: 'schedule', label: '赛程' }, { id: 'draw', label: '对阵
 export function TournamentCenter({ state, seat, connected, send, notify }: StateContext) {
   const [chosen, setChosen] = useState(''), [view, setView] = useState<View>('schedule'), [matchId, setMatchId] = useState<string>(), [reveal, setReveal] = useState(0);
   const [setup, setSetup] = useState<SetupMode>(), [reflowing, setReflowing] = useState(false), [adding, setAdding] = useState(false), [query, setQuery] = useState(''), [filter, setFilter] = useState<StatusFilter>('all');
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string>(), active = useRef(false), drafts = useRef(new Map<string, unknown>()), [now, setNow] = useState(Date.now);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string>(), active = useRef(false), drafts = useRef<Desk['drafts']>(new Map()), [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
   const events = state.tournaments ?? [], listed = events.filter(t => !t.archivedAt);
   const event = events.find(t => t.id === chosen) ?? listed.filter(t => t.status === 'live').at(-1) ?? listed.at(-1);

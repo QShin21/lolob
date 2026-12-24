@@ -1,6 +1,6 @@
 import type { BroadcastState, Match, Team } from './types';
 import { applySchedule, planSchedule, validateSchedule } from './tournament-schedule';
-import { counts, dependencies, successors } from './tournament-sources';
+import { bracketsDone, counts, dependencies, successors, upperFinalist } from './tournament-sources';
 import { groupIndexes, protectedMatchIds, resultMatchId } from './tournament-edit';
 import type { Standing, Tournament, TournamentConfig, TournamentEntry, TournamentMatch } from './tournament-types';
 
@@ -171,16 +171,21 @@ export function tournamentStandings(t: Tournament, matches: Match[], group?: str
   return sorted.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
-function swissPairs(t: Tournament, matches: Match[], round: number): { pairs: [TournamentEntry, TournamentEntry][]; repeat: boolean } {
+type SwissSeat = string | null | undefined;
+/**
+ * Draws one round. `fixed` lists the round's matches whose sides were already chosen by hand (null is a bye):
+ * those teams leave the pool first, so nobody is drawn twice and nobody is left out.
+ */
+function swissPairs(t: Tournament, matches: Match[], round: number, fixed?: [SwissSeat, SwissSeat][]): { pairs: [TournamentEntry, TournamentEntry][]; repeat: boolean } {
   const current = successors(t);
   const withdrawn = new Set(t.adjustments?.withdrawn?.map(w => current(w.teamId)));
   const ranked = tournamentStandings(t, matches, undefined, round).filter(row => !withdrawn.has(row.teamId));
   const previous = matches.filter(m => m.tournament?.stage === 'swiss' && m.tournament.round < round && done(m));
-  let byeTeam: string | undefined;
-  if (ranked.length % 2) {
+  const takeBye = () => {
     const candidate = [...ranked].reverse().sort((a, b) => a.byes - b.byes)[0];
-    byeTeam = candidate.teamId; ranked.splice(ranked.indexOf(candidate), 1);
-  }
+    if (candidate) ranked.splice(ranked.indexOf(candidate), 1);
+    return candidate?.teamId;
+  };
   const opponents = new Map<string, Set<string>>();
   for (const match of previous) {
     const a = current(match.blueTeamId), b = current(match.redTeamId);
@@ -190,6 +195,8 @@ function swissPairs(t: Tournament, matches: Match[], round: number): { pairs: [T
     opponents.get(b)!.add(a);
   }
   const met = (a: string, b: string) => opponents.get(a)?.has(b) ?? false;
+  if (fixed) return drawAround(fixed);
+  const byeTeam = ranked.length % 2 ? takeBye() : undefined;
   let budget = 60000;
   const search = (pool: Standing[]): [string, string][] | undefined => {
     if (!pool.length) return [];
@@ -215,6 +222,88 @@ function swissPairs(t: Tournament, matches: Match[], round: number): { pairs: [T
   const entries: [TournamentEntry, TournamentEntry][] = pairs.map(([a, b]) => [teamEntry(a), teamEntry(b)]);
   if (byeTeam) entries.push([teamEntry(byeTeam), bye()]);
   return { pairs: entries, repeat };
+
+  function drawAround(chosen: [SwissSeat, SwissSeat][]): { pairs: [TournamentEntry, TournamentEntry][]; repeat: boolean } {
+    const taken = new Set(chosen.flat().filter((id): id is string => !!id).map(current));
+    for (let i = ranked.length - 1; i >= 0; i--) if (taken.has(ranked[i].teamId)) ranked.splice(i, 1);
+    const entry = (id: SwissSeat) => id ? teamEntry(id) : bye();
+    const points = new Map(tournamentStandings(t, matches, undefined, round).map(row => [row.teamId, row.points]));
+    const result = chosen.map(([a, b]) => [entry(a), entry(b)] as [TournamentEntry, TournamentEntry]);
+    // Seats opposite a chosen bye go to the teams that would have had the bye anyway.
+    const open: { match: number; side: 0 | 1; against?: string }[] = [];
+    chosen.forEach((pair, match) => { for (const side of [0, 1] as const) if (pair[side] === undefined && pair[1 - side] !== undefined) {
+      const other = pair[1 - side];
+      if (other) open.push({ match, side, against: current(other) });
+      else { const id = takeBye(); result[match][side] = entry(id); }
+    } });
+    const empty = chosen.flatMap((pair, match) => pair[0] === undefined && pair[1] === undefined ? [match] : []);
+    // Too few teams for the open seats: the surplus seats stay byes, whole empty matches first.
+    const spare = open.length + empty.length * 2 - ranked.length;
+    let byes = Math.max(0, spare);
+    while (byes >= 2 && empty.length) { empty.pop(); byes -= 2; }
+    let single: string | undefined;
+    if (byes && empty.length && ranked.length) { single = takeBye(); byes--; }
+    while (byes > 0 && open.length) { open.pop(); byes--; }
+    const halves = single === undefined ? empty : empty.slice(0, -1);
+    if (single !== undefined) result[empty.at(-1)!][0] = teamEntry(single);
+    type Seat = (typeof open)[number];
+    let budget = 60000;
+    const closest = (points0: number, rows: Standing[]) => [...rows].sort((b, c) => Math.abs(points0 - b.points) - Math.abs(points0 - c.points) || b.rank - c.rank);
+    const search = (seats: Seat[], pool: Standing[], rematches: boolean): string[] | undefined => {
+      if (!seats.length && !pool.length) return [];
+      if (--budget < 0) return undefined;
+      const allowed = (a: string, rows: Standing[]) => rows.filter(b => rematches || !met(a, b.teamId));
+      if (seats.length) {
+        const [{ against }, ...rest] = seats;
+        for (const b of closest(points.get(against!) ?? 0, allowed(against!, pool))) {
+          const next = search(rest, pool.filter(r => r !== b), rematches);
+          if (next) return [b.teamId, ...next];
+        }
+        return undefined;
+      }
+      const [a, ...others] = pool;
+      for (const b of closest(a.points, allowed(a.teamId, others))) {
+        const next = search([], others.filter(r => r !== b), rematches);
+        if (next) return [a.teamId, b.teamId, ...next];
+      }
+      return undefined;
+    };
+    // More teams than seats is possible when a team was chosen twice; the lowest ones sit out and are reported.
+    const pool = ranked.slice(0, open.length + halves.length * 2);
+    let ids = search(open, pool, false);
+    const repeat = !ids;
+    if (!ids) { budget = 60000; ids = search(open, pool, true) ?? []; }
+    open.forEach((seat, i) => { result[seat.match][seat.side] = entry(ids![i]); });
+    halves.forEach((match, i) => { const at = open.length + i * 2; result[match] = [entry(ids![at]), entry(ids![at + 1])]; });
+    return { pairs: result, repeat };
+  }
+}
+
+/**
+ * Older versions drew a round by list position. A list reordered back then no longer matches the seat numbers,
+ * so take the positions over once when they explain the saved pairs and the seat numbers do not.
+ */
+export function alignSwissSeats(state: BroadcastState) {
+  for (const t of state.tournaments ?? []) {
+    if (t.config?.format !== 'swiss') continue;
+    const rows = state.schedule.filter(m => m.tournament?.tournamentId === t.id && m.tournament.stage === 'swiss');
+    for (let round = 1; round <= t.config.swissRounds; round++) {
+      const own = rows.filter(m => m.tournament!.round === round), seats = own.map(m => m.tournament!.blue);
+      if (own.some(m => m.tournament!.override || m.tournament!.state === 'waiting') || rows.some(m => m.tournament!.round < round && !done(m))) break;
+      if (seats.every((e, i) => e.kind === 'swiss' && e.slot === i * 2)) continue;
+      const { pairs } = swissPairs(t, rows, round);
+      const agrees = (at: (m: Match, i: number) => number) => own.every((m, i) => {
+        const pair = pairs[at(m, i)]?.map(e => e.kind === 'team' ? e.teamId : '') ?? ['', ''];
+        const saved = m.tournament!.sidesSwapped ? [m.redTeamId, m.blueTeamId] : [m.blueTeamId, m.redTeamId];
+        return pair[0] === saved[0] && pair[1] === saved[1];
+      });
+      if (agrees(m => { const e = m.tournament!.blue; return e.kind === 'swiss' ? e.slot / 2 : -1; }) || !agrees((_, i) => i)) continue;
+      own.forEach((m, i) => {
+        m.tournament!.blue = { kind: 'swiss', round, slot: i * 2 };
+        m.tournament!.red = { kind: 'swiss', round, slot: i * 2 + 1 };
+      });
+    }
+  }
 }
 
 export function entryLabel(entry: TournamentEntry, state: Pick<BroadcastState, 'teams' | 'schedule'>): string {
@@ -279,6 +368,20 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
   const ordered = matches.every(m => m.tournament!.stage === 'league' && !m.tournament!.override)
     ? matches : dependencies(matches).ordered;
   const pairings = new Map<number, ReturnType<typeof swissPairs>>();
+  function drawRound(round: number) {
+    const own = matches.filter(m => m.tournament!.stage === 'swiss' && m.tournament!.round === round);
+    const seat = (e: TournamentEntry): SwissSeat => {
+      if (e.kind === 'swiss') return undefined;
+      const id = resolve(e);
+      // A source that is still open keeps its seat; it is not free for the draw.
+      return id === undefined ? null : id;
+    };
+    const chosen = own.map(m => [seat(m.tournament!.override?.blue ?? m.tournament!.blue), seat(m.tournament!.override?.red ?? m.tournament!.red)] as [SwissSeat, SwissSeat]);
+    if (chosen.every(pair => pair[0] === undefined && pair[1] === undefined)) return swissPairs(t, matches, round);
+    const drawn = swissPairs(t, matches, round, chosen), pairs: [TournamentEntry, TournamentEntry][] = [];
+    own.forEach((m, i) => { for (const [side, e] of [m.tournament!.blue, m.tournament!.red].entries()) if (e.kind === 'swiss') (pairs[Math.floor(e.slot / 2)] ??= [bye(), bye()])[e.slot % 2] = drawn.pairs[i][side]; });
+    return { pairs, repeat: drawn.repeat };
+  }
   // A scored extra changes the table at any time, so each round is frozen as it is drawn.
   const freeze = t.config.format === 'swiss' && matches.some(m => m.tournament!.extra?.counts);
   for (const m of ordered) {
@@ -288,7 +391,7 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
     let drawn: TournamentMatch['override'];
     if (meta.stage === 'swiss' && (left.kind === 'swiss' || right.kind === 'swiss') &&
         matches.every(row => row.tournament!.stage !== 'swiss' || row.tournament!.round >= meta.round || done(row))) {
-      if (!pairings.has(meta.round)) pairings.set(meta.round, swissPairs(t, matches, meta.round));
+      if (!pairings.has(meta.round)) pairings.set(meta.round, drawRound(meta.round));
       const pairing = pairings.get(meta.round)!;
       const participant = (slot: number) => pairing.pairs[Math.floor(slot / 2)]?.[slot % 2] ?? bye();
       if (left.kind === 'swiss') a = resolve(participant(left.slot));
@@ -308,8 +411,8 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
     }
     if (meta.resetOf) {
       const final = byId.get(meta.resetOf)!;
-      if (!done(final)) a = b = undefined;
-      else if (!final.tournament!.winnerTeamId || final.tournament!.winnerTeamId === (final.tournament!.sidesSwapped ? final.redTeamId : final.blueTeamId)) a = b = null;
+      if (!done(final) || !bracketsDone(matches, done)) a = b = undefined;
+      else if (!final.tournament!.winnerTeamId || current(final.tournament!.winnerTeamId) === upperFinalist(matches, final, current)) a = b = null;
     }
     if (meta.sidesSwapped) [a, b] = [b, a];
     if (a) a = current(a);
@@ -390,6 +493,13 @@ function deriveEvent(state: BroadcastState, t: Tournament, strict: boolean) {
         .find(m => m.tournament!.stage !== 'reset' || m.tournament!.state !== 'skipped');
       if (final?.tournament!.winnerTeamId) champion = current(final.tournament.winnerTeamId);
     }
+  }
+  // Rounds drawn as a direct consequence of an edit belong to it, so taking it back has to respect them.
+  const undo = t.undo?.data as { waiting?: string[]; guard: string[] } | undefined;
+  if (undo?.waiting) {
+    undo.guard.push(...undo.waiting.filter(id => byId.has(id) && byId.get(id)!.tournament!.state !== 'waiting'));
+    delete undo.waiting;
+    changed = true;
   }
   if (t.status !== status || t.championTeamId !== champion || t.blockedReason !== blocked) changed = true;
   t.status = status;

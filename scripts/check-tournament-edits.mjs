@@ -56,11 +56,13 @@ export async function checkTournamentEdits({ page, action, state, base, evidence
   await btn('下一步：赛制').click(); await page.locator('.tc-formats label').filter({ hasText: '小组循环' }).click();
   assert.equal(await page.locator('.tc-groups > section').count(), 2); await btn('调整青山的分组').click(); await btn('与流水互换').click();
   await fits('setup-groups');
+  const planned = await page.locator('.tc-groups > section').evaluateAll(list => list.map(g => [...g.querySelectorAll('li > span')].map(el => el.title)));
   await btn('下一步：名称与时间').click(); await field('赛事名称').fill('冬季邀请赛 · 公开组'); await field('首场时间').fill('2027-01-16T13:00'); await field('每日开始').fill('12:00'); await field('每日结束').fill('22:00');
   await btn('添加直播台').click(); assert.match(await page.locator('.tc-preview').innerText(), /每天安排/); await fits('setup-time');
   s = await save('生成赛事');
   const event = s => s.tournaments[1], eventId = event(s).id, rows = s => s.schedule.filter(m => m.tournament?.tournamentId === eventId), named = (s, name) => s.teams.find(t => t.name === name).id;
   await page.locator('.tc-head').getByText('公开组').waitFor();
+  assert.deepEqual(event(s).groups.map(g => g.teamIds.map(id => s.teams.find(t => t.id === id).name)), planned, 'the order inside each group is kept');
   assert.equal(event(s).config.teamIds.length, 6); assert.ok(event(s).groups[0].teamIds.includes(named(s, '流水'))); assert.ok(event(s).groups[1].teamIds.includes(named(s, '青山')));
   assert.equal(new Set(rows(s).map(m => m.tournament.venue)).size, 2); assert.ok(rows(s).every(m => { const hour = new Date(m.scheduledAt).getHours(); return hour >= 12 && hour < 22; }));
   checks.push('copying an event, choosing groups by hand, a daily window and two stages all reach the generated schedule');
@@ -89,15 +91,30 @@ export async function checkTournamentEdits({ page, action, state, base, evidence
   await fits('roster', [1366, 640, 414]); s = await save('保存战队');
   assert.deepEqual(s.teams.find(t => t.name === '远帆').players.map(p => p.name), players);
   await field('选手 2 名称').fill('过期草稿');
+  // The draft stays while another team is looked at, and unrelated changes elsewhere leave it alone.
+  const openTeam = name => page.locator('.tc-teams-list li > button').filter({ hasText: name }).click();
+  await openTeam('流水'); assert.match(await page.locator('.tc-teams-list li').filter({ hasText: '远帆' }).innerText(), /未保存/);
   await action({ type: 'update-tournament', tournamentId: eventId, name: '冬季邀请赛 · 公开组 A' }, dataToken);
+  await openTeam('远帆'); assert.equal(await field('选手 2 名称').inputValue(), '过期草稿'); assert.ok(await btn('保存战队').isEnabled());
+  await openTeam('流水'); s = await state();
+  await action({ type: 'set-teams', teams: s.teams.map(t => t.name === '远帆' ? { ...t, color: '#3366aa' } : t) }, dataToken);
+  await openTeam('远帆');
   await btn('放弃修改并载入最新').waitFor(); assert.ok(await btn('保存战队').isDisabled()); await btn('放弃修改并载入最新').click();
   assert.equal(await field('选手 2 名称').inputValue(), players[1]); assert.deepEqual((await state()).production.program, before.production.program);
-  checks.push('rosters save with stable players and a stale draft is stopped after another seat edits');
+  checks.push('rosters save with stable players and drafts survive looking at another team; a stale draft is stopped after another seat edits that team');
 
   await tab('赛程').click(); await fits('schedule');
   const day = page.locator('.tc-day').first(); await day.locator('header > input').check(); await btn('改直播台').click(); await page.locator('.tc-batch').getByLabel('直播台', { exact: true }).fill('线上赛区'); await fits('batch');
   const count = Number((await page.locator('.tc-batch > strong').innerText()).match(/\d+/)[0]); s = await save(`应用到 ${count} 场`); assert.equal(rows(s).filter(m => m.tournament.venue === '线上赛区').length, count);
   await field('搜索场次').fill('线上赛区'); await frame(); assert.equal(await page.locator('.tc-row').count(), count); await field('搜索场次').fill('');
+  // Bulk changes cover what is on screen, and stop when another seat moved one of the matches.
+  await day.locator('header > button').click(); assert.equal(await page.locator('.tc-batch').count(), 0); await day.locator('header > button').click();
+  assert.equal(await day.locator('.tc-rows input:checked').count(), 0);
+  await day.locator('header > input').check(); await btn('平移时间').click();
+  const movedId = await day.locator('.tc-row').first().getAttribute('data-match-id'), moved = rows(s).find(m => m.id === movedId);
+  await action({ type: 'reschedule-tournament-match', matchId: movedId, scheduledAt: moved.scheduledAt, format: moved.format, venue: '副舞台' }, dataToken);
+  await btn('放弃修改并载入最新').waitFor(); assert.ok(await btn(`应用到 ${count} 场`).isDisabled()); await capture('batch-stale-1600'); await btn('放弃修改并载入最新').click(); await btn('取消选择').click();
+  await action({ type: 'reschedule-tournament-match', matchId: movedId, scheduledAt: moved.scheduledAt, format: moved.format, venue: moved.tournament.venue }, dataToken);
   await btn('重排未赛场次').click(); await field('从这个时间开始').fill('2027-01-20T18:00'); await field('每日开始').fill('18:00'); await field('每日结束').fill('23:00'); await fits('reflow');
   s = await save('应用新赛程'); assert.ok(rows(s).filter(m => m.status !== 'finished').every(m => new Date(m.scheduledAt) >= new Date('2027-01-20T18:00')));
   const busySlots = new Map(); for (const m of rows(s)) { const key = `${m.scheduledAt}@${m.tournament.venue}`; assert.ok(!busySlots.has(key), key); busySlots.set(key, m.id); }
@@ -113,7 +130,14 @@ export async function checkTournamentEdits({ page, action, state, base, evidence
   s = await save('应用对阵'); assert.equal(rows(s).find(m => m.id === first.id).redTeamId, bye); await part.getByRole('button', { name: '恢复自动对阵', exact: true }).waitFor();
   s = await save('恢复自动对阵'); assert.equal(rows(s).find(m => m.id === first.id).redTeamId, first.blueTeamId);
   const csv = await (await fetch(`${base}/api/tournaments/${eventId}/export?format=csv`)).text(); assert.match(csv, /开幕战/); assert.match(csv, /开场前核对双方名单/);
-  checks.push('rename, annotate, swap sides, change opponents with a preview and return to the automatic pairing');
+  // A draft left behind for another match still notices what another seat did in the meantime.
+  part = await fold('场次安排'); await part.getByLabel('备注', { exact: true }).fill('离开前写的备注'); await rowOf(other.id).click(); s = await state();
+  const now = rows(s).find(m => m.id === first.id), later = new Date(Date.parse(now.scheduledAt) + 24 * 3600_000).toISOString();
+  await action({ type: 'reschedule-tournament-match', matchId: first.id, scheduledAt: later, format: now.format, venue: now.tournament.venue }, dataToken);
+  await rowOf(first.id).click(); part = await fold('场次安排'); await btn('放弃修改并载入最新').waitFor(); assert.ok(await btn('保存安排').isDisabled()); await capture('panel-stale-1600');
+  await btn('放弃修改并载入最新').click(); assert.equal(await part.getByLabel('备注', { exact: true }).inputValue(), '开场前核对双方名单'); assert.equal(rows(await state()).find(m => m.id === first.id).scheduledAt, later);
+  await action({ type: 'reschedule-tournament-match', matchId: first.id, scheduledAt: now.scheduledAt, format: now.format, venue: now.tournament.venue }, dataToken);
+  checks.push('rename, annotate, swap sides, change opponents with a preview, return to the automatic pairing, and stop drafts that another seat has overtaken');
 
   await page.locator('.tc-score').last().focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Tab'); await btn('确认赛果').press('Enter');
   await page.locator('.tc-recorded').waitFor(); s = await state(); const recorded = rows(s).find(m => m.id === first.id); assert.equal(recorded.tournament.state, 'complete'); assert.ok(recorded.blueScore < recorded.redScore);
@@ -123,6 +147,12 @@ export async function checkTournamentEdits({ page, action, state, base, evidence
   await tab('对阵图').click(); assert.ok(await page.locator('.tc-matrix').count() >= 2); assert.ok(await page.locator('.tc-bracket .tc-card').count() >= 1); await fits('draw');
   await page.locator('.tc-bracket .tc-card').first().click(); await page.locator('.tc-panel-head').waitFor(); await btn('关闭场次').click();
   checks.push('record by keyboard, undo with a reason, record a forfeit, then read tables, the results grid and the bracket');
+
+  s = await state(); await action({ type: 'create-tournament', config: { ...original.config, name: '轮空验证赛', format: 'single-elimination', teamIds: ids.slice(0, 3), startAt: '2027-03-01T10:00:00.000Z' } }, dataToken);
+  await show('轮空验证赛'); await tab('赛程').click(); assert.equal(await page.locator('.tc-row').count(), 2);
+  await field('筛选状态').selectOption({ label: '轮空与无需进行' }); assert.equal(await page.locator('.tc-row').count(), 1); await page.locator('.tc-row > button').click();
+  part = await fold('对阵双方'); assert.ok(await part.getByLabel('蓝方', { exact: true }).isVisible()); await fits('byes'); await btn('关闭场次').click(); await field('筛选状态').selectOption({ label: '全部场次' });
+  checks.push('byes stay out of the daily list, are reachable by the status filter and open their pairing');
 
   await show('正赛'); await tab('对阵图').click(); await page.locator('.tc-bracket .tc-card').nth(4).click(); assert.ok(await page.locator('.tc-bracket path[data-on]').count() >= 2); await fits('bracket');
   await show('公开组 A'); await page.getByRole('button', { name: '更多赛事操作', exact: true }).click(); s = await save('收起赛事'); assert.ok(event(s).archivedAt);

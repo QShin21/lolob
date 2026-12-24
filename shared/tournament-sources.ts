@@ -43,6 +43,18 @@ export function counts(meta: TournamentMatch) {
   return meta.stage !== 'extra' || meta.extra?.counts;
 }
 
+/** The finalist who may lose once more: fewer defeats on the way, or the upper-bracket place when that is level. */
+export function upperFinalist(matches: Match[], final: Match, current: (id: string) => string = id => id): string | undefined {
+  const teams = [final.blueTeamId, final.redTeamId].map(current);
+  if (final.tournament!.sidesSwapped) teams.reverse();
+  const defeats = teams.map(id => matches.filter(m => beforeFinal(m) && m.tournament!.loserTeamId && current(m.tournament!.loserTeamId) === id).length);
+  return teams[defeats[1] < defeats[0] ? 1 : 0] || undefined;
+}
+
+const beforeFinal = (m: Match) => m.tournament!.stage === 'upper' || m.tournament!.stage === 'lower';
+/** Whether a decider is needed is only known once nothing can still change the finalists' defeats. */
+export const bracketsDone = (matches: Match[], done: (m: Match) => boolean) => matches.every(m => !beforeFinal(m) || done(m));
+
 export function dependencies(matches: Match[]) {
   const ids = new Map(matches.map(m => [m.id, m]));
   const rounds = new Map<number, Match[]>(), groups = new Map<string, Match[]>();
@@ -65,7 +77,10 @@ export function dependencies(matches: Match[]) {
       if (!parent) throw new Error(`「${m.title}」的来源场次不存在，请重新选择本届对阵`);
       required.add(parent);
     };
-    if (meta.resetOf) add(meta.resetOf);
+    if (meta.resetOf) {
+      add(meta.resetOf);
+      for (const p of matches) if (beforeFinal(p)) required.add(p);
+    }
     if (meta.stage === 'swiss') for (const p of rounds.get(meta.round - 1) ?? []) required.add(p);
     for (const e of [sourceEntry(m, 'blue'), sourceEntry(m, 'red')]) {
       if (e.kind === 'winner' || e.kind === 'loser') add(e.matchId);

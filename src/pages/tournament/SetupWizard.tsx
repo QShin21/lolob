@@ -80,7 +80,11 @@ export function SetupWizard({ state, event, mode, now, canEdit, busy, run, close
   }, [fingerprint, teams]);
   const name = (id?: string) => entrants.find(e => e.key === id)?.name ?? '待定';
   const groups: Groups = useMemo(() => { const grouping = full.grouping?.length === entrants.length ? full.grouping : snake(entrants.length, config.groupCount); return Array.from({ length: Math.max(0, Math.min(16, config.groupCount || 0)) }, (_, g) => ({ id: String.fromCharCode(65 + g), teamIds: entrants.filter((_, i) => grouping[i] === g).map(e => e.key) })); }, [entrants, full.grouping, config.groupCount]);
-  const regroup = (next: Groups) => { set({ grouping: entrants.map(e => next.findIndex(g => g.teamIds.includes(e.key))) }); };
+  // The order inside a group is its seed order, so the entry list takes it over as well.
+  const regroup = (next: Groups) => {
+    const grouping = entrants.map(e => next.findIndex(g => g.teamIds.includes(e.key))), place = next.map(() => 0), byKey = new Map(entrants.map(e => [e.key, e]));
+    setEntrants(grouping.map(g => byKey.get(next[g].teamIds[place[g]++])!)); set({ grouping });
+  };
   const ready = !!preview.value && canEdit && !busy && !stale && (!redraw || !fixed && confirmed === fingerprint);
   async function submit() {
     if (!ready) return;

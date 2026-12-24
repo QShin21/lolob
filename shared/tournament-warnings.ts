@@ -1,7 +1,7 @@
 import type { BroadcastState, Match } from './types';
 import type { BestOf, Tournament, TournamentWarning } from './tournament-types';
 import { currentTeamIds, successors } from './tournament-sources';
-import { dailyWindow } from './tournament-schedule';
+import { dailyWindow, earlyMatches } from './tournament-schedule';
 import { roundName } from './tournament-edit';
 
 export function arrangementWarnings(state: BroadcastState, event: Tournament): TournamentWarning[] {
@@ -38,6 +38,10 @@ export function arrangementWarnings(state: BroadcastState, event: Tournament): T
     if ((group || event.config.format === 'round-robin') && ring.length % 2 && ring[0] === id) continue;
     if (!first.has(id) && !absent.has(id)) warnings.push({ kind: 'idle', teamId: id, text: `${name(id)}在${swissRound ? '瑞士轮第 ' + swissRound + ' 轮' : '首轮'}没有比赛，请检查对阵` });
   }
+  // An event with a broken source is reported by the derivation; its other warnings stay useful.
+  let early = new Map<Match, Match>();
+  try { early = earlyMatches(event, matches); } catch { /* see above */ }
+  for (const [m, source] of early) warnings.push({ kind: 'time', matchId: m.id, text: `「${m.title}」早于前序的「${source.title}」结束，请调整开赛时间` });
   const schedule = event.config.schedule, window = schedule && dailyWindow(schedule);
   const busy = new Map<string, { end: number; match: Match }>();
   for (const m of matches.sort((a,b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))) {

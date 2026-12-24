@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { BroadcastState, Match } from '../shared/types';
 import type { AdjustCommand, ArrangeCommand, Tournament, TournamentConfig, TournamentReflow } from '../shared/tournament-types';
 import { adjustTournament, arrangeTournament, recordEdit, type EditContext } from '../shared/tournament-arrange';
-import { applySchedule, planSchedule } from '../shared/tournament-schedule';
+import { applySchedule, earlyMatches, planSchedule } from '../shared/tournament-schedule';
 import { reserveNumbers, nextMatch } from '../shared/tournament-groups';
 import { buildTournament, pinSwiss, validateTournament, winTarget } from '../shared/tournaments';
 import { drawChanged, initialPairing, matchLoaded, protectedMatchIds, resultMatchId, scheduleOpen, tournamentBestOf } from '../shared/tournament-edit';
@@ -125,8 +125,10 @@ function reflowSchedule(s: BroadcastState, t: Tournament, input: unknown, contex
   const conflict = selected.find(m => locked.has(m.id));
   if (conflict) throw new Error(`「${conflict.title}」已载入或记录赛果，请取消勾选后重排`);
   if (options.schedule !== undefined) t.config.schedule = structuredClone(options.schedule);
-  const plan = planSchedule(t, rows, { from: options.from, matchIds: ids });
+  const before = earlyMatches(t, rows), plan = planSchedule(t, rows, { from: options.from, matchIds: ids });
   applySchedule(rows, plan);
+  const early = [...earlyMatches(t, rows).keys()].find(m => !before.has(m) && !ids.has(m.id) && !locked.has(m.id));
+  if (early) throw new Error(`重排后「${early.title}」会早于前序场次结束，请把它一并选中重排`);
   recordEdit(t, context, 'restore', `按每日时段与直播台重排了 ${plan.slots.length} 场比赛`);
 }
 

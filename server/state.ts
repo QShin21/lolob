@@ -1,7 +1,7 @@
 import { validateDraftStatistics } from '../shared/draft-statistics';
 import { analysisModes } from '../shared/broadcast-analysis';
 import { referencedTeamIds } from '../shared/tournament-arrange';
-import { advanceTournaments } from '../shared/tournaments';
+import { advanceTournaments, alignSwissSeats } from '../shared/tournaments';
 import { applyTournamentAction } from './tournaments';
 import { CLIENT_POLL_DEFAULT, CLIENT_POLL_MIN, CLIENT_POLL_MAX, normalizeClientPollInterval } from '../shared/client-poll';
 import { migrateLiveOnly } from './live-only-migration';
@@ -64,6 +64,7 @@ export function normalizeSavedState(saved: BroadcastState): BroadcastState {
   if (previous) restored.production.previousProgram = { ...previous, content: { ...previous.content,
     overlay: { ...previous.content.overlay, stylePack: styleRef(previous.content.overlay?.stylePack) } } };
   restored.tournaments=Array.isArray(saved.tournaments)?saved.tournaments:[];
+  alignSwissSeats(restored);
   advanceTournaments(restored);
   return restored;
 }
@@ -280,7 +281,7 @@ export function applyAction(current:BroadcastState,input:unknown,installedStyle?
     case 'save-recording':{s.recordings.unshift(snapshotRecording(s,{...(a.title?{title:str(a.title,150)}:{})}));s.recordings=s.recordings.slice(0,100);break;}
     case 'finalize-game': {const winner=a.winner===undefined||a.winner===null?undefined:oneOf(a.winner,['blue','red']as const);const previous=currentGameResult(s);if(previous?.winner&&winner&&previous.winner!==winner)throw new ValidationError('已确认的胜方不能重复改写');if(!finalizeGame(s,{source:'manual',winner}))throw new ValidationError('尚未取得本局实际样本，请先连接对局');break;}
     case 'next-game': {const result=currentGameResult(s);if(!result)throw new ValidationError('请先保存本局赛后结果');if(!result.winner)throw new ValidationError('请先确认本局胜方，再进入下一局');if(gameResultAwaitingTerminalSample(result))throw new ValidationError('等待终局样本，或填写理由确认采用现有不完整记录');if(result.seriesComplete)throw new ValidationError('本系列赛已结束，请从赛程载入下一场比赛');if(s.match.game>=99)throw new ValidationError('局号已达到上限');const gate={...(result.sourceGameId?{sourceGameId:result.sourceGameId}:{}),rosterFingerprint:rosterFingerprint(result.snapshot.players),gameTime:result.snapshot.duration};preserveProgram(s);result.selectedPlayerId=s.selectedPlayerId;s.match.game++;production.attempt=1;prepareMatch(s);s.reportGameId=result.id;s.awaitingNextGame=gate;s.previewScene='draft';break;}
-    case 'load-match': {const previousGame=currentGameResult(s);preserveProgram(s);const m=s.schedule.find(m=>m.id===a.matchId);if(!m)throw new ValidationError('赛程不存在');if(m.tournament?.manualResult)throw new ValidationError('此场已补录完赛，请在赛事中心查看或修订赛果');if(m.tournament&&!['ready','complete'].includes(m.tournament.state))throw new ValidationError('此对阵等待前序赛果或属于轮空，无需载入');Object.assign(s.match,{title:m.title,subtitle:'',blueTeamId:m.blueTeamId,redTeamId:m.redTeamId,format:m.format,blueScore:m.blueScore,redScore:m.redScore,game:1});startDraftSeries(s,`${s.mode}:schedule:${m.id}`);production.scores={};production.baseScores={};production.attempt=1;ensureProduction(s);prepareMatch(s);const latest=s.gameResults?.filter(result=>result.seriesId===s.match.seriesId&&result.snapshot.mode===s.mode).sort((a,b)=>b.game-a.game)[0];if(latest){s.match=structuredClone(latest.match);s.finishedGameId=latest.id;s.reportGameId=latest.id;Object.assign(s,frozenGameState(s));}else if(m.tournament&&previousGame&&previousGame.matchId!==m.id){s.awaitingNextGame={sourceGameId:previousGame.sourceGameId,rosterFingerprint:rosterFingerprint(previousGame.snapshot.players),gameTime:previousGame.snapshot.duration};}break;}
+    case 'load-match': {const previousGame=currentGameResult(s);preserveProgram(s);const m=s.schedule.find(m=>m.id===a.matchId);if(!m)throw new ValidationError('赛程不存在');if(m.tournament?.manualResult)throw new ValidationError('此场已补录完赛，请在赛事中心查看或修订赛果');if(m.tournament?.walkoverTeamId)throw new ValidationError('此场有队伍退赛，已判对手获胜。要开打请先恢复参赛');if(m.tournament&&!['ready','complete'].includes(m.tournament.state))throw new ValidationError('此对阵等待前序赛果或属于轮空，无需载入');Object.assign(s.match,{title:m.title,subtitle:'',blueTeamId:m.blueTeamId,redTeamId:m.redTeamId,format:m.format,blueScore:m.blueScore,redScore:m.redScore,game:1});startDraftSeries(s,`${s.mode}:schedule:${m.id}`);production.scores={};production.baseScores={};production.attempt=1;ensureProduction(s);prepareMatch(s);const latest=s.gameResults?.filter(result=>result.seriesId===s.match.seriesId&&result.snapshot.mode===s.mode).sort((a,b)=>b.game-a.game)[0];if(latest){s.match=structuredClone(latest.match);s.finishedGameId=latest.id;s.reportGameId=latest.id;Object.assign(s,frozenGameState(s));}else if(m.tournament&&previousGame&&previousGame.matchId!==m.id){s.awaitingNextGame={sourceGameId:previousGame.sourceGameId,rosterFingerprint:rosterFingerprint(previousGame.snapshot.players),gameTime:previousGame.snapshot.duration};}break;}
     default:throw new ValidationError('未知操作');
   }
   if(type==='set-teams'){

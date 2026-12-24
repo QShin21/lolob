@@ -35,6 +35,10 @@ interface Undo {
   guard: string[];
   /** Swiss matches whose sides were still automatic before the edit, and whether they were locked. */
   automatic: [string, TournamentMatch['override'], boolean][];
+  /** Swiss matches not drawn yet. The derivation that follows the edit moves those it draws to `guard`. */
+  waiting?: string[];
+  /** Start and stage of matches this edit moved, before and after. */
+  moved?: [string, [string, string | undefined], [string, string | undefined]][];
   groups?: Tournament['groups'];
   seeds?: string[];
   grouping?: number[];
@@ -51,12 +55,13 @@ export function undoNeedsDirector(event: Tournament) {
 function beginEdit(state: BroadcastState, event: Tournament, rows: Match[], locked: Set<string>, adjustment: boolean) {
   const before = new Map(rows.map(m => {
     const { blue, red, override } = m.tournament!;
-    return [m.id, { blue, red, override }];
+    return [m.id, { blue, red, override, at: m.scheduledAt, venue: m.tournament!.venue }];
   }));
   const positions = new Map(state.schedule.map((m, i) => [m.id, i]));
   const priorGroups = event.groups, priorSeeds = event.config.teamIds, grouping = event.config.grouping;
   const adjustments = adjustment ? structuredClone(event.adjustments) : undefined;
   const ids = new Set(event.teams.map(team => team.id));
+  const waiting = rows.filter(m => m.tournament!.stage === 'swiss' && m.tournament!.state === 'waiting').map(m => m.id);
   return (ctx: EditContext, op: TournamentEdit['op'], summary: string, reason?: string, affected?: string) => {
     if (state.schedule.length > 10000) throw new Error('赛程库最多支持 10000 场对阵');
     const after = rowsFor(state, event);
@@ -66,6 +71,7 @@ function beginEdit(state: BroadcastState, event: Tournament, rows: Match[], lock
         const old = before.get(m.id)!.override;
         return m.tournament!.stage === 'swiss' && !(old?.blue && old.red) ? [[m.id, old, locked.has(m.id)]] : [];
       }) };
+    if (waiting.length) data.waiting = waiting;
     if (priorGroups !== event.groups) data.groups = priorGroups;
     if (priorSeeds !== event.config.teamIds) { data.seeds = priorSeeds; data.grouping = grouping; }
     if (adjustment) {
@@ -78,7 +84,8 @@ function beginEdit(state: BroadcastState, event: Tournament, rows: Match[], lock
       const old = before.get(m.id), meta = m.tournament!;
       if (!old) { data.added.push(m.id); data.guard.push(m.id); continue; }
       const changed = old.blue !== meta.blue || old.red !== meta.red || old.override !== meta.override;
-      if (changed) data.sources.push([m.id, old]);
+      if (changed) data.sources.push([m.id, { blue: old.blue, red: old.red, override: old.override }]);
+      if (old.at !== m.scheduledAt || old.venue !== meta.venue) (data.moved ??= []).push([m.id, [old.at, old.venue], [m.scheduledAt, meta.venue]]);
       if (!locked.has(m.id) && (changed || affected && [m.blueTeamId, m.redTeamId].includes(affected))) data.guard.push(m.id);
     }
     event.undo = { editId: recordEdit(event, ctx, op, summary, reason), data };
@@ -108,6 +115,13 @@ function undo(state: BroadcastState, event: Tournament, locked: Set<string>, con
     meta.red = sources.red;
     if (sources.override) meta.override = sources.override;
     else delete meta.override;
+  }
+  // A match somebody has rescheduled since then keeps its new time.
+  for (const [id, before, after] of data.moved ?? []) {
+    const m = rows.get(id), venue = after[1] ?? undefined;
+    if (!m || m.scheduledAt !== after[0] || m.tournament!.venue !== venue) continue;
+    m.scheduledAt = before[0];
+    if (before[1]) m.tournament!.venue = before[1]; else delete m.tournament!.venue;
   }
   // Deriving the edit may have drawn or frozen a Swiss round. Let go of it, unless the round has been played since.
   const automatic = data.automatic.filter(([id]) => rows.has(id));
@@ -162,11 +176,18 @@ function describe(s: BroadcastState, m: Match) {
   return sides.map(side => entryLabel(sourceEntry(m, side), s)).join(' 对 ');
 }
 
+/** Matches a team can be exchanged with: the same round, and the same group in a group stage. Extra matches stand alone. */
+export function pairingPeers(rows: Match[], m: Match) {
+  const meta = m.tournament!;
+  if (meta.stage === 'extra') return [m];
+  return rows.filter(row => row.tournament!.stage === meta.stage && row.tournament!.round === meta.round &&
+    (meta.stage !== 'group' || row.tournament!.group === meta.group));
+}
+
 function pair(state: BroadcastState, event: Tournament, rows: Match[], m: Match, command: Extract<ArrangeCommand, {op:'pair'}>, locked: Set<string>) {
   const meta = m.tournament!;
   if (command.blue === undefined && command.red === undefined || command.exchange !== undefined && typeof command.exchange !== 'boolean') throw new Error('请选择要改动的一侧并核对互换选项');
-  const peers = rows.filter(row => row.tournament!.stage === meta.stage && row.tournament!.round === meta.round &&
-    (meta.stage !== 'group' || row.tournament!.group === meta.group));
+  const peers = pairingPeers(rows, m);
   const before = new Map<Match, string>();
   const remember = (row: Match) => {
     if (!before.has(row)) before.set(row, sides.map(side => teamName(state, row[`${side}TeamId`]) || entryLabel(sourceEntry(row, side), state)).join(' 对 '));
@@ -200,7 +221,8 @@ function pair(state: BroadcastState, event: Tournament, rows: Match[], m: Match,
     const input = inputs[i];
     if (input === undefined) continue;
     if (command.exchange && input?.kind === 'team' && ![m.blueTeamId, m.redTeamId].includes(input.teamId)) {
-      const other = peers.find(row => row !== m && [row.blueTeamId, row.redTeamId].includes(input.teamId));
+      const others = peers.filter(row => row !== m && [row.blueTeamId, row.redTeamId].includes(input.teamId));
+      const other = others.find(row => !locked.has(row.id)) ?? others[0];
       if (other) {
         if (locked.has(other.id)) throw new Error(`交换的另一场「${other.title}」已载入或记录赛果，请先处理该场`);
         remember(other);

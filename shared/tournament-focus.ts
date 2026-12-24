@@ -23,14 +23,14 @@ export function dayKey(event: Pick<Tournament, 'config'>, time: string | number)
   return local.toISOString().slice(0, 10);
 }
 
-export function matchDays(event: Pick<Tournament, 'config'>, matches: Match[]): MatchDay[] {
+export function matchDays(event: Pick<Tournament, 'config'>, matches: Match[], /** Also list byes and unused slots. */ empty = false): MatchDay[] {
   const days = new Map<string, Match[]>();
-  for (const m of matches.filter(takesPlace).sort(byTime)) {
+  for (const m of matches.filter(m => empty || takesPlace(m)).sort(byTime)) {
     const key = dayKey(event, m.scheduledAt);
     if (!days.has(key)) days.set(key, []);
     days.get(key)!.push(m);
   }
-  return [...days].map(([key, rows]) => { const open = rows.filter(m => !played(m)).length; return { key, matches: rows, open, finished: !open }; });
+  return [...days].map(([key, rows]) => { const open = rows.filter(m => takesPlace(m) && !played(m)).length; return { key, matches: rows, open, finished: !open }; });
 }
 
 /** Where the list opens: today when it has matches, otherwise the first day with something left to play. */

@@ -3,16 +3,17 @@ import { ArrowLeftRight, ArrowRight, ChevronDown, X } from 'lucide-react';
 import type { Match } from '../../../shared/types';
 import type { TournamentEntry } from '../../../shared/tournament-types';
 import { matchLoaded, scheduleOpen, tournamentBestOf } from '../../../shared/tournament-edit';
-import { manuallyArranged, previewArrangement } from '../../../shared/tournament-arrange';
-import { advancement, legalScores, tournamentFocus } from '../../../shared/tournament-focus';
+import { manuallyArranged, pairingPeers, previewArrangement } from '../../../shared/tournament-arrange';
+import { advancement, legalScores, takesPlace, tournamentFocus } from '../../../shared/tournament-focus';
+import { successors, upperFinalist } from '../../../shared/tournament-sources';
 import { programState } from '../../../shared/production';
 import { HoldButton } from '../../components/ProductionDesk';
 import { BusTag, scheduleBus } from '../ManagementEditors';
-import { dateText, entryKey, useDraft, EntrySelect, ErrorNote, hasScore, Impact, localDate, matchNumber, PhaseText, roundText, sideText, StaleNote, useBaseVersion, winnerSide, type Desk } from './common';
+import { dateText, entryKey, useDraft, EntrySelect, ErrorNote, hasScore, Impact, localDate, matchNumber, PhaseText, roundText, sideText, sourceOf, StaleNote, useBaseVersion, winnerSide, type Desk } from './common';
 
 export function MatchPanel({ desk, match, close }: { desk: Desk; match: Match; close: () => void }) {
   const { state, matches, open } = desk, meta = match.tournament!;
-  const next = advancement(matches, match), upcoming = tournamentFocus(state, matches).next.find(m => m.id !== match.id);
+  const next = useMemo(() => advancement(matches, match), [matches, match]), upcoming = tournamentFocus(state, matches).next.find(m => m.id !== match.id);
   const editable = scheduleOpen(match, desk.locked), preparing = desk.canEdit && (!desk.canDirect || meta.state === 'waiting');
   const drafted = (part: string) => desk.drafts.has(`${part}:${match.id}`);
   return <aside className="tc-panel" aria-label={`${matchNumber(match)}详情`}>
@@ -27,7 +28,7 @@ export function MatchPanel({ desk, match, close }: { desk: Desk; match: Match; c
           <small>{side === 'blue' ? '蓝方' : '红方'}</small><strong title={sideText(match, side, desk)}>{sideText(match, side, desk)}</strong>
           <b>{hasScore(match) ? match[`${side}Score`] : '–'}</b></div>)}
       </div>
-      <p className="tc-panel-facts">{dateText(match.scheduledAt)} · {match.format}{meta.venue ? ` · ${meta.venue}` : ''}{meta.customLabel ? ` · ${meta.customLabel}` : ''}</p>
+      <p className="tc-panel-facts">{takesPlace(match) ? `${dateText(match.scheduledAt)} · ` : ''}{match.format}{meta.venue ? ` · ${meta.venue}` : ''}{meta.customLabel ? ` · ${meta.customLabel}` : ''}</p>
       {meta.pairingWarning && <p className="tc-note" data-tone="warn">{meta.pairingWarning}</p>}
       <Result key={match.id} desk={desk} match={match} upcoming={upcoming} next={next} />
       <Loader desk={desk} match={match} />
@@ -36,7 +37,7 @@ export function MatchPanel({ desk, match, close }: { desk: Desk; match: Match; c
         {next.loser && <button type="button" onClick={() => open(next.loser!.id)}><span>败者进入{roundText(next.loser)}</span><small>{matchNumber(next.loser)}</small><ArrowRight size={14} /></button>}
       </section>}
       <Fold key={`arrangement:${match.id}`} title="场次安排" note={drafted('arrangement') ? '有未保存的修改' : meta.note} open={preparing || drafted('arrangement')}><Arrangement key={match.id} desk={desk} match={match} editable={editable} /></Fold>
-      <Fold key={`pairing:${match.id}`} title="对阵双方" note={drafted('pairing') ? '有未保存的修改' : manuallyArranged(match) ? '已人工调整' : undefined} open={drafted('pairing')}><Pairing key={match.id} desk={desk} match={match} editable={!desk.locked.has(match.id)} /></Fold>
+      <Fold key={`pairing:${match.id}`} title="对阵双方" note={drafted('pairing') ? '有未保存的修改' : manuallyArranged(match) ? '已人工调整' : undefined} open={drafted('pairing') || !takesPlace(match)}><Pairing key={match.id} desk={desk} match={match} editable={!desk.locked.has(match.id)} /></Fold>
     </div>
   </aside>;
 }
@@ -107,9 +108,9 @@ function Result({ desk, match, upcoming, next }: { desk: Desk; match: Match; upc
 /** What confirming a result leads to, in one line. */
 function outcomeText({ event, matches }: Desk, match: Match, next: ReturnType<typeof advancement>, side: 'blue' | 'red', winner: string, loser: string) {
   const place = (m: Match) => `${roundText(m)}（${matchNumber(m)}）`, meta = match.tournament!;
-  // The upper-bracket finalist holds the original blue slot and only has to win once.
-  const decider = matches.find(m => m.tournament!.resetOf === match.id), upper = meta.sidesSwapped ? 'red' : 'blue';
-  if (decider && side !== upper) return `双方进入${place(decider)}`;
+  // The finalist without a defeat only has to win once.
+  const decider = matches.find(m => m.tournament!.resetOf === match.id), upper = decider && upperFinalist(matches, match, successors(event));
+  if (decider && match[`${side}TeamId`] !== upper) return `双方进入${place(decider)}`;
   const parts = [next.winner && `${winner}进入${place(next.winner)}`, next.loser && `${loser}进入${place(next.loser)}`].filter(Boolean);
   const last = !['round-robin', 'swiss'].includes(event.config.format) && ['knockout', 'final', 'reset'].includes(meta.stage) && !matches.some(m => ['knockout', 'final', 'reset'].includes(m.tournament!.stage) && m.tournament!.order > meta.order && m.id !== decider?.id);
   return parts.length ? parts.join('，') : last ? `${winner}夺冠` : '';
@@ -117,9 +118,9 @@ function outcomeText({ event, matches }: Desk, match: Match, next: ReturnType<ty
 
 function Arrangement({ desk, match, editable }: { desk: Desk; match: Match; editable: boolean }) {
   const meta = match.tournament!, saved = { date: localDate(match.scheduledAt), venue: meta.venue ?? '', format: match.format, label: meta.customLabel ?? '', note: meta.note ?? '' };
-  const [draft, setDraft] = useDraft<typeof saved>(desk, `arrangement:${match.id}`), [error, setError] = useState<string>();
+  const [draft, setDraft, changedElsewhere] = useDraft<typeof saved>(desk, `arrangement:${match.id}`, saved), [error, setError] = useState<string>();
   const value = { ...saved, ...draft }, dirty = (Object.keys(draft) as (keyof typeof saved)[]).some(k => draft[k] !== saved[k]);
-  const { version, stale } = useBaseVersion(desk.state.production?.configVersion, dirty);
+  const version = desk.state.production?.configVersion, stale = dirty && changedElsewhere;
   const set = (patch: Partial<typeof saved>) => setDraft({ ...draft, ...patch });
   const venues = [...new Set([...(desk.event.config.schedule?.venues ?? []), ...desk.matches.map(m => m.tournament!.venue ?? '')])].filter(Boolean);
   async function save() {
@@ -145,13 +146,12 @@ function Arrangement({ desk, match, editable }: { desk: Desk; match: Match; edit
 function Pairing({ desk, match, editable }: { desk: Desk; match: Match; editable: boolean }) {
   const { state, event, run } = desk, meta = match.tournament!, manual = manuallyArranged(match), swiss = meta.stage === 'swiss';
   const current = (side: 'blue' | 'red'): TournamentEntry | null => { const slot = meta.sidesSwapped ? (side === 'blue' ? 'red' : 'blue') : side; return meta.override?.pinned ? null : meta.override?.[slot] ?? null; };
-  const [draft, setDraft] = useDraft<{ blue: TournamentEntry | null; red: TournamentEntry | null }>(desk, `pairing:${match.id}`), [exchange, setExchange] = useState(true), [error, setError] = useState<string>();
+  const [draft, setDraft, changedElsewhere] = useDraft<{ blue: TournamentEntry | null; red: TournamentEntry | null }>(desk, `pairing:${match.id}`, [match.blueTeamId, match.redTeamId, sourceOf(match, 'blue'), sourceOf(match, 'red')]), [exchange, setExchange] = useState(true), [error, setError] = useState<string>();
   const same = (a: TournamentEntry | null, b: TournamentEntry | null) => (a ? entryKey(a) : '') === (b ? entryKey(b) : '');
   const changed = (['blue', 'red'] as const).filter(side => draft[side] !== undefined && !same(draft[side]!, current(side)));
-  const swappable = desk.matches.some(m => m.id !== match.id && !desk.locked.has(m.id) && m.tournament!.stage === meta.stage && m.tournament!.round === meta.round && m.tournament!.group === meta.group
-    && changed.some(side => { const e = draft[side]; return e?.kind === 'team' && [m.blueTeamId, m.redTeamId].includes(e.teamId); }));
-  const { version, stale } = useBaseVersion(state.production?.configVersion, changed.length > 0);
-  const action = { type: 'arrange-tournament' as const, tournamentId: event.id, command: { op: 'pair' as const, matchId: match.id, ...Object.fromEntries(changed.map(side => [side, draft[side]])), exchange } };
+  const swappable = pairingPeers(desk.matches, match).some(m => m.id !== match.id && !desk.locked.has(m.id) && changed.some(side => { const e = draft[side]; return e?.kind === 'team' && [m.blueTeamId, m.redTeamId].includes(e.teamId); }));
+  const version = state.production?.configVersion, stale = changed.length > 0 && changedElsewhere;
+  const action = { type: 'arrange-tournament' as const, tournamentId: event.id, command: { op: 'pair' as const, matchId: match.id, ...Object.fromEntries(changed.map(side => [side, draft[side]])), exchange: exchange && swappable } };
   const key = JSON.stringify(action), preview = useMemo(() => changed.length ? previewArrangement(state, action) : undefined, [key, state]);
   const apply = (value: Parameters<typeof run>[0], message: string) => void run({ ...value, expectedConfigVersion: version }, message).then(failed => { setError(failed); if (!failed) setDraft({}); });
   if (!editable) return <p className="tc-hint">这一场已载入或已有赛果，双方保持不变。需要更换时，请先撤销赛果。</p>;
