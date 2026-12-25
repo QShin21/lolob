@@ -59,7 +59,7 @@ try {
   }
   assert.equal((await post('/api/network', { enabled: false })).enabled, false); if (lan) await assert.rejects(fetch(lan + '/api/health'));
   await page.screenshot({ path: path.join(evidence, 'automatic.png') }); assert.deepEqual(errors, []);
-  await writeFile(path.join(evidence, 'report.json'), JSON.stringify({ checks }, null, 2)); console.log(JSON.stringify({ status: 'passed', checks }));
+  await writeFile(path.join(evidence, 'report.json'), JSON.stringify({ status: 'passed', checks, errors }, null, 2)); console.log(JSON.stringify({ status: 'passed', checks }));
 } finally {
   await browser?.close(); child.kill(); await new Promise(resolve => child.exitCode === null ? child.once('exit', resolve) : resolve()); await rm(dir, { recursive: true, force: true });
 }
