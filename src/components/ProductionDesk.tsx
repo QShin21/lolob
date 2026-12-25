@@ -1,3 +1,4 @@
+import { useEngineStatus } from './useEngineStatus';
 import { sceneDetails } from '../lib';
 import { useMemoryState } from "../useMemoryState";
 import { TaskTabs, TakeControl, EmptyState } from "./ConsoleUI";
@@ -91,13 +92,8 @@ const checks: [CheckId, string][] = [
 
 export function ProductionBar(ctx: StateContext) {
   const {state,send,notify}=ctx, p=state.production, pgm=programState(state), pending=pendingContent(state);
-  const [output,setOutput]=useState<ObsEngineStatus|null>(null);
+  const output=useEngineStatus();
   const [busy,setBusy]=useState(false), operation=useRef(false), moreId=useId();
-  useEffect(()=>{
-    let stopped=false,fetching=false;
-    const refresh=async()=>{if(document.hidden||fetching)return;fetching=true;try{const next=await api<ObsEngineStatus>('/api/obs/engine');if(!stopped)setOutput(next);}catch{if(!stopped)setOutput(null);}finally{fetching=false;}};
-    void refresh();const timer=setInterval(()=>void refresh(),3000);return()=>{stopped=true;clearInterval(timer);};
-  },[]);
   const allowed=ctx.connected!==false&&!!ctx.seat&&ctx.seat.role==='director'&&p?.control?.owner===ctx.seat.id;
   const host=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
   const act=async(work:()=>Promise<unknown>)=>{if(operation.current)return;operation.current=true;setBusy(true);try{await work();}catch(e){notify(e instanceof Error?e.message:'操作未完成','error');}finally{operation.current=false;setBusy(false);}};

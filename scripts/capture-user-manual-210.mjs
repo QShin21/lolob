@@ -119,13 +119,15 @@ try {
   async function captureTabs(section, tabs) {
     await nav(section);
     for (const [label, name] of tabs) {
+      const more = page.locator('.settings-directory-more[aria-expanded="false"]');
+      if (!await tab(label).count() && await more.count()) await more.click();
       await tab(label).click();
       await shot(page, name);
     }
   }
 
   await topBar.getByText('导播工作台', { exact: true }).waitFor();
-  await topBar.getByRole('button', { name: '开始引导', exact: true }).waitFor();
+  await topBar.getByRole('button', { name: '开播准备', exact: true }).waitFor();
   await checkTake();
   await shot(page, 'studio');
   // Use a narrower desktop width to improve legibility at the manual's print width.

@@ -49,11 +49,14 @@ export interface ObsEngineOptions {
   root: string; dataDir: string; overlayUrl: string;
   onConnection: (status: 'connected' | 'disconnected' | 'connecting' | 'error', detail: string) => void;
   onGameCaptureSize?: (size?: GameCaptureSize) => void;
+  /** A fully started engine went away without being asked to. */
+  onUnexpectedExit?: () => void;
 }
 
 /** An isolated official OBS process, controlled entirely through the director UI. */
 export class ObsEngine {
   recordingPath?:string;
+  private ready=false;
   private previewFps=1;
   mode: Mode = process.env.RIFTCAST_OBS_MODE === 'external' ? 'external' : 'embedded';
   private child?: ChildProcess;
@@ -250,14 +253,17 @@ export class ObsEngine {
     if (action !== 'play' && action !== 'pause' && action !== 'stop') throw new ValidationError('音乐操作无效');
     return this.exclusive(() => this.music.control(action));
   }
-  async start() {
+  /** After a crash the mixer's own mute is unknown, so the microphone stays closed until a person opens it. */
+  private micHeld = false;
+  async start(options: { muteMic?: boolean } = {}) {
     if (this.closing) throw new Error('输出引擎正在关闭');
     if (this.mode !== 'embedded') throw new ValidationError('请先选择内置 OBS 引擎');
     if (this.starting) { await this.starting; return this.status(); }
     if (isRunning(this.child) && this.connected) return this.status();
     if (this.busy) throw new ValidationError('输出引擎正在处理操作，请稍后再试');
+    this.micHeld = options.muteMic === true;
     this.starting = this.launch();
-    try { await this.starting; } finally { this.starting = undefined; }
+    try { await this.starting; } finally { this.starting = undefined; this.micHeld = false; }
     return this.status();
   }
   private async launch() {
@@ -297,11 +303,16 @@ export class ObsEngine {
       child.once('error', () => { failed = true; });
       child.once('exit', () => {
         if (this.child !== child) return;
+        const wasReady = this.ready;
+        this.ready = false;
         this.connected = false;
         this.endpoint = undefined;
         this.endWindowRefresh();
-        void this.releaseLock();
-        if (!this.closing && !this.stopping && this.mode === 'embedded') { this.error = '内置 OBS 已退出，请点击启动引擎重试'; this.options.onConnection('disconnected', this.error); }
+        const released = this.releaseLock();
+        if (!this.closing && !this.stopping && this.mode === 'embedded') {
+          this.error = '内置 OBS 已退出，请点击启动引擎重试'; this.options.onConnection('disconnected', this.error);
+          if (wasReady) void Promise.resolve(released).catch(() => {}).then(() => this.options.onUnexpectedExit?.());
+        }
       });
       await this.updateLock(child.pid);
       const deadline = Date.now() + 35000;
@@ -317,6 +328,7 @@ export class ObsEngine {
       await this.music.restore();
       if (this.closing || !isRunning(child)) throw new Error('内置 OBS 启动已取消');
       this.beginWindowRefresh();
+      this.ready = true;
       this.options.onConnection('connected', `内置 OBS ${this.version} · 游戏画面与 HUD 已配置`);
     } catch (error) {
       this.error = error instanceof Error ? error.message : '内置 OBS 启动失败';
@@ -563,7 +575,7 @@ export class ObsEngine {
     this.boundGameWindow = target;
     await this.call('SetInputSettings', { inputName: desktopInput, inputSettings: { device_id: next.desktopDevice }, overlay: true });
     await this.call('SetInputSettings', { inputName: micInput, inputSettings: { device_id: next.micDevice }, overlay: true });
-    await this.call('SetInputMute', { inputName: micInput, inputMuted: !next.micEnabled });
+    await this.call('SetInputMute', { inputName: micInput, inputMuted: !next.micEnabled || this.micHeld });
     // Mute actual global inputs, including renamed devices, to prevent double capture.
     const special = await this.call('GetSpecialInputs');
     for (const inputName of Object.values(special)) if (typeof inputName === 'string' && inputName && ![gameInput, desktopInput, micInput, hudInput].includes(inputName)) await this.call('SetInputMute', { inputName, inputMuted: true });

@@ -5,6 +5,7 @@ import type { BroadcastState, Side } from '../shared/types';
 import type { ProductionCommand } from '../shared/production-types';
 import { captureProgram, checkFingerprint, checkValid, ensureProduction, holdProgramDraft, holdProgramRoster, preserveProgram, previousProgram, productionKey, requestApplication, returnToGame, dataHealth } from '../shared/production';
 import { currentGameResult } from '../shared/game-results';
+import { automation, directorModes } from '../shared/automation';
 import { syncResultRecording } from './game-results';
 import { record, str, ValidationError, fallbackChampions } from './state';
 
@@ -120,6 +121,12 @@ export function applyProduction(s: BroadcastState, raw: unknown, actor = '主机
         ? validateCasterConfiguration(c.hotkeys ?? p.hotkeys, c.hotkeyAliases ?? p.hotkeyAliases, c.casterButtons ?? p.casterButtons) : undefined;
       if (c.analysisSeconds !== undefined) p.analysisSeconds = numeric(c.analysisSeconds, 3, 120);
       for (const key of ['feedHold', 'dynamicPreview', 'autoSides'] as const) if (c[key] !== undefined) { if (typeof c[key] !== 'boolean') throw new ValidationError('制作开关须为布尔值'); p[key] = c[key]!; }
+      if (c.automation !== undefined) {
+        const patch = record(c.automation), next = automation(s);
+        if (patch.director !== undefined) { if (!(directorModes as readonly unknown[]).includes(patch.director)) throw new ValidationError('自动导播模式无效'); next.director = patch.director as typeof next.director; }
+        for (const key of ['nextGame', 'checks'] as const) if (patch[key] !== undefined) { if (typeof patch[key] !== 'boolean') throw new ValidationError('制作开关须为布尔值'); next[key] = patch[key]; }
+        p.automation = next;
+      }
       if (c.layout !== undefined) { if (!['single', 'dual'].includes(c.layout)) throw new ValidationError('屏幕布局无效'); p.layout = c.layout; }
       if (c.versions) { const v = record(c.versions); p.versions = { game: str(v.game, 30), resources: str(v.resources, 30), ocr: str(v.ocr, 60) }; }
       if (c.hotkeys) { const hotkeys = record(c.hotkeys), values = Object.values(hotkeys); if (values.length !== 6 || new Set(values).size !== 6 || values.some(v => typeof v !== 'string' || !/^(Control\+Shift\+[A-Z]|Control\+Enter|Alt\+Shift\+[A-Z])$/.test(v))) throw new ValidationError('快捷键须为互不重复的明确组合键'); p.hotkeys = { take: str(hotkeys.take, 40), live: str(hotkeys.live, 40), analysis: str(hotkeys.analysis, 40), feeds: str(hotkeys.feeds, 40), emergency: str(hotkeys.emergency, 40), undo: str(hotkeys.undo, 40) }; }
@@ -140,10 +147,15 @@ export function applyProduction(s: BroadcastState, raw: unknown, actor = '主机
     }
     case 'confirm-picture':
       if (!p.application || !['applied','confirmed'].includes(p.application.status)) throw new ValidationError('来源尚未成功应用');
-      p.application.status = 'confirmed'; p.application.detail = `${actor} 已核对节目画面`; break;
+      p.application.status = 'confirmed'; p.application.detail = `${actor} 已核对节目画面`;
+      // The same look answers the match-day "programme" check; asking twice added nothing.
+      p.checks.program = { fingerprint: checkFingerprint(s, 'program'), actor, at: new Date().toISOString(), note: '人工核对节目画面' }; break;
     case 'ack-alert': {
       const alert = p.alerts?.find(a => a.id === c.id); if (!alert) throw new ValidationError('告警不存在');
-      alert.acknowledgedAt = new Date().toISOString(); break;
+      alert.acknowledgedAt = new Date().toISOString();
+      // An engine restart is a past event: once read, nothing is left to recover.
+      if (alert.category === 'engine') alert.resolvedAt = alert.acknowledgedAt;
+      break;
     }
     case 'rundown':
       if (!Array.isArray(c.items) || c.items.length > 50) throw new ValidationError('待播队列最多五十项');

@@ -59,6 +59,11 @@ export class ObsProduction {
       emergencyAvailable: scenes.status === 'fulfilled' && scenes.value.scenes.some(s => s.sceneName === emergencyScene),
       gameSource: state.connections.live.status === 'connected' ? '数据已连接 · 图像须人工核对' : '等待本局数据和画面', platform: '接收端须人工回看', programVersion: state.production?.program?.version, previewVersion: state.production?.configVersion };
   }
+  /** Free space where recordings are written; undefined while it cannot be read. */
+  async freeBytes(): Promise<number | undefined> {
+    try { const { recordDirectory } = await this.obs.call('GetRecordDirectory'); const info = await statfs(recordDirectory); return info.bavail * info.bsize; }
+    catch { return undefined; }
+  }
   async control(input: unknown) {
     const c = record(input), action = str(c.action, 40);
     if (action === 'audio') {

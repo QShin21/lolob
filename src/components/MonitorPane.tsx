@@ -31,7 +31,7 @@ export function MonitorPane({
           {kind === "preview" ? "PVW" : "PGM"}
         </span>
         <strong>{sceneLabel(source, scene, sceneDetails(source, scene).name)}</strong>
-        <small>{kind === "preview" ? "预监画面" : "节目播出"}</small>
+        <small>{kind === "preview" ? "预监 · 下一个画面" : "节目 · 观众看到的画面"}</small>
         <a
           href={outputUrl(kind === "preview")}
           target="_blank"

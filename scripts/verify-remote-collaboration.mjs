@@ -96,7 +96,7 @@ try {
   browser = await chromium.launch({ ...browserExecutable(), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 
   // The workstation: add the relay, start, hand out links.
-  const desk = await open('主控端', host + '/#settings'); await desk.locator('#settings-nav-remote').click();
+  const desk = await open('主控端', host + '/#settings'); await desk.locator('.settings-directory-more').click(); await desk.locator('#settings-nav-remote').click();
   const pane = desk.locator('.remote-host');
   await pane.getByLabel('连接码').fill(relayCode); await pane.getByRole('button', { name: '添加', exact: true }).click();
   await pane.getByRole('button', { name: '启动远端协作' }).click(); await pane.getByText('入口已连接').waitFor(); await pane.getByText('中转可到达').waitFor();

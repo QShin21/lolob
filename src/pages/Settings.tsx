@@ -16,7 +16,7 @@ import {TaskTabs} from '../components/ConsoleUI';
 import {GraphicControls} from '../components/GraphicControls';
 import {useConfigDraft} from '../useConfigDraft';
 import { useEffect, useRef, useState } from 'react';
-import { Activity, Check, Copy, ExternalLink, Layers, Monitor, Palette, Pause, Play, Plug, Radio, RefreshCw, Save, Search, Settings2, Smartphone, Timer, Users, Volume2, Wifi, X } from 'lucide-react';
+import { ChevronDown, Activity, Check, Copy, ExternalLink, Layers, Monitor, Palette, Pause, Play, Plug, Radio, RefreshCw, Save, Search, Settings2, Smartphone, Timer, Users, Volume2, Wifi, X } from 'lucide-react';
 import type { BroadcastState, StateContext } from '../../shared/types';
 import { api, outputUrl } from '../lib';
 import { ReplayDiagnostics } from '../components/ReplayDiagnostics';
@@ -31,7 +31,7 @@ import { RemoteWorkspace } from '../components/RemoteWorkspace';
 import '../components/economy-source.css';
 
 type Target = keyof BroadcastState['connections'];
-type NetworkInfo = { enabled: boolean; urls: string[]; controlToken?: string };
+type NetworkInfo = { enabled: boolean; fixed?: boolean; urls: string[]; controlToken?: string };
 type ObsScene = { sceneName: string };
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : '操作失败，请检查服务连接';
 const connectionLabels = { connected: '已连接', disconnected: '未连接', connecting: '连接中', error: '连接失败' };
@@ -40,6 +40,14 @@ const connectionCards: { target: Target; name: string; subtitle: string; note: s
   { target: 'live', name: 'Live Client Data', subtitle: '局内数据 · 端口 2999', note: '进入本地游戏或观战后连接，字段以客户端实际返回为准。' },
   { target: 'replay', name: 'Replay API', subtitle: '回放 · 暂停 / 倍速 / 跳转', note: '打开录像回放，并在游戏配置中启用 Replay API。' },
 ];
+/** Before its moment in the match a source has nothing to answer. That is waiting, and it needs no repair. */
+function connectionIdle(state: BroadcastState, target: Target): { label: string; detail: string } | null {
+  if (state.connections[target].status === 'connected') return null;
+  const client = state.connections.lcu.status === 'connected';
+  if (target === 'replay') return state.replayReview ? null : { label: '看录像时使用', detail: '直播比赛不需要它。打开录像回放时会自动连接。' };
+  if (target === 'live') return client && ['pregame', 'draft', 'postgame'].includes(state.phase) ? { label: '等待进入游戏', detail: '游戏开始后自动连接。' } : null;
+  return target === 'lcu' && state.connections.live.status !== 'connected' ? { label: '等待客户端', detail: '在这台电脑打开英雄联盟客户端，会自动连接。' } : null;
+}
 async function request<T = Record<string, unknown>>(url: string, body?: Record<string, unknown>): Promise<T> {
   return api<T>(url, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
 }
@@ -64,6 +72,26 @@ const settingsTasks: { id: SettingsSection; label: string; description: string; 
   { id: 'appearance', label: '工作台外观', description: '操作界面主题与本机偏好', icon: Palette },
 ];
 
+/** Words people actually search for when something is missing or wrong. */
+const settingsKeywords: Record<SettingsSection, string> = {
+  data: '没数据 连不上 客户端 lcu lockfile 观战',
+  video: '黑屏 没画面 卡顿 掉帧 帧率 obs 引擎 窗口 采集',
+  audio: '没声音 麦克风 解说 音乐 bgm 音量 静音 混音',
+  output: '推流 推流码 开播 直播 rtmp 直播伴侣 抖音 哔哩哔哩 b站 虎牙 斗鱼 录制',
+  graphics: '计分板 赞助 倒计时 字幕 logo 皮肤 hud 公告',
+  diagnostics: '金币 经济 ocr 回放 录像 replay',
+  remote: '异地 解说 邀请 连麦',
+  collaboration: '手机 遥控 平板 局域网 席位 接管',
+  cinematics: '运镜 快捷键 手柄',
+  resources: '更新 下载 英雄 图标 版本',
+  transitions: '切换 淡入 动画',
+  vdo: '选手 摄像头 远程',
+  demo: '练习 演练 模拟',
+  audience: 'twitch 弹幕 投票',
+  integrations: 'api webhook 接口',
+  appearance: '深色 浅色 夜间 主题',
+};
+const commonTasks: SettingsSection[] = ['data', 'video', 'audio', 'output'];
 const settingsGroups: {label:string;ids:SettingsSection[]}[] = [
   {label:'信号与输出',ids:['data','video','audio','output']},
   {label:'节目制作',ids:['graphics','transitions','cinematics','vdo']},
@@ -83,7 +111,11 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
   const [taskSearch,setTaskSearch] = useState('');
   const [graphicsTask,setGraphicsTask] = useState<GraphicsTask>('identity');
   const [audioDevices,setAudioDevices] = useState(false);
-  const directoryTasks = settingsGroups.flatMap(group=>group.ids.map(id=>settingsTasks.find(t=>t.id===id)!)).filter(task=>`${task.label} ${task.description}`.includes(taskSearch.trim()));
+  const [showAllTasks,setShowAllTasks] = useState(()=>{try{return localStorage.getItem('guanlan-settings-all')==='1';}catch{return false;}});
+  const [graphicsDirty,setGraphicsDirty] = useState(false),showAll=showAllTasks||graphicsDirty;
+  const toggleTasks=()=>{const next=!showAll;setShowAllTasks(next);try{localStorage.setItem('guanlan-settings-all',next?'1':'0');}catch{/* The choice lasts for this session. */}};
+  const directoryTasks = settingsGroups.flatMap(group=>group.ids.map(id=>settingsTasks.find(t=>t.id===id)!)).filter(task=>`${task.label} ${task.description} ${settingsKeywords[task.id]}`.toLowerCase().includes(taskSearch.trim().toLowerCase()))
+    .filter(task=>showAll||!!taskSearch.trim()||commonTasks.includes(task.id)||task.id===section);
   const directoryTabStop = directoryTasks.some(task=>task.id===section) ? section : directoryTasks[0]?.id;
   useEffect(()=>{if(focusTask){setTaskSearch('');setSection(focusTask.section);}},[focusTask]);
   useEffect(()=>{document.getElementById('settings-nav-'+section)?.scrollIntoView({block:'nearest'});},[section,taskSearch]);
@@ -93,6 +125,7 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
   const [operationReceipt, setOperationReceipt] = useState('');
   useEffect(() => { workspaceScroll.current?.scrollTo({ top: 0 }); }, [section,graphicsTask]);
   const overlayDraft=useConfigDraft(state.overlay,state.production?.configVersion),overlay=overlayDraft.draft,setOverlay=overlayDraft.setDraft;
+  useEffect(()=>setGraphicsDirty(overlayDraft.dirty),[overlayDraft.dirty]);
   const [pending, setPending] = useState<string | null>(null);
   const [scenes, setScenes] = useState<ObsScene[]>([]);
   const [obsScene, setObsScene] = useState('');
@@ -170,7 +203,7 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
     <aside className="settings-directory">
       {/* The top bar already names the page; the title stays for assistive technology. */}
       <div className="settings-directory-title sr-only"><Settings2 size={18} /><strong>连接与输出</strong></div>
-      <label className="settings-directory-search"><Search size={15}/><input aria-label="搜索设置任务" placeholder="搜索任务" value={taskSearch} onChange={event=>setTaskSearch(event.target.value)}/>{taskSearch&&<button aria-label="清空任务搜索" onClick={()=>setTaskSearch('')}><X size={15}/></button>}</label>
+      <label className="settings-directory-search"><Search size={15}/><input aria-label="搜索设置任务" placeholder="搜索，如“没声音”" value={taskSearch} onChange={event=>setTaskSearch(event.target.value)}/>{taskSearch&&<button aria-label="清空任务搜索" onClick={()=>setTaskSearch('')}><X size={15}/></button>}</label>
       <nav role="tablist" aria-orientation="vertical" aria-label="连接与输出任务">
         {settingsGroups.map(group=><div className="settings-directory-group" key={group.label} hidden={!directoryTasks.some(task=>group.ids.includes(task.id))}><h2>{group.label}</h2>{directoryTasks.filter(task=>group.ids.includes(task.id)).map(task => <button key={task.id} id={'settings-nav-' + task.id} role="tab"
           aria-selected={section === task.id} aria-controls="settings-current-task" tabIndex={directoryTabStop === task.id ? 0 : -1}
@@ -187,8 +220,9 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
           <task.icon size={16} /><span>{task.label}</span>
           {(task.id === 'data' && settingsDraft.dirty || task.id === 'graphics' && overlayDraft.dirty) && <i aria-label="有本地修改" />}
         </button>)}</div>)}
-        {!directoryTasks.length&&<p className="settings-search-empty">没有匹配任务，试试“声音”“包装”或“外观”。</p>}
+        {!directoryTasks.length&&<p className="settings-search-empty">没有匹配任务，试试“没声音”“推流码”或“计分板”。</p>}
       </nav>
+      {!taskSearch.trim()&&<button className="settings-directory-more" aria-expanded={showAll} disabled={graphicsDirty} onClick={toggleTasks}><ChevronDown size={15}/>{showAll?'只看常用设置':`全部设置（${settingsTasks.length}）`}</button>}
       <div className="settings-directory-footer">
         <span data-state={connected === false ? 'offline' : 'synced'}>{connected === false ? '同步中断' : '工作台已同步'}</span>
         <small>{state.production?.control?.name ? '当前控制：' + state.production.control.name : '主机工作台'}</small>
@@ -220,10 +254,10 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
               <div className="settings-choice-group"><span className="badge"><Radio size={13} />客户端实时</span></div>
             </section>
             <section className="settings-connection-list" aria-label="数据连接状态">
-              {connectionCards.map(({ target, name, subtitle, note }) => { const connection = state.connections[target]; return <div className="settings-connection-row" data-status={connection.status} key={target}>
+              {connectionCards.map(({ target, name, subtitle, note }) => { const connection = state.connections[target], idle = connectionIdle(state, target); return <div className="settings-connection-row" data-status={idle ? 'disconnected' : connection.status} key={target}>
                 <i className="settings-connection-lamp" aria-hidden="true" />
                 <div className="settings-connection-name"><strong>{name}</strong><small>{subtitle}</small></div>
-                <div className="settings-connection-detail"><span className={'settings-connection-state is-' + connection.status}>{connectionLabels[connection.status]}</span><p>{connection.detail || note}</p>{connection.status !== 'connected' && !!connection.detail && <small>{note}</small>}</div>
+                <div className="settings-connection-detail"><span className={'settings-connection-state is-' + (idle ? 'disconnected' : connection.status)}>{idle?.label ?? connectionLabels[connection.status]}</span><p>{idle?.detail ?? (connection.detail || note)}</p>{connection.status !== 'connected' && !!connection.detail && <small>{idle && connection.status === 'error' ? connection.detail : note}</small>}</div>
                 <button className="button small" disabled={busy} onClick={() => connect(target)}><RefreshCw size={14} className={pending === target ? 'spinning' : ''} />{pending === target ? '正在连接…' : connection.status === 'connected' ? '重新连接' : '连接服务'}</button>
               </div>; })}
             </section>
@@ -343,12 +377,12 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
               <div><strong><Smartphone size={16} />本机遥控页面</strong><code>{remoteUrl}</code><div className="settings-actions"><button className="button small" onClick={() => copy(remoteUrl, '遥控链接')}><Copy size={13} />复制链接</button><a className="button small" href={remoteUrl} target="_blank" rel="noreferrer"><ExternalLink size={13} />打开遥控</a></div></div>
             </div>
             <div className="settings-network">
-              <div className="settings-network-heading"><Wifi size={16} /><strong>局域网多设备协作</strong><span data-state={network ? network.enabled ? 'enabled' : 'disabled' : 'unknown'}>{network ? network.enabled ? '已启用' : '未启用' : '状态待查询'}</span><button className="button small" disabled={busy} onClick={() => run('network', async () => { setNetwork(await request<NetworkInfo>('/api/network')); }, '网络信息已刷新')}><RefreshCw size={13} />刷新网络信息</button></div>
+              <div className="settings-network-heading"><Wifi size={16} /><strong>局域网多设备协作</strong><span data-state={network ? network.enabled ? 'enabled' : 'disabled' : 'unknown'}>{network ? network.enabled ? '已启用' : '未启用' : '状态待查询'}</span>{network && !network.fixed && ['localhost','127.0.0.1','[::1]'].includes(location.hostname) && <button className={'button small' + (network.enabled ? '' : ' primary')} disabled={busy} onClick={() => run('network', async () => { setNetwork(await request<NetworkInfo>('/api/network', { enabled: !network.enabled })); }, network.enabled ? '局域网协作已关闭' : '局域网协作已开启')}>{network.enabled ? '关闭' : '开启局域网协作'}</button>}<button className="button small" disabled={busy} onClick={() => run('network', async () => { setNetwork(await request<NetworkInfo>('/api/network')); }, '网络信息已刷新')}><RefreshCw size={13} />刷新网络信息</button></div>
               {network?.enabled && network.urls.length ? <><div className="settings-lan-list">{network.urls.map(url => {
                 const base = url.replace(/\/$/, '');
                 const remote = (base.endsWith('/remote') ? base : base + '/remote') + (network.controlToken ? '?token=' + encodeURIComponent(network.controlToken) : '');
                 return <div key={url}><code>{url}</code><button className="button small" onClick={() => copy(remote, '手机遥控链接')}><Copy size={13} />复制遥控链接</button></div>;
-              })}</div><p className="settings-note">手机与主机连接同一网络。复制的遥控链接包含控制令牌，仅分享给导播团队。</p></> : <p className="settings-note">{network ? '当前未提供可用的局域网地址。源码运行时可通过 ENABLE_LAN=1 启动服务；局域网控制仍需令牌和已授权席位。' : '网络信息尚未读取，请刷新后核对。'}</p>}
+              })}</div><p className="settings-note">手机与主机连接同一网络，下次启动仍保持开启。复制的遥控链接包含控制令牌，仅分享给导播团队。</p></> : <p className="settings-note">{network ? network.enabled ? '没有找到可用的局域网地址，请确认电脑已连接路由器后刷新。' : '开启后，同一网络内的手机和电脑可以用邀请链接加入。Windows 首次会询问是否允许访问网络，请选择允许。' : '网络信息尚未读取，请刷新后核对。'}</p>}
             </div>
           </section>
           <ProductionDesk {...{ state, send, notify, champions, seat, connected }} initialTask="seats" allowedTasks={['prepare', 'seats']} />

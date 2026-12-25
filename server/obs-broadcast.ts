@@ -75,6 +75,16 @@ export class ObsBroadcast {
       return {applied:true,streamServiceType:'rtmp_custom',server};
     }finally{this.mutating=false;}
   }
+  /** What the engine already remembers. The key itself never leaves OBS. */
+  async savedDestination():Promise<{configured:boolean;server:string}>{
+    this.ensureConnected();
+    const value=await this.call('GetStreamServiceSettings');
+    const settings=value.streamServiceSettings as Record<string,unknown>|undefined;
+    const hasKey=typeof settings?.key==='string'&&!!settings.key.trim(),custom=value.streamServiceType==='rtmp_custom';
+    let server='';
+    try{const url=new URL(String(settings?.server??''));if(['rtmp:','rtmps:'].includes(url.protocol))server=`${url.protocol}//${url.host}${url.pathname}`;}catch{/* A named service may resolve its server only when streaming starts. */}
+    return {configured:hasKey&&(!custom||!!server),server:server||(!custom&&typeof settings?.service==='string'?settings.service.slice(0,80):'')};
+  }
   async addHud(input:unknown,overlayUrl:string){
     this.ensureConnected();
     const sceneName=str(record(input).sceneName,200);

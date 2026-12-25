@@ -17,6 +17,7 @@ import { SeatRecovery } from './components/SeatRecovery';
 import { ProductionBar } from './components/ProductionDesk';
 import { BroadcastCanvas } from './components/BroadcastCanvas';
 import { GameClockConnectionProvider } from './components/GameTime';
+import { QuickMatchDialog } from './components/NextStep';
 import { useDirectorKeys } from './components/useDirectorKeys';
 import { WrapUp, type WorkflowPage } from './components/DirectorWorkflow';
 import { Studio } from './pages/Studio';
@@ -117,14 +118,14 @@ export default function App() {
             <span className={`control-sync ${connected && seat ? '' : 'disconnected'}`}><Wifi size={14}/>{connected ? seat ? '已同步' : '数据已同步 · 待验证席位' : '同步中断'}</span>
             <button className="button small ghost app-operation-link" onClick={()=>openAppOperation('update')}>检查更新</button>
             <button className="button small ghost app-operation-link" onClick={()=>openAppOperation('report')}>故障报告</button>
-            <AppOperations state={state}/>
+            <AppOperations {...ctx} onNavigate={guideNavigate}/>
           </div>
         </header>
         {!connected && <div className="control-disconnect" role="alert">{error || '同步中断，保留最后画面与本地草稿，正在重连。'}</div>}
         <SeatRecovery {...seatRecovery}/>
         <main className="control-main" inert={!seat}>
           <Suspense fallback={<div className="page-loading" role="status">正在载入页面…</div>}>
-            {visited.has('studio') && <div className="control-page control-studio-page" hidden={page !== 'studio'}><Studio {...ctx} onSettings={() => navigate('settings')} onDraft={() => navigate('draft')} onRecords={records}/></div>}
+            {visited.has('studio') && <div className="control-page control-studio-page" hidden={page !== 'studio'}><Studio {...ctx} onSettings={() => navigate('settings')} onDraft={() => navigate('draft')} onRecords={records} onNavigate={guideNavigate}/></div>}
             {visited.has('draft') && <div className="control-page" hidden={page !== 'draft'}><Draft {...ctx} focusTask={draftFocus}/></div>}
             {visited.has('data') && <div className="control-page" hidden={page !== 'data'}><LiveData {...ctx} onOpenConnections={()=>guideNavigate('settings','data')}/></div>}
             {visited.has('manage') && <div className="control-page" hidden={page !== 'manage'}><Management {...ctx} initialTab={managementTab} onOpenSettings={() => navigate('settings')}/></div>}
@@ -133,6 +134,7 @@ export default function App() {
             {page === 'wrap' && <div className="control-page"><WrapUp {...ctx} streamReady={streamReady} onSettings={() => guideNavigate('settings','output')} onManage={() => navigate('manage')} onRecords={records} onNextGame={() => navigate('draft')} onNewSeries={newSeries} onReport={() => navigate('studio')}/></div>}
           </Suspense>
         </main>
+        <QuickMatchDialog {...ctx}/>
         <div className="control-safety">
           <div className="control-notices"><Notification notice={toast} dismiss={dismissNotice}/></div>
           <ProductionBar {...ctx}/>

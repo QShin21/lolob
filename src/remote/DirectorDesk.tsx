@@ -54,7 +54,7 @@ function TakeBar({ ctx }: { ctx: PanelContext }) {
     <div><strong title={name}>{sceneLabel(state, state.previewScene, name)}</strong><button className="text-button" popoverTarget={diff}><ListChecks size={13}/>{pending.length ? `${pending.length} 类待播变化` : '与节目一致'}</button></div>
     {(error || reason) && <p role={error ? 'alert' : 'status'} data-error={!!error}>{error || reason}</p>}
     <button className="button" popoverTarget={urgent}><Siren size={15}/>应急</button>
-    <button className="take-button" disabled={!!reason || !!busy} onClick={() => void run('take', () => ctx.quiet({ type: 'take' }))}><Zap size={16}/>{busy === 'take' ? '等待主控端…' : '切入节目'}</button>
+    <button className="take-button" disabled={!!reason || !!busy} onClick={() => void run('take', () => ctx.quiet({ type: 'take', scene: state.previewScene }))}><Zap size={16}/>{busy === 'take' ? '等待主控端…' : '切入节目'}</button>
     <div id={diff} popover="auto" className="broadcast-popover"><h3>本次待播内容</h3>{pending.length ? <ul>{pending.map(item => <li key={item}>{item}</li>)}</ul> : <p>当前预监与节目一致。</p>}<p>其他人已保存的内容会一并切入。</p></div>
     <div id={urgent} popover="auto" className="broadcast-popover"><h3>应急操作</h3><p>点击后立即影响节目。</p>
       <button className="button" disabled={!!busy || !ctx.connected} onClick={() => void run('live', () => control({ action: 'return-live' }))}>回到比赛</button>

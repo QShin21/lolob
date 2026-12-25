@@ -52,6 +52,9 @@ export interface ProductionState {
   hotkeys: { take: string; live: string; analysis: string; feeds: string; emergency: string; undo: string };
   hotkeyAliases?: import('./caster-controls').HotkeyAliases;
   autoSides?: boolean;
+  /** The game whose blue and red teams were settled by accounts or by a person. */
+  sidesFor?: string;
+  automation?: import('./automation').AutomationSettings;
   casterButtons?: import('./caster-controls').CasterButton[];
   audit: { id: string; type: string; actor: string; at: string; reason?: string }[];
   application?: { id?: string; version: number; status: 'requested' | 'applied' | 'failed' | 'confirmed'; detail: string; at: string };
@@ -71,7 +74,7 @@ export type ProductionCommand =
   | { op: 'mark'; text: string; kind: 'highlight' | 'danger' | 'objective' }
   | { op: 'objective'; label: string; dueTime?: number; reason: string }
   | { op: 'objective-rules'; rules: ProductionState['objectiveRules'] }
-  | { op: 'settings'; analysisSeconds?: number; feedHold?: boolean; dynamicPreview?: boolean; autoSides?: boolean; layout?: 'single' | 'dual'; versions?: ProductionState['versions']; hotkeys?: ProductionState['hotkeys']; hotkeyAliases?: ProductionState['hotkeyAliases']; casterButtons?: ProductionState['casterButtons']; cameraHints?: string; keyboardTarget?: 'game' | 'workbench' }
+  | { op: 'settings'; analysisSeconds?: number; feedHold?: boolean; dynamicPreview?: boolean; autoSides?: boolean; automation?: Partial<import('./automation').AutomationSettings>; layout?: 'single' | 'dual'; versions?: ProductionState['versions']; hotkeys?: ProductionState['hotkeys']; hotkeyAliases?: ProductionState['hotkeyAliases']; casterButtons?: ProductionState['casterButtons']; cameraHints?: string; keyboardTarget?: 'game' | 'workbench' }
   | { op: 'ack-alert'; id: string }
   | { op: 'immediate'; action: 'live' | 'analysis-off' | 'feeds-off' | 'ticker' | 'undo'; text?: string }
   | { op: 'confirm-picture' }

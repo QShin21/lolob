@@ -23,7 +23,7 @@ test('permission matrix covers every action, production op and OBS control', () 
     production: null, 'correct-result': null, 'set-mode': null, 'set-phase': null, 'preview-scene': 'preview', take: 'take',
     'set-overlay': 'preview', 'set-match': 'match', 'set-settings': null, 'set-teams': null, 'set-schedule': null,
     'set-draft': 'match', 'select-player': 'preview', 'set-player-feed-control': 'preview', 'save-recording': null,
-    'finalize-game': null, 'next-game': null, 'load-match': null,
+    'finalize-game': null, 'next-game': null, 'load-match': null, 'quick-match': null, 'adopt-roster': null,
   };
   const ops: Record<ProductionCommand['op'], RemoteCapability | null> = {
     check: null, rules: null, 'draft-mode': 'match', 'draft-undo': null, 'draft-clear': null, assign: 'match', pause: null,

@@ -28,6 +28,11 @@ type Props = {
   setStreamKey: (value: string) => void;
   selectDestination: (value: OutputDestination) => void;
   applyDestination: () => void;
+  applyAndStart: () => void;
+  prepareCompanion: () => void;
+  savedDestination: { configured: boolean; server: string } | null;
+  pasteAddress: (text: string) => boolean;
+  reuseDestination: () => void;
   output: (action: OutputAction) => void;
   prepare: (video: 'window' | 'camera') => void;
   installCamera: () => void;
@@ -69,6 +74,8 @@ export function OutputPatchbay(p: Props) {
   const companionActive = !!status?.virtualCamActive || !!audio?.active || !!audio?.managing;
   const windowMode = video === 'window';
   const companionReady = (windowMode ? programWindow.open && !programWindow.minimized : !!camera?.driver.installed && !camera.requiresRestart) && !!audio?.ready;
+  // Typed but unapplied credentials can be applied and used by the same press.
+  const credentialsFilled = !companion && configured && !p.destinationApplied && !!p.server.trim() && !!p.streamKey.trim();
   const destinationReady = configured && (companion ? companionReady : p.destinationApplied);
   const selectionLocked = !local || !!p.controlReason || busy || !status || activeOutput
     || status.mode === 'embedded' && !cameraKnown;
@@ -84,7 +91,8 @@ export function OutputPatchbay(p: Props) {
       : companion && windowMode && !programWindow.open ? '请先打开独立节目窗口，并在伴侣添加窗口素材。'
       : companion && windowMode && programWindow.minimized ? '请恢复节目窗口，保持窗口在桌面上。'
       : companion && audio?.needsRestart ? '音频设备等待 Windows 重启后加载。'
-      : !destinationReady ? companion ? '设备尚未就绪，请展开设备准备查看原因。' : '先应用本次 RTMP 服务器和推流码。'
+      : credentialsFilled && canConfigure ? ''
+      : !destinationReady ? companion ? '设备尚未就绪，请展开设备准备查看原因。' : '填写平台给出的推流地址和推流码。'
       : '');
   const canStart = canOutput && !startReason && !selectedActive;
   const setupBlocked = !local || !!p.controlReason || busy || activeOutput || status?.mode !== 'embedded';
@@ -135,6 +143,10 @@ export function OutputPatchbay(p: Props) {
         </div>
       </div>
       {windowMode && <>
+        <div className="patchbay-one-step">
+          <button className="button primary" disabled={!window.riftcastDesktop || !local || !!p.controlReason || busy || !connected || !p.sourcesLoaded || p.dirty || status?.mode !== 'embedded' || !!status?.streamActive || !!status?.recordActive || !!audio?.active && programWindow.open} onClick={p.prepareCompanion}>{p.pending === 'companion-setup' ? '正在准备…' : audio?.active && programWindow.open ? '画面与声音已就绪' : '一键准备直播伴侣'}</button>
+          <span>自动选择输出路径、检查音频设备、打开节目窗口并送出声音。首次使用时 Windows 会请求授权。</span>
+        </div>
         <p>在直播伴侣添加「窗口」素材，选择「RiftCast 节目输出」。窗口连续显示正式节目，预监内容经 TAKE 后才会进入。保持窗口打开且不要最小化；建议放在第二块屏幕，采集客户区并关闭鼠标显示。</p>
         <div className="patchbay-buttons">
           <button className={'button' + (programWindow.open ? '' : ' primary')} disabled={!window.riftcastDesktop || !canOutput || windowBusy || status?.mode !== 'embedded'} onClick={() => void controlWindow('open')}>{windowBusy ? '处理中…' : programWindow.open ? '显示 / 恢复节目窗口' : '打开节目输出窗口'}</button>
@@ -145,32 +157,6 @@ export function OutputPatchbay(p: Props) {
         {windowError && <p role="alert">{windowError}</p>}
       </>}
     </section>}
-
-    <section className="patchbay-route-map" aria-label={companion ? 'Program 到直播伴侣的音画路径' : 'Program 到 RTMP 的音画路径'}>
-      <div className="patchbay-program-source">
-        <strong className="bus-tag pgm">PGM</strong>
-        <span>正式节目</span>
-        <small title={status?.sceneName}>{connected ? status?.sceneName || '场景名称未提供' : '等待引擎连接'}</small>
-        {p.onOpenStudio && <button className="text-button" onClick={p.onOpenStudio}>核对节目画面</button>}
-      </div>
-      <div className="patchbay-route-lines">
-        <div className="patchbay-route-labels" aria-hidden="true"><span>Program 信号</span><span>送出设备</span><span>接收端</span></div>
-        <div className="patchbay-route-line" data-live={videoLive}>
-          <div className="patchbay-route-origin"><Camera size={16} /><strong>视频</strong><small>当前正式节目</small></div>
-          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
-          <div className="patchbay-route-node" data-role="device"><strong>{companion ? windowMode ? '观澜节目窗口' : 'OBS Virtual Camera' : 'OBS 视频编码'}</strong><small>{companion ? windowMode ? programWindow.open ? '独立节目窗口已打开' : '窗口未打开' : !connected || !cameraKnown ? '运行状态待确认' : status?.virtualCamActive ? '视频正在送出' : '摄像头已停止' : '随 RTMP 推流启动'}</small></div>
-          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
-          <div className="patchbay-route-node" data-role="receiver"><strong>{companion ? windowMode ? '伴侣窗口素材' : '伴侣摄像头' : 'RTMP 接收地址'}</strong><small>{companion ? windowMode ? '选择 RiftCast 节目输出' : '手动选择 OBS Virtual Camera' : '平台接收情况待人工核对'}</small></div>
-        </div>
-        <div className="patchbay-route-line" data-live={audioLive}>
-          <div className="patchbay-route-origin"><Volume2 size={16} /><strong>音轨 1</strong><small>最终 Program 混音</small></div>
-          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
-          <div className="patchbay-route-node" data-role="device"><strong>{companion ? 'CABLE Input' : 'OBS 节目音频编码'}</strong><small>{companion ? '48 kHz / 双声道' : '与正式节目画面一同发送'}</small>{companion && <span title={audio?.render?.name}>{audio?.render?.name || '送出端点尚未识别'}</span>}</div>
-          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
-          <div className="patchbay-route-node" data-role="receiver"><strong>{companion ? 'CABLE Output' : 'RTMP 平台音频'}</strong><small>{companion ? '在伴侣麦克风中选择' : '在平台预览中试听'}</small>{companion && <span title={audio?.capture?.name}>{audio?.capture?.name || '接收端点尚未识别'}</span>}</div>
-        </div>
-      </div>
-    </section>
 
     {companion ? <details className="patchbay-device-preparation" open={!companionReady || !!audio?.error || !!camera?.error || !!camera?.driver.error}>
       <summary><strong>设备准备与恢复</strong><span data-ready={companionReady}>{companionReady ? '设备已就绪，可按需检查' : '查看未就绪原因与准备入口'}</span></summary>
@@ -206,20 +192,47 @@ export function OutputPatchbay(p: Props) {
       </div>
     </details> : <section className="patchbay-credentials" aria-label="本次 RTMP 推流配置">
       <div className="patchbay-credentials-heading"><h3>本次推流凭据</h3><span data-applied={p.destinationApplied && configured}>{p.destinationApplied && configured ? '引擎已确认应用' : '等待应用本次凭据'}</span></div>
+      {p.savedDestination?.configured && configured && <p className="patchbay-saved">{p.destinationApplied ? `已记住推流配置${p.savedDestination.server ? `（${p.savedDestination.server}）` : ''}，可以直接开始。平台换了推流码时，在下方填写新的。` : <>引擎里还有上次的推流配置。<button className="button small" disabled={!canConfigure} onClick={p.reuseDestination}>沿用上次配置</button></>}</p>}
       <div className="patchbay-credential-fields">
-        <label className="field"><span>RTMP 服务器</span><input aria-label="RTMP 服务器" type="url" maxLength={2048} value={p.server} disabled={!canConfigure || !configured} onChange={e => p.setServer(e.target.value)} placeholder="rtmp://主机/应用" autoComplete="off" spellCheck={false} /></label>
-        <label className="field"><span>推流码</span><input aria-label="推流码" type="password" autoComplete="new-password" maxLength={1024} value={p.streamKey} disabled={!canConfigure || !configured} onChange={e => p.setStreamKey(e.target.value)} placeholder="从直播应用复制本次推流码" /></label>
+        <label className="field"><span>RTMP 服务器</span><input aria-label="RTMP 服务器" type="url" maxLength={2048} value={p.server} disabled={!canConfigure || !configured} onChange={e => p.setServer(e.target.value)} onPaste={e => { if (p.pasteAddress(e.clipboardData.getData('text'))) e.preventDefault(); }} onBlur={e => { if (!p.streamKey.trim()) p.pasteAddress(e.target.value); }} placeholder="粘贴平台给出的完整地址即可" autoComplete="off" spellCheck={false} /></label>
+        <label className="field"><span>推流码</span><input aria-label="推流码" type="password" autoComplete="new-password" maxLength={1024} value={p.streamKey} disabled={!canConfigure || !configured} onChange={e => p.setStreamKey(e.target.value)} onPaste={e => { if (p.pasteAddress(e.clipboardData.getData('text'))) e.preventDefault(); }} placeholder="从直播应用复制本次推流码" /></label>
         <button className="button" disabled={!canConfigure || !configured || !p.server.trim() || !p.streamKey.trim()} onClick={p.applyDestination}>{p.pending === 'destination' ? '正在应用…' : '应用推流配置'}</button>
       </div>
-      <p>凭据仅用于本次引擎配置；应用成功后清空推流码，不保存到浏览器。活动输出或录制期间不能更改。</p>
+      <p>地址和推流码可以一起粘贴，会自动分开。配置由本机 OBS 引擎保存，应用后此页清空推流码。活动输出或录制期间不能更改。</p>
     </section>}
 
     <section className="patchbay-start-strip" aria-label="启动选定输出" data-state={selectedActive ? 'live' : startReason ? 'blocked' : 'ready'}>
       <div><strong>{companion ? windowMode ? '启动伴侣节目混音' : '启动伴侣音画' : '开始 RTMP 推流'}</strong><p>{selectedActive ? companion ? '已有伴侣链路活动；停止与恢复入口在上方运行栏。' : 'RTMP 正在运行。' : startReason || '启动会将当前正式节目的画面与声音送出。'}</p></div>
       <button className="button" onClick={() => p.onSection?.('audio')} disabled={!p.onSection}>核对混音与音乐</button>
-      <button className="button primary" disabled={!canStart} onClick={() => p.output(companion ? windowMode ? 'start-companion-audio' : 'start-virtual-camera' : 'start-stream')}>
-        <PlayMark />{busy && (p.pending === 'start-virtual-camera' || p.pending === 'start-stream') ? '等待引擎回执…' : companion ? windowMode ? '启动伴侣节目混音' : '启动伴侣音画' : '开始 RTMP 推流'}
+      <button className="button primary" disabled={!canStart} onClick={() => credentialsFilled ? p.applyAndStart() : p.output(companion ? windowMode ? 'start-companion-audio' : 'start-virtual-camera' : 'start-stream')}>
+        <PlayMark />{busy && (p.pending === 'start-virtual-camera' || p.pending === 'start-stream') ? '等待引擎回执…' : companion ? windowMode ? '启动伴侣节目混音' : '启动伴侣音画' : credentialsFilled ? '应用并开始推流' : '开始 RTMP 推流'}
       </button>
+    </section>
+
+    <section className="patchbay-route-map" aria-label={companion ? 'Program 到直播伴侣的音画路径' : 'Program 到 RTMP 的音画路径'}>
+      <div className="patchbay-program-source">
+        <strong className="bus-tag pgm">PGM</strong>
+        <span>正式节目</span>
+        <small title={status?.sceneName}>{connected ? status?.sceneName || '场景名称未提供' : '等待引擎连接'}</small>
+        {p.onOpenStudio && <button className="text-button" onClick={p.onOpenStudio}>核对节目画面</button>}
+      </div>
+      <div className="patchbay-route-lines">
+        <div className="patchbay-route-labels" aria-hidden="true"><span>Program 信号</span><span>送出设备</span><span>接收端</span></div>
+        <div className="patchbay-route-line" data-live={videoLive}>
+          <div className="patchbay-route-origin"><Camera size={16} /><strong>视频</strong><small>当前正式节目</small></div>
+          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
+          <div className="patchbay-route-node" data-role="device"><strong>{companion ? windowMode ? '观澜节目窗口' : 'OBS Virtual Camera' : 'OBS 视频编码'}</strong><small>{companion ? windowMode ? programWindow.open ? '独立节目窗口已打开' : '窗口未打开' : !connected || !cameraKnown ? '运行状态待确认' : status?.virtualCamActive ? '视频正在送出' : '摄像头已停止' : '随 RTMP 推流启动'}</small></div>
+          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
+          <div className="patchbay-route-node" data-role="receiver"><strong>{companion ? windowMode ? '伴侣窗口素材' : '伴侣摄像头' : 'RTMP 接收地址'}</strong><small>{companion ? windowMode ? '选择 RiftCast 节目输出' : '手动选择 OBS Virtual Camera' : '平台接收情况待人工核对'}</small></div>
+        </div>
+        <div className="patchbay-route-line" data-live={audioLive}>
+          <div className="patchbay-route-origin"><Volume2 size={16} /><strong>音轨 1</strong><small>最终 Program 混音</small></div>
+          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
+          <div className="patchbay-route-node" data-role="device"><strong>{companion ? 'CABLE Input' : 'OBS 节目音频编码'}</strong><small>{companion ? '48 kHz / 双声道' : '与正式节目画面一同发送'}</small>{companion && <span title={audio?.render?.name}>{audio?.render?.name || '送出端点尚未识别'}</span>}</div>
+          <span className="patchbay-route-link" aria-hidden="true"><ArrowRight className="patchbay-route-arrow" size={16} /></span>
+          <div className="patchbay-route-node" data-role="receiver"><strong>{companion ? 'CABLE Output' : 'RTMP 平台音频'}</strong><small>{companion ? '在伴侣麦克风中选择' : '在平台预览中试听'}</small>{companion && <span title={audio?.capture?.name}>{audio?.capture?.name || '接收端点尚未识别'}</span>}</div>
+        </div>
+      </div>
     </section>
 
     <div className="patchbay-check-and-meter">

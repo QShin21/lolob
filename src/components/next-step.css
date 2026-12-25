@@ -1,0 +1,39 @@
+/* The one thing to do next, across the top of the studio, and the preparation list behind it. */
+.next-step { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px; padding: 5px 6px 5px 14px; border-radius: var(--gl-r-panel); background: var(--gl-panel); container-type: inline-size; container-name: nextstep; }
+.next-step-icon { flex: none; color: var(--gl-text-3); }
+.next-step[data-tone="ok"] .next-step-icon { color: var(--gl-pvw); }
+.next-step[data-tone="alert"] { background: var(--gl-warn-wash); }
+.next-step[data-tone="alert"] .next-step-icon { color: var(--gl-warn); }
+.next-step p { display: flex; align-items: baseline; gap: 10px; flex: 0 1 auto; min-width: 0; margin: 0; white-space: nowrap; }
+.next-step p strong { flex: none; font-size: var(--gl-fs-lg); font-weight: 600; }
+.next-step p span { min-width: 0; overflow: hidden; color: var(--gl-text-2); font-size: var(--gl-fs-sm); text-overflow: ellipsis; }
+.next-step-actions { display: flex; gap: 6px; flex: 0 1 auto; min-width: 0; }
+.next-step-actions .button { min-width: 0; max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.next-step-director { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; color: var(--gl-text-3); font-size: var(--gl-fs-sm); }
+.next-step-director > span { margin: 0 6px 0 4px; }
+.next-step-director button { min-height: 32px; padding: 0 10px; border-radius: var(--gl-r-control); color: var(--gl-text-2); font-size: var(--gl-fs-sm); }
+.next-step-director button:hover:not(:disabled) { color: var(--gl-text); background: var(--gl-control); }
+.next-step-director button[aria-pressed="true"] { background: var(--gl-control-hover); color: var(--gl-text); font-weight: 600; }
+.next-step-checklist { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--gl-r-control); color: var(--gl-text-2); }
+.next-step-checklist:hover { background: var(--gl-control); color: var(--gl-text); }
+@container nextstep (max-width: 980px) { .next-step-director > span { display: none; } }
+@container nextstep (max-width: 780px) { .next-step p span { display: none; } }
+
+.readiness h3 { margin: 18px 0 4px; }
+.readiness-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.readiness-list li { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 0; border-top: 1px solid var(--gl-line); }
+.readiness-list li > svg { flex: none; color: var(--gl-text-3); }
+.readiness-list li[data-state="done"] > svg { color: var(--gl-pvw); }
+.readiness-list li > div { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.readiness-list strong { font-size: var(--gl-fs-md); font-weight: 600; }
+.readiness-list small, .readiness-automation small { color: var(--gl-text-2); font-size: var(--gl-fs-sm); font-weight: 400; line-height: 1.5; }
+.readiness-automation label { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 50px; padding: 8px 0; border-top: 1px solid var(--gl-line); }
+.readiness-automation label > span { display: grid; gap: 1px; min-width: 0; font-weight: 500; }
+.readiness-automation select { flex: none; width: auto; min-width: 120px; }
+.app-operation-dialog .readiness-summary { margin-bottom: 10px; }
+.app-operation-dialog .readiness-note { margin: 12px 0 0; }
+
+.quick-match { width: 560px; max-width: calc(100vw - 32px); }
+.quick-match-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.quick-match .quick-match-warning { color: var(--gl-warn); }
+.quick-match .quick-match-error { color: var(--gl-error); }

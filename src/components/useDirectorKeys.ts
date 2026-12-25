@@ -56,7 +56,7 @@ export function useDirectorKeys(ctx: Partial<StateContext>, studio: boolean, ena
       const scene = Object.entries(sceneInfo).find(([, info]) => info.shortcut.toLowerCase() === event.key.toLowerCase())?.[0] as Scene | undefined;
       if (scene) { event.preventDefault(); void send({ type: 'preview-scene', scene }).catch(() => {}); return; }
       if (event.key === 'Enter' && (!target?.closest('button,a,summary,[role=button]') || target.closest('.scene-card'))) {
-        event.preventDefault(); void send({ type: 'take' }).catch(() => {});
+        event.preventDefault(); void send({ type: 'take', scene: state.previewScene }).catch(() => {});
       }
     };
     window.addEventListener('keydown', handler);

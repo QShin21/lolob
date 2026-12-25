@@ -122,6 +122,8 @@ export type BroadcastAction = (
   | { type: 'save-recording'; title?: string }
   | { type: 'finalize-game'; winner?: Side | null }
   | { type: 'next-game' }
+  | { type: 'quick-match'; blueName: string; redName: string; format: string; title?: string }
+  | { type: 'adopt-roster'; blueTeamId: string }
   | { type: 'load-match'; matchId: string }) & { expectedConfigVersion?: number; requestId?: string };
 export type NoticeKind = 'success' | 'info' | 'warning' | 'error' | 'loading';
 export interface Notice { id: number; message: string; kind: NoticeKind }

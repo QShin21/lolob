@@ -1,3 +1,4 @@
+import { openSettingsTab } from './settings-tab.mjs';
 import { browserExecutable } from './browser-executable.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
@@ -48,7 +49,7 @@ try{
   for(const action of [{type:'set-mode',mode:'demo'},{type:'demo-pause',paused:false},{type:'demo-reset'},{type:'set-settings',patch:{pollInterval:99}},{type:'set-settings',patch:{pollInterval:1001}}]){
     const response=await fetch(base+'/api/action',{method:'POST',headers:{'content-type':'application/json','x-seat-token':token},body:JSON.stringify(action)});assert.equal(response.status,400,await response.text());
   }
-  const beforeDemo=await state();await page.getByRole('tab',{name:'图形演示',exact:true}).click();
+  const beforeDemo=await state();await openSettingsTab(page, '图形演示');
   await page.getByLabel('演示图形',{exact:true}).selectOption('combat:damage-flow');await page.locator('.demo-watermark').waitFor();
   const afterDemo=await state();assert.equal(afterDemo.mode,'live');assert.deepEqual(afterDemo.players,[]);assert.deepEqual(afterDemo.events,[]);assert.equal(afterDemo.gameTime,0);assert.deepEqual(afterDemo.production.program,beforeDemo.production.program);assert.deepEqual(afterDemo.schedule,[]);
   checks.push('isolated graphic demos render without injecting synthetic data into the real service, programme or archives');

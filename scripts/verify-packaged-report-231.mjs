@@ -1,3 +1,4 @@
+import { openSettingsTab } from './settings-tab.mjs';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, writeFile, rm, access } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -211,11 +212,11 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   check('The tournament UI creates a double-elimination schedule and the service exports its ZIP.');
 
   await page.getByRole('button', { name: '连接与输出', exact: true }).click();
-  await page.getByRole('tab', { name: '镜头制作', exact: true }).click();
+  await openSettingsTab(page, '镜头制作');
   await page.locator('.cinematic-workspace').waitFor();
   await page.locator('.global-shortcuts').waitFor();
   await page.screenshot({ path: path.join(dir, 'packaged-cinematics.png') });
-  await page.getByRole('tab', { name:'本地与局域网', exact: true }).click();
+  await openSettingsTab(page, '本地与局域网');
   await page.getByRole('button', { name: '建立协作', exact: true }).waitFor();
   const collaboration = await (await fetch(base + '/api/collaboration')).json();
   const remote = await (await fetch(base + '/api/remote')).json();
@@ -227,13 +228,13 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   }
   assert.equal(collaboration.mode, 'idle');
   assert.equal(collaboration.connected, false);
-  await page.getByRole('tab', { name: '数据集成', exact: true }).click();
+  await openSettingsTab(page, '数据集成');
   await page.getByRole('button', { name: '生成数据接口密钥', exact: true }).click();
   const key = await page.getByLabel('本次生成的密钥').inputValue();
   const data = await fetch(base + '/api/integrations/data', { headers: { Authorization: `Bearer ${key}` } });
   assert.equal(data.status, 200);
   assert.equal((await data.json()).schemaVersion, 1);
-  await page.getByRole('tab', { name: '观众互动', exact: true }).click();
+  await openSettingsTab(page, '观众互动');
   await page.locator('.twitch-audience-workspace').waitFor();
   await page.goto(base + '/overlay/season?metric=kda');
   await page.locator('.season-overlay-ranking').waitFor();
@@ -339,7 +340,7 @@ async function main() {
 
     await verifyRendererFlows({ base, dir, start, stop, check });
     await page.goto(base + '/#settings');
-    await page.getByRole('tab', { name: '镜头制作', exact: true }).click();
+    await openSettingsTab(page, '镜头制作');
     assert.equal(await page.getByRole('button', { name: '启用后台快捷键', exact: true }).isEnabled(), true);
     const shortcuts = await page.evaluate(() => window.riftcastDesktop.globalShortcuts({ action: 'status' }));
     assert.equal(shortcuts.enabled, false);

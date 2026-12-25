@@ -5,6 +5,7 @@ import { ValidationError } from './state';
 export function isLoopback(address?:string):boolean {return address==='127.0.0.1'||address==='::1'||address==='::ffff:127.0.0.1';}
 export function lanAddresses():string[]{return Object.values(networkInterfaces()).flat().filter(n=>n&&!n.internal&&n.family==='IPv4').map(n=>n!.address);}
 export function validToken(provided:unknown,expected:string):boolean {if(typeof provided!=='string')return false;const a=Buffer.from(provided),b=Buffer.from(expected);return a.length===b.length&&timingSafeEqual(a,b);}
+export function cookieValue(header:string|undefined,name:string):string|undefined {return header?.split(';').map(part=>part.trim()).find(part=>part.startsWith(name+'='))?.slice(name.length+1);}
 export function validHost(host:string|undefined,port:number,lan:boolean):boolean {if(!host)return false;try{const url=new URL(`http://${host}`);const name=url.hostname.replace(/^\[|\]$/g,'');const ports=[String(port),'5173'];return ['localhost','127.0.0.1','::1',...(lan?lanAddresses():[])].includes(name)&&ports.includes(url.port||'80')&&!url.username&&!url.password;}catch{return false;}}
 export function validOrigin(origin:string|undefined,port:number,lan:boolean):boolean {if(!origin)return true;try{const u=new URL(origin);return u.protocol==='http:'&&validHost(u.host,port,lan)&&u.pathname==='/'&&!u.search&&!u.hash;}catch{return false;}}
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Mic, Monitor, Play, RefreshCw, Save, Volume2 } from 'lucide-react';
 import { OutputSignals } from './OutputSignals';
 import type { OutputAction, OutputDestination, VirtualCameraDriverStatus, CompanionAudioStatus } from '../../shared/obs-output';
+import { splitStreamAddress } from '../../shared/stream-address';
 import { api } from '../lib';
 import { ObsLivePreview, type ObsPreviewStatus } from './ObsLivePreview';
 import './embedded-obs.css';
@@ -44,6 +45,7 @@ export function EmbeddedObs({ section='video',onSection,controlReason='',notify,
   const [server, setServer] = useState('');
   const [streamKey, setStreamKey] = useState('');
   const [destinationApplied, setDestinationApplied] = useState(outputReady);
+  const [savedDestination, setSavedDestination] = useState<{ configured: boolean; server: string } | null>(null);
   const selectionMode = useRef<ObsEngineStatus['mode'] | null>(null);
   const selectionDestination = useRef<OutputDestination | undefined>(undefined);
   const selectionDirty = useRef(false);
@@ -108,23 +110,67 @@ export function EmbeddedObs({ section='video',onSection,controlReason='',notify,
     catch (error) { setOperationError(messageOf(error)); invalidateDestination(); }
     finally { finishOperation(); }
   }
-  async function applyDestination() {
+  // The engine keeps the last stream settings itself. Reusing them needs no key in this page.
+  const engineConnected = status?.connected === true, editingDestination = useRef(false);
+  useEffect(() => {
+    if (!engineConnected || !local) { setSavedDestination(null); return; }
+    let active = true;
+    void api<{ configured: boolean; server: string }>('/api/obs/stream/destination').then(saved => {
+      if (!active || typeof saved?.configured !== 'boolean') return;
+      setSavedDestination(saved);
+      if (saved.configured && !editingDestination.current && selectionDestination.current !== 'douyin') { setDestinationApplied(true); readinessCallback.current?.(true); }
+    }).catch(() => {/* An engine without saved settings simply asks for them. */});
+    return () => { active = false; };
+  }, [engineConnected, local]);
+  function reuseDestination() { editingDestination.current = false; setServer(''); setStreamKey(''); setOperationError(''); setDestinationApplied(true); readinessCallback.current?.(true); }
+  /** Platforms hand out one long address or a labelled pair; either lands in the right two fields. */
+  function pasteAddress(text: string) {
+    const parts = splitStreamAddress(text); if (!parts) return false;
+    editingDestination.current = true; setServer(parts.server); setStreamKey(parts.key); invalidateDestination(); setOperationError('');
+    setReceipt('已自动分开服务器地址与推流码，请核对后开始'); return true;
+  }
+  async function applyDestination(): Promise<boolean> {
     setOperationError(''); let parsed: URL;
     try { parsed = new URL(server.trim()); }
-    catch { setOperationError('请填写直播应用提供的完整 RTMP 接收地址'); return; }
+    catch { setOperationError('请填写直播应用提供的完整 RTMP 接收地址'); return false; }
     if (!['rtmp:', 'rtmps:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      setOperationError('接收地址需使用 rtmp:// 或 rtmps://，推流码请填入独立字段'); return;
+      setOperationError('接收地址需使用 rtmp:// 或 rtmps://，推流码请填入独立字段'); return false;
     }
-    if (!streamKey.trim()) { setOperationError('请填写本次直播的推流码'); return; }
-    if (!beginOperation('destination')) return;
+    if (!streamKey.trim()) { setOperationError('请填写本次直播的推流码'); return false; }
+    if (!beginOperation('destination')) return false;
     try {
       const result = await api<{ applied: boolean }>('/api/obs/stream/settings', { method: 'POST', body: JSON.stringify({ server: server.trim(), key: streamKey.trim() }) });
       if (!result.applied) throw new Error('引擎未确认推流配置，请重新应用');
-      setDestinationApplied(true); readinessCallback.current?.(true); setStreamKey('');
+      editingDestination.current = false; setDestinationApplied(true); readinessCallback.current?.(true); setStreamKey('');
+      setSavedDestination({ configured: true, server: server.trim() });
       setReceipt('OBS 已确认本次 RTMP 凭据；推流尚需手动启动。');
       notify('推流接收地址已应用。返回导播台核对节目画面，再开始推流');
-    } catch (error) { invalidateDestination(); setOperationError(messageOf(error)); }
+      return true;
+    } catch (error) { invalidateDestination(); setOperationError(messageOf(error)); return false; }
     finally { finishOperation(); }
+  }
+  async function applyAndStart() { if (await applyDestination()) await output('start-stream'); }
+  /** Prepares everything on this machine for the companion. Going live stays with the person in the companion. */
+  async function prepareCompanion() {
+    if (!window.riftcastDesktop || !beginOperation('companion-setup')) return;
+    setOperationError(''); setReceipt('正在准备直播伴侣所需的画面与声音…');
+    try {
+      const post = async (endpoint: string, body: Record<string, unknown>) => { const next = await api<ObsEngineStatus>(endpoint, { method: 'POST', body: JSON.stringify(body) }); publishStatus(next); return next; };
+      let next = await api<ObsEngineStatus>('/api/obs/engine');
+      if (next.destination !== 'douyin') next = await post('/api/obs/engine/destination', { destination: 'douyin' });
+      if (!next.companionAudio?.ready) next = await post('/api/obs/engine/companion/prepare', { video: 'window' });
+      if (next.companionAudio?.needsRestart) throw new Error('音频设备已安装，请重启 Windows 后再点一次');
+      if (!next.companionAudio?.ready) throw new Error(next.companionAudio?.error || next.error || '音频设备尚未就绪，请展开“设备准备与恢复”查看原因');
+      const programme = await window.riftcastDesktop.programWindow('open');
+      if (!programme.open) throw new Error('节目窗口未能打开，请重试');
+      if (!next.companionAudio.active) next = await post('/api/obs/engine/output', { action: 'start-companion-audio' });
+      if (!next.companionAudio?.active) throw new Error(next.companionAudio?.error || next.error || '节目声音尚未送出，请重试');
+      setReceipt('已就绪。请在直播伴侣添加窗口“RiftCast 节目输出”，麦克风选择 CABLE Output，试听后开播');
+      notify('直播伴侣的画面与声音已就绪');
+    } catch (error) {
+      const text = messageOf(error); setReceipt(''); setOperationError(text); notify(text, 'error');
+      try { publishStatus(await api<ObsEngineStatus>('/api/obs/engine')); } catch (refreshError) { setStatusError(messageOf(refreshError)); }
+    } finally { finishOperation(); }
   }
   async function output(action: OutputAction) {
     if (!beginOperation(action)) return; setOperationError(''); setReceipt('');
@@ -195,10 +241,13 @@ export function EmbeddedObs({ section='video',onSection,controlReason='',notify,
 
     {section === 'output' ? <OutputPatchbay
       {...{ status, connected, busy, local, activeOutput, canConfigure, canOutput, controlReason, destination, destinationApplied, sourcesLoaded, dirty, pending, receipt, server, streamKey, onOpenStudio, onSection }}
-      setServer={value => { setServer(value); invalidateDestination(); }}
-      setStreamKey={value => { setStreamKey(value); invalidateDestination(); }}
+      setServer={value => { editingDestination.current = true; setServer(value); invalidateDestination(); }}
+      setStreamKey={value => { editingDestination.current = true; setStreamKey(value); invalidateDestination(); }}
       selectDestination={value => void run('output-destination', '/api/obs/engine/destination', { destination: value }, '下一次输出路径已保存；当前输出状态请单独核对')}
       applyDestination={() => void applyDestination()}
+      applyAndStart={() => void applyAndStart()}
+      prepareCompanion={() => void prepareCompanion()}
+      {...{ savedDestination, pasteAddress, reuseDestination }}
       output={action => void output(action)}
       prepare={video => void run('prepare-companion', '/api/obs/engine/companion/prepare', { video }, '设备准备请求已完成，请核对状态、错误与重启要求')}
       installCamera={() => void run('install-camera', '/api/obs/engine/virtual-camera/install', {}, '摄像头准备请求已完成，请核对驱动注册与重新加载要求')}

@@ -1,5 +1,6 @@
 import { RemoteObs, type RemoteAudio } from './remote-obs';
 import { applyAutomaticSides } from './player-identity';
+import { autoAdvanceGame } from './auto-next-game';
 import { clientRiotId } from '../shared/player-identity';
 import type { PostgameCollector } from './postgame-archive';
 import { broadcastEventFields } from '../shared/broadcast-analysis';
@@ -26,7 +27,7 @@ import { ObsClient } from './obs-client';
 import { ObsBroadcast } from './obs-broadcast';
 import type { TransitionConfig } from '../shared/broadcast-transitions';
 import { ObsEngine, engineScene, enginePreviewScene, type ObsEngineOptions } from './obs-engine';
-import { LocalApiError, diagnoseReplay, validPlayback, type ReplayDiagnostics } from './replay';
+import { LocalApiError, diagnoseReplay, enableReplayApi, currentGameProcess, findReplayConfig, validPlayback, type ReplayDiagnostics } from './replay';
 import { EconomyBridge } from './economy';
 import { activePlayerFeedPair, playerFeedPairs, playerFeedControl, resolvedPlayerFeed, showsPlayerStrip } from '../shared/player-feeds';
 import { normalizePlayerDetails } from './player-details';
@@ -212,7 +213,16 @@ export class Adapters {
     const current=this.get().gameCaptureSize;
     if(size?.width===current?.width&&size?.height===current?.height)return;
     this.commit(s=>{if(size)s.gameCaptureSize=size;else delete s.gameCaptureSize;});
-  },onConnection:(status,detail)=>{this.requested.add('obs');this.status('obs',status,detail);}});await this.engine.initialize();}
+  },onConnection:(status,detail)=>{this.requested.add('obs');this.status('obs',status,detail);},onUnexpectedExit:()=>this.recoverEngine()});await this.engine.initialize();}
+  private engineRestarts:number[]=[];
+  /** Brings the picture back. Streaming and recording are never resumed on the operator's behalf. */
+  private recoverEngine(){
+    const now=Date.now(),alert=(text:string)=>this.commit(s=>{updateAlerts(s,'engine',[text]);});
+    this.engineRestarts=this.engineRestarts.filter(at=>now-at<600000);
+    if(this.engineRestarts.length>=3){alert('直播引擎十分钟内多次意外退出，已停止自动重启。请检查显卡驱动与磁盘空间后手动启动');return;}
+    this.engineRestarts.push(now);alert('直播引擎意外退出，正在自动重新启动');
+    setTimeout(()=>{void this.obsEngineStart({muteMic:true}).then(()=>{this.commit(s=>{const p=ensureProduction(s);p.audioEpoch=(p.audioEpoch??0)+1;});alert('直播引擎已自动恢复，解说麦克风保持静音。请在混音台打开麦克风并核对画面，再重新开始推流与录制');}).catch(()=>alert('直播引擎自动重启失败，请在“输出 → 画面”手动启动'));},3000).unref();
+  }
   private status(target:'lcu'|'live'|'replay'|'obs',status:BroadcastState['connections']['lcu']['status'],detail:string){this.commit(s=>{const updatedAt=status==='connected'?new Date().toISOString():s.connections[target].updatedAt;s.connections[target]={status,detail,...(updatedAt?{updatedAt}:{})};});
     if (target === 'obs' && status === 'connected') void this.remoteObs?.refresh().catch(() => {});
   }
@@ -221,8 +231,8 @@ export class Adapters {
     }catch(error){const reported=target==='replay'?await this.replayFailure(error):error;this.status(target,'error',reported instanceof Error?reported.message:'连接失败');throw reported;}}
   private async lcuGet(endpoint:string){if(!this.credentials)throw new Error('客户端认证信息不可用');return this.request(this.credentials.port,endpoint,{authorization:`Basic ${Buffer.from(`riot:${this.credentials.password}`).toString('base64')}`});}
   async poll(){if(this.polling)return;this.polling=true;try{if(!currentGameResult(this.get()))void this.economy?.poll();for(const target of ['lcu','live','replay']as const){if(!this.requested.has(target))continue;try{if(target==='lcu')await this.pollLcu();else if(target==='live')await this.pollLive();else await this.pollReplay();}catch(error){const reported=target==='replay'?await this.replayFailure(error):error;this.status(target,'error',reported instanceof Error?reported.message:'本地接口不可用');if(target==='lcu')this.credentials=null;}}}finally{this.polling=false;}}
-  private async pollLcu(){if(!this.credentials)this.credentials=await discoverLcu(this.get().settings.lockfilePath,this.get().settings.gamePath);let flow:Json;let missingSession=false;try{flow=await this.lcuGet('/lol-gameflow/v1/session');}catch(error){if(!(error instanceof LocalApiError)||error.kind!=='http'||error.statusCode!==404)throw error;const phase=await this.lcuGet('/lol-gameflow/v1/gameflow-phase');if(typeof phase!=='string'||!phase.trim())throw new LocalApiError('LCU 游戏阶段响应无效','invalid-json',this.credentials.port,'/lol-gameflow/v1/gameflow-phase');flow={phase};missingSession=true;}const phase=text(flow.phase);let draft:ReturnType<typeof normalizeDraft>=null;if(phase==='ChampSelect'&&!missingSession){const session=await this.lcuGet('/lol-champ-select/v1/session');draft=normalizeDraft(session,flow,this.catalog.champions);}const endStats=['EndOfGame','WaitingForStats'].includes(phase)?await this.lcuGet('/lol-end-of-game/v1/eog-stats-block').catch(()=>null):null;
-    this.commit(s=>{s.connections.lcu={status:'connected',detail:phase==='ChampSelect'&&!draft?'已连接 · 等待可确认的游戏流程与蓝红方信息':missingSession&&['None','Lobby'].includes(phase)?'已连接 · 大厅暂未创建对局，等待 BP':`已连接 · ${phase||'大厅'}`,updatedAt:new Date().toISOString()};if(s.mode!=='live')return;const id=sourceGameId(flow.gameData?.gameId??endStats?.gameId);if(currentGameResult(s)){if(['EndOfGame','WaitingForStats'].includes(phase)){finalizeGame(s,{source:'lcu',winner:lcuWinner(endStats),sourceGameId:id});enrichPostgame(s,endStats,this.catalog.champions);}return;}if(['EndOfGame','WaitingForStats'].includes(phase)&&!s.awaitingNextGame){{finalizeGame(s,{source:'lcu',winner:lcuWinner(endStats),sourceGameId:id});enrichPostgame(s,endStats,this.catalog.champions);}return;}if(phase==='ChampSelect'&&s.phase!=='draft'&&ensureProduction(s).draftMode==='auto')clearLiveData(s);if(s.settings.autoPhase){if(phase==='ChampSelect')s.phase='draft';else if(phase==='InProgress'&&!s.awaitingNextGame)s.phase='live';else if(phase==='PreEndOfGame')s.phase='live';else if(!s.awaitingNextGame)s.phase='pregame';}const production=ensureProduction(s);production.entry=phase==='ChampSelect'?'bp':['GameStart','InProgress','Reconnect'].includes(phase)?'loading':'waiting';if(draft){production.clientDraft={...structuredClone(draft),at:new Date().toISOString()};if(production.draftMode==='auto'){s.draft=draft.draft;s.players=applyIdentity(s,draft.players);}}if(production.draftMode!=='auto'&&phase==='ChampSelect')return;observeLcuDraft(s,{phase,draft:draft?.draft,players:draft?.players,gameId:flow.gameData?.gameId});});
+  private async pollLcu(){if(!this.credentials)this.credentials=await discoverLcu(this.get().settings.lockfilePath,this.get().settings.gamePath);let flow:Json;let missingSession=false;try{flow=await this.lcuGet('/lol-gameflow/v1/session');}catch(error){if(!(error instanceof LocalApiError)||error.kind!=='http'||error.statusCode!==404)throw error;const phase=await this.lcuGet('/lol-gameflow/v1/gameflow-phase');if(typeof phase!=='string'||!phase.trim())throw new LocalApiError('LCU 游戏阶段响应无效','invalid-json',this.credentials.port,'/lol-gameflow/v1/gameflow-phase');flow={phase};missingSession=true;}const phase=text(flow.phase);let draft:ReturnType<typeof normalizeDraft>=null,accounts:unknown[]=[];if(phase==='ChampSelect'&&!missingSession){const session=await this.lcuGet('/lol-champ-select/v1/session');draft=normalizeDraft(session,flow,this.catalog.champions);const roster=[...(Array.isArray(session.myTeam)?session.myTeam:[]),...(Array.isArray(session.theirTeam)?session.theirTeam:[])];accounts=draft?.players.map((p,i)=>({team:p.team,riotIdGameName:roster[i]?.gameName,riotIdTagLine:roster[i]?.tagLine}))??[];}const endStats=['EndOfGame','WaitingForStats'].includes(phase)?await this.lcuGet('/lol-end-of-game/v1/eog-stats-block').catch(()=>null):null;
+    this.commit(s=>{s.connections.lcu={status:'connected',detail:phase==='ChampSelect'&&!draft?'已连接 · 等待可确认的游戏流程与蓝红方信息':missingSession&&['None','Lobby'].includes(phase)?'已连接 · 大厅暂未创建对局，等待 BP':`已连接 · ${phase||'大厅'}`,updatedAt:new Date().toISOString()};if(s.mode!=='live')return;const id=sourceGameId(flow.gameData?.gameId??endStats?.gameId);if(currentGameResult(s)){if(['EndOfGame','WaitingForStats'].includes(phase)){finalizeGame(s,{source:'lcu',winner:lcuWinner(endStats),sourceGameId:id});enrichPostgame(s,endStats,this.catalog.champions);}if(!autoAdvanceGame(s,{phase,gameId:id,draft:draft?.draft}))return;}if(['EndOfGame','WaitingForStats'].includes(phase)&&!s.awaitingNextGame){{finalizeGame(s,{source:'lcu',winner:lcuWinner(endStats),sourceGameId:id});enrichPostgame(s,endStats,this.catalog.champions);}return;}if(phase==='ChampSelect'&&s.phase!=='draft'&&ensureProduction(s).draftMode==='auto')clearLiveData(s);if(s.settings.autoPhase){if(phase==='ChampSelect')s.phase='draft';else if(phase==='InProgress'&&!s.awaitingNextGame)s.phase='live';else if(phase==='PreEndOfGame')s.phase='live';else if(!s.awaitingNextGame)s.phase='pregame';}const production=ensureProduction(s);production.entry=phase==='ChampSelect'?'bp':['GameStart','InProgress','Reconnect'].includes(phase)?'loading':'waiting';if(draft){production.clientDraft={...structuredClone(draft),at:new Date().toISOString()};if(production.draftMode==='auto'){applyAutomaticSides(s,accounts);s.draft=draft.draft;s.players=applyIdentity(s,draft.players);}}if(production.draftMode!=='auto'&&phase==='ChampSelect')return;observeLcuDraft(s,{phase,draft:draft?.draft,players:draft?.players,gameId:flow.gameData?.gameId});});
     const archived=endStats?.gameId?this.get().gameResults?.find(r=>r.sourceGameId===String(endStats.gameId)):undefined;if(archived)void this.archives?.capture(archived.id,'eog',endStats);
     void this.archives?.tick(endpoint=>this.lcuGet(endpoint)).catch(()=>{});
   }
@@ -284,6 +294,13 @@ export class Adapters {
       return await this.replayDirector();
     }finally{this.directorBusy=false;}
   }
+  async enableReplay(){
+    const config=await findReplayConfig(this.get().settings.gamePath,await currentGameProcess());
+    if(!config)throw new ValidationError('尚未找到游戏配置文件。请先打开一次录像，或在“数据连接”中填写英雄联盟安装目录');
+    try{return await enableReplayApi(config.path);}
+    catch{throw new ValidationError(`无法写入 ${config.path}，请确认文件没有设为只读后重试`);}
+    finally{this.lastReplayDiagnostic=undefined;}
+  }
   async replayDiagnostics(){this.lastReplayDiagnostic=await diagnoseReplay(this.request,this.get().settings.gamePath);return this.lastReplayDiagnostic;}
   private async pollReplay(){const generation=this.samplingGeneration;if(this.replayWriting)return;const data=await this.request(2999,'/replay/playback');if(!validPlayback(data))throw new LocalApiError('Replay API 播放状态缺少 paused / time / speed，当前客户端响应不兼容','invalid-json',2999,'/replay/playback');if(generation!==this.samplingGeneration||this.replayWriting)return;this.lastReplayDiagnostic=undefined;this.sampleReplay(data);}
   private async replayFailure(error:unknown):Promise<Error>{
@@ -297,6 +314,8 @@ export class Adapters {
   async obsScenes(){if(this.get().connections.obs.status!=='connected')throw new Error('请先连接 OBS WebSocket');const r=await this.obs.call('GetSceneList');return {scenes:r.scenes.map(s=>({sceneName:String(s.sceneName)})),currentProgramSceneName:r.currentProgramSceneName};}
   async obsScene(input:unknown){const p=record(input);const name=str(p.sceneName,200);const current=await this.obsScenes();if(!current.scenes.some(s=>s.sceneName===name))throw new ValidationError('OBS 场景不存在');await this.obs.call('SetCurrentProgramScene',{sceneName:name});return this.obsScenes();}
   async obsStreamStatus(){return this.broadcastOutput.status();}
+  async obsSavedDestination(){return this.broadcastOutput.savedDestination();}
+  async recordingFreeBytes(){return this.productionObs.freeBytes();}
   async obsStreamSettings(input:unknown){return this.engine?this.engine.exclusive(()=>this.broadcastOutput.configure(input)):this.broadcastOutput.configure(input);}
   async obsHud(input:unknown,overlayUrl:string){const result=await (this.engine?this.engine.exclusive(()=>this.broadcastOutput.addHud(input,overlayUrl)):this.broadcastOutput.addHud(input,overlayUrl));this.playerFeedsSignature='';this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});return result;}
   async obsCameraDevices(){const result=await(this.engine?this.engine.exclusive(()=>this.broadcastOutput.cameraDevices()):this.broadcastOutput.cameraDevices());this.playerFeedsRetry=undefined;return result;}
@@ -333,7 +352,7 @@ export class Adapters {
   }
   private requireEngine(){if(!this.engine)throw new Error('输出引擎尚未初始化');return this.engine;}
   async obsEngineStatus(){const status=await this.requireEngine().status();const issues=status.performance?.issues??[];const s=this.get();if(JSON.stringify(s.production?.alerts?.filter(a=>a.category==='output'&&!a.resolvedAt).map(a=>a.text).sort()??[])!==JSON.stringify([...new Set(issues)].sort()))this.commit(s=>{updateAlerts(s,'output',issues);});return status;}
-  async obsEngineStart(){const status=await this.requireEngine().start();this.playerFeedsSignature='';this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});await this.restoreCustomProgram();return status;}
+  async obsEngineStart(options?:{muteMic?:boolean}){const status=await this.requireEngine().start(options);this.playerFeedsSignature='';this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});await this.restoreCustomProgram();return status;}
   async obsEngineMode(input:unknown){return this.requireEngine().setMode(input);}
   async obsEngineDestination(input:unknown){return this.requireEngine().setDestination(input);}
   async obsEngineInstallVirtualCamera(){const status=await this.requireEngine().installVirtualCamera();if(status.connected){this.playerFeedsSignature='';this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});await this.restoreCustomProgram();}return status;}

@@ -15,7 +15,7 @@ export async function executeCasterAction(ctx: Pick<StateContext, 'state'|'seat'
     action = button.action as CasterBaseAction;
   }
   if (!casterBaseActions.includes(action as CasterBaseAction)) throw new Error('解说动作无效');
-  if (action === 'take') { await send({type:'take'}); return; }
+  if (action === 'take') { await send({type:'take',scene:state.previewScene}); return; }
   if (action === 'live' || action === 'emergency') { await api('/api/obs/production',{method:'POST',body:JSON.stringify({action:action==='live'?'return-live':'emergency'})}); return; }
   await send({type:'production',command:{op:'immediate',action:action==='analysis'?'analysis-off':action==='feeds'?'feeds-off':'undo'}});
 }

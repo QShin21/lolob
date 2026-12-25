@@ -1,4 +1,5 @@
 const { createFixture: createSeed } = await tsImport('../server/test-support/fixture.ts', import.meta.url);
+import { openSettingsTab } from './settings-tab.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile, cp } from 'node:fs/promises';
@@ -253,12 +254,12 @@ try {
   assert.equal((await api('/api/obs/engine')).virtualCamActive, true);
   checks.push('closing an active companion output warns about loss of video and retains output when cancelled');
   await page.screenshot({ path: path.join(evidence, 'douyin-output.png'), fullPage: true });
-  await page.getByRole('tab', { name: '工作台外观', exact: true }).click();
+  await openSettingsTab(page, '工作台外观');
   await page.locator('input[name="ui-theme"][value="light"]').check();
   await page.getByRole('tab', { name: '输出', exact: true }).click();
   await page.screenshot({ path: path.join(evidence, 'douyin-output-light.png'), fullPage:true, animations:'disabled' });
   assert.ok((await cameraPixel()).pixel[0] > (await cameraPixel()).pixel[2] + 80, 'console theme leaves camera Program unchanged');
-  await page.getByRole('tab', { name: '工作台外观', exact: true }).click();
+  await openSettingsTab(page, '工作台外观');
   await page.locator('input[name="ui-theme"][value="dark"]').check();
   await page.getByRole('tab', { name: '输出', exact: true }).click();
   checks.push('companion guide renders in both console themes while Program video retains its broadcast colors');
@@ -277,9 +278,9 @@ try {
     await outputPanel.getByRole('button',{name:'停止本机录制',exact:true}).click(); await until(async()=> !(await api('/api/obs/engine')).recordActive,'Recording stops');
     checks.push('Local recording remains available when companion audio is unavailable');
     await page.screenshot({path:path.join(evidence,'douyin-output.png'),fullPage:true});
-    await page.getByRole('tab',{name:'工作台外观',exact:true}).click(); await page.locator('input[name=ui-theme][value=light]').check(); await page.getByRole('tab',{name:'输出',exact:true}).click();
+    await openSettingsTab(page, '工作台外观'); await page.locator('input[name=ui-theme][value=light]').check(); await page.getByRole('tab',{name:'输出',exact:true}).click();
     await page.screenshot({path:path.join(evidence,'douyin-output-light.png'),fullPage:true,animations:'disabled'});
-    await page.getByRole('tab',{name:'工作台外观',exact:true}).click(); await page.locator('input[name=ui-theme][value=dark]').check(); await page.getByRole('tab',{name:'输出',exact:true}).click();
+    await openSettingsTab(page, '工作台外观'); await page.locator('input[name=ui-theme][value=dark]').check(); await page.getByRole('tab',{name:'输出',exact:true}).click();
     checks.push('Full-mix preparation and device guidance render in both console themes');
   }
   } else { checks.push('window-only acceptance leaves virtual camera and audio routes stopped; actual audio requires operator endpoint configuration'); }

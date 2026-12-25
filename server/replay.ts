@@ -1,4 +1,5 @@
-import { readFile, stat } from 'node:fs/promises';
+import { copyFile, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -24,6 +25,39 @@ export function replayEnabled(config:string):boolean|null {
   for(const line of config.replace(/^\uFEFF/,'').split(/\r\n|\n|\r/)){const header=line.match(/^\s*\[([^\]]+)\]\s*(?:[;#].*)?$/);if(header){section=header[1].trim().toLowerCase();continue;}if(section==='general'){const entry=line.match(/^\s*EnableReplayApi\s*=\s*([^;#]*)/i);if(entry)values.push(entry[1].trim());}}
   if(!values.length)return false;return values.every(v=>v==='1')?true:values.every(v=>v==='0')?false:null;
 }
+type ConfigEncoding='utf16le'|'utf16be'|'utf8';
+function decodeConfig(buffer:Buffer):{text:string;encoding:ConfigEncoding}{
+  if(buffer[0]===0xff&&buffer[1]===0xfe)return {text:buffer.subarray(2).toString('utf16le'),encoding:'utf16le'};
+  if(buffer[0]===0xfe&&buffer[1]===0xff)return {text:Buffer.from(buffer.subarray(2)).swap16().toString('utf16le'),encoding:'utf16be'};
+  return {text:buffer.toString('utf8'),encoding:'utf8'};
+}
+/** Sets the one documented switch and leaves every other line, its order and its line endings alone. */
+export function withReplayEnabled(config:string):string{
+  const newline=config.includes('\r\n')?'\r\n':'\n',lines=config.split(/\r\n|\n|\r/);
+  let section='',header=-1,written=false;
+  const result=lines.flatMap((line,index)=>{
+    const found=line.replace(/^\uFEFF/,'').match(/^\s*\[([^\]]+)\]\s*(?:[;#].*)?$/);
+    if(found){section=found[1].trim().toLowerCase();if(section==='general'&&header<0)header=index;return [line];}
+    if(section!=='general'||!/^\s*EnableReplayApi\s*=/i.test(line))return [line];
+    if(written)return [];
+    written=true;return ['EnableReplayApi=1'];
+  });
+  if(!written&&header>=0)result.splice(header+1,0,'EnableReplayApi=1');
+  else if(!written)result.unshift('[General]','EnableReplayApi=1','');
+  return result.join(newline);
+}
+export async function enableReplayApi(file:string):Promise<{changed:boolean;path:string;backup?:string}>{
+  const original=await readFile(file),{text,encoding}=decodeConfig(original);
+  if(replayEnabled(text)===true)return {changed:false,path:file};
+  const next=withReplayEnabled(text);
+  const body=encoding==='utf8'?Buffer.from(next,'utf8'):Buffer.from('\uFEFF'+next,'utf16le');
+  if(encoding==='utf16be')body.swap16();
+  const backup=`${file}.guanlan-backup`,pending=`${file}.guanlan-tmp`;
+  // The first backup is the player's own configuration; later runs must not replace it.
+  await copyFile(file,backup,constants.COPYFILE_EXCL).catch(error=>{if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;});
+  await writeFile(pending,body);await rename(pending,file);
+  return {changed:true,path:file,backup};
+}
 export async function currentGameProcess():Promise<GameProcess|undefined>{
   if(process.platform!=='win32')return undefined;
   try{
@@ -36,7 +70,7 @@ export async function currentGameProcess():Promise<GameProcess|undefined>{
 export async function findReplayConfig(gamePath:string,gameProcess?:GameProcess):Promise<ReplayConfig|undefined>{
   const directories=[...(gameProcess?[path.dirname(gameProcess.executablePath)]:[]),...(gamePath?[gamePath]:[])];
   const candidates=[...new Set(directories.flatMap(directory=>[path.join(directory,'Config','game.cfg'),path.join(directory,'Game','Config','game.cfg'),...(['game','leagueclient'].includes(path.basename(directory).toLowerCase())?[path.join(path.dirname(directory),'Game','Config','game.cfg'),path.join(path.dirname(directory),'Config','game.cfg')]:[])]))];
-  for(const file of candidates)try{const [buffer,info]=await Promise.all([readFile(file),stat(file)]);let source:string;if(buffer[0]===0xff&&buffer[1]===0xfe)source=buffer.subarray(2).toString('utf16le');else if(buffer[0]===0xfe&&buffer[1]===0xff)source=Buffer.from(buffer.subarray(2)).swap16().toString('utf16le');else source=buffer.toString('utf8');return {path:file,enabled:replayEnabled(source),modifiedAt:info.mtime.toISOString()};}catch{/* Try only the configured installation or the running game's installation. */}
+  for(const file of candidates)try{const [buffer,info]=await Promise.all([readFile(file),stat(file)]);const source=decodeConfig(buffer).text;return {path:file,enabled:replayEnabled(source),modifiedAt:info.mtime.toISOString()};}catch{/* Try only the configured installation or the running game's installation. */}
   return undefined;
 }
 export function validPlayback(value:unknown):value is NonNullable<ReplayDiagnostics['playback']>{const data=object(value);return !!data&&typeof data.paused==='boolean'&&typeof data.time==='number'&&Number.isFinite(data.time)&&data.time>=0&&typeof data.speed==='number'&&Number.isFinite(data.speed)&&data.speed>=0;}

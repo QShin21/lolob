@@ -81,14 +81,28 @@ export function DraftAssignments(ctx: StateContext) {
   const duplicate =
     new Set(locked.map((a) => a.championId)).size !== locked.length ||
     new Set(locked.map((a) => `${a.team}:${a.role}`)).size !== locked.length;
-  const save = async () => {
+  // Rows that already name a picked champion and a free lane need no individual decision.
+  const claimed = new Set(locked.flatMap((a) => [a.championId, `${a.team}:${a.role}`]));
+  const matched = assignments.filter((a) => {
+    const lane = `${a.team}:${a.role}`;
+    return !a.locked && state.draft[`${a.team}Picks`].includes(a.championId) && !!a.championId && lanes.includes(a.role)
+      && !claimed.has(a.championId) && !claimed.has(lane)
+      && assignments.filter((other) => !other.locked && (other.championId === a.championId || `${other.team}:${other.role}` === lane)).length === 1;
+  });
+  const confirmMatched = () => {
+    const next = assignments.map((a) => (matched.includes(a) ? { ...a, locked: true } : a));
+    setAssignments(next);
+    setDirty(true);
+    void save(next.filter((a) => a.locked), true);
+  };
+  const save = async (list = locked, changed = dirty) => {
     if (
       active.current ||
       !permitted ||
       conflict ||
       invalid ||
       duplicate ||
-      !dirty
+      !changed
     )
       return;
     active.current = true;
@@ -98,7 +112,7 @@ export function DraftAssignments(ctx: StateContext) {
       await send({
         type: "production",
         expectedConfigVersion: baseVersion,
-        command: { op: "assign", assignments: locked },
+        command: { op: "assign", assignments: list },
       });
       setDirty(false);
       notify("已确认归属保存到待播，未确认项仍待核对", "success");
@@ -120,6 +134,11 @@ export function DraftAssignments(ctx: StateContext) {
           </p>
         </div>
         <span>{locked.length} 人已勾选</span>
+        {matched.length > 0 && (
+          <button className="bp-button button primary" disabled={!permitted || busy || conflict || invalid || duplicate} onClick={confirmMatched}>
+            确认全部匹配的 {matched.length} 人
+          </button>
+        )}
       </div>
       <div className="bp-panel-body">
       {!assignments.length ? (

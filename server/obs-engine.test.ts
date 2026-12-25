@@ -173,6 +173,11 @@ test('automatic scene setup creates exact LoL capture, muted microphone and HUD 
   assert.ok(!obs.requests.some(request => request.type === 'CreateInput'));
   assert.ok(obs.requests.some(request => request.type === 'SetSceneItemEnabled' && request.data.sceneItemEnabled));
   assert.ok(obs.requests.some(request => request.type === 'SetInputMute' && request.data.inputName === mic && !request.data.inputMuted));
+  // After a crash the microphone stays closed although the saved selection has it on.
+  const sources = engine as unknown as { micHeld: boolean; configureSources(input: unknown): Promise<unknown> };
+  obs.requests = []; sources.micHeld = true; await sources.configureSources({}); sources.micHeld = false;
+  assert.deepEqual(obs.requests.filter(request => request.type === 'SetInputMute' && request.data.inputName === mic).map(request => request.data.inputMuted), [true]);
+  assert.equal((await engine.status()).selection.micEnabled, true);
 });
 
 test('setup refuses active or unconfirmed outputs and invalid primitive selections before mutation', async t => {

@@ -71,7 +71,7 @@ export function TakeControl({
           active.current = true;
           setBusy(true);
           try {
-            await send({ type: "take", ...(scene ? { scene } : {}) });
+            await send({ type: "take", scene: scene ?? state.previewScene });
           } catch {
             /* central notification */
           } finally {

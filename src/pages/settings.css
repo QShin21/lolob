@@ -15,6 +15,9 @@
 
 .settings-directory nav { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 8px 8px; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px; }
 .settings-directory-group { display: flex; flex-direction: column; gap: 1px; }
+.settings-directory-more { display: flex; align-items: center; gap: 8px; flex: none; min-height: 34px; margin-top: 6px; padding: 0 10px; border-radius: var(--gl-r-control); color: var(--gl-text-2); font-size: var(--gl-fs-sm); }
+.settings-directory-more:hover:not(:disabled) { background: var(--gl-control); color: var(--gl-text); }
+.settings-directory-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .settings-directory-group h2 { padding: 14px 10px 4px; color: var(--gl-text-3); font-size: var(--gl-fs-xs); font-weight: 500; line-height: 1.5; }
 .settings-directory-group > button {
   display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: var(--gl-r-control);
@@ -194,7 +197,7 @@
 .settings-network-heading strong { font-size: var(--gl-fs-md); font-weight: 600; }
 .settings-network-heading > span { display: inline-flex; align-items: center; min-height: 20px; margin-left: 2px; padding: 0 7px; border-radius: var(--gl-r-chip); background: var(--gl-control); color: var(--gl-text-2); font-size: var(--gl-fs-xs); font-weight: 500; }
 .settings-network-heading > span[data-state="enabled"] { background: var(--gl-pvw-wash); color: var(--gl-pvw); }
-.settings-network-heading > .button { margin-left: auto; }
+.settings-network-heading > span + .button { margin-left: auto; }
 .settings-lan-list { display: grid; }
 .settings-lan-list > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; }
 .settings-lan-list > div + div { border-top: 1px solid var(--gl-line); }

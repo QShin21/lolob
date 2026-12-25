@@ -21,12 +21,25 @@ type Guide = {
 };
 const guides: Guide[] = [
   {
+    id: "quick",
+    group: "准备",
+    title: "第一次使用，从哪里开始",
+    summary: "跟着导播台顶部的下一步",
+    steps: [
+      "导播台顶部每次只提示一件事，点它旁边的按钮即可。填写两个队名开赛，看一眼预监后切入节目，再去开播。",
+      "引擎、游戏采集、HUD 和数据连接自动完成。第一次进游戏时选择蓝色方是哪一队，双方十名选手随即登记，之后换边自动识别。",
+      "自动导播默认只准备预监。选择“全自动”后，BP、阵容、对局和赛后画面自动切入；人工切换过的阶段不再自动切换。开始和停止直播始终由人工操作。",
+    ],
+    page: "studio",
+    action: "打开导播台",
+  },
+  {
     id: "prepare",
     group: "准备",
     title: "准备一场比赛",
     summary: "战队、名单、赛程与素材",
     steps: [
-      "在赛事与素材维护战队名称、选手播出名和游戏账号；队伍与选手身份保留在资料中。",
+      "临时开赛使用导播台的“快速开赛”。需要完整资料时，在赛事与素材维护战队名称、选手播出名和游戏账号。",
       "保存赛程后核对双方、比分与已有系列赛记录，再按住载入比赛。载入只更新准备区。",
       "在连接与输出检查数据、画面和声音。返回导播台选择 PVW，核对后 TAKE。",
     ],
@@ -222,7 +235,7 @@ export function Help({
           {window.riftcastDesktop ? "桌面窗口" : "浏览器窗口"} ·{" "}
           {"本地实况"}
         </span>
-        <div className="help-operation-links"><button className="button" onClick={()=>openAppOperation('guide')}>重新打开首次引导</button><button className="button" onClick={()=>openAppOperation('update')}>应用版本与下载</button><button className="button" onClick={()=>openAppOperation('report')}>本机故障报告</button></div>
+        <div className="help-operation-links"><button className="button" onClick={()=>openAppOperation('guide')}>打开开播准备</button><button className="button" onClick={()=>openAppOperation('update')}>应用版本与下载</button><button className="button" onClick={()=>openAppOperation('report')}>本机故障报告</button></div>
       </header>
       <div className="guide-stage">
         <aside className="guide-directory gl-panel">

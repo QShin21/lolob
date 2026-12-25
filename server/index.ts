@@ -21,6 +21,7 @@ import express from 'express';
 import multer from 'multer';
 import { WebSocketServer, WebSocket } from 'ws';
 import http from 'node:http';
+import type { Duplex } from 'node:stream';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
@@ -28,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import type { BroadcastState, Recording } from '../shared/types';
 import { Adapters, ChampionCatalog, localJson } from './adapters';
 import { applyAction, createSeed, csvRecording, normalizeSavedState, publicState, record, resetRuntimeState, snapshotRecording, ValidationError, scenes } from './state';
-import { inspectImage, isLoopback, lanAddresses, validHost, validOrigin, validToken } from './security';
+import { cookieValue, inspectImage, isLoopback, lanAddresses, validHost, validOrigin, validToken } from './security';
 import { EconomyBridge } from './economy';
 import { closeSpectatorOcrWorker } from './spectator-ocr-worker';
 import { tickPlayerFeeds } from '../shared/player-feeds';
@@ -44,12 +45,14 @@ import { resourceInventory } from './resource-inventory';
 import { version as appVersion } from '../package.json';
 import { TeamCollaboration } from './collaboration';
 import { TEAM_SCENES } from '../shared/collaboration';
+import { AUTOMATION_DEFAULT, AutoDirector, automation, directorTarget } from '../shared/automation';
+import { AutoChecks } from './auto-checks';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const dataDir=process.env.RIFTCAST_DATA_DIR?path.resolve(process.env.RIFTCAST_DATA_DIR):path.join(root,'data');
 const uploadDir=path.join(dataDir,'uploads');const stateFile=path.join(dataDir,'state.json');
 const port=Number(process.env.PORT??3888);if(!Number.isInteger(port)||port<1||port>65535)throw new Error('PORT 需为有效端口');
-const lan=process.env.ENABLE_LAN==='1';const controlToken=randomBytes(18).toString('base64url');
+const lanByEnvironment=process.env.ENABLE_LAN==='1';let lan=lanByEnvironment;const networkFile=path.join(dataDir,'network.json');const controlToken=randomBytes(18).toString('base64url');
 await mkdir(uploadDir,{recursive:true});
 let state=createSeed();
 try{const saved=JSON.parse(await readFile(stateFile,'utf8'))as BroadcastState;if(saved&&saved.match&&saved.overlay&&saved.settings&&Array.isArray(saved.players)&&Array.isArray(saved.teams)&&['demo','live'].includes(saved.mode))state=normalizeSavedState(saved);}catch{/* first run waits for local client samples */}
@@ -61,6 +64,8 @@ for(const overlay of [state.overlay,state.production?.program?.overlay,state.pro
   catch{stylePacks.warnings.push(`已保存的风格包暂不可用，已回退到${BUILTIN_STYLE_REF.name}`);overlay.stylePack={...BUILTIN_STYLE_REF};}
 }
 resetRuntimeState(state);
+// Settings nobody has decided yet follow the recommendation; an explicit choice always stands.
+{const production=ensureProduction(state);production.automation??={...AUTOMATION_DEFAULT};production.autoSides??=true;}
 delete ensureProduction(state).control;
 const seats=new ControlSeats();
 const integrations=new IntegrationHub(dataDir,()=>state);await integrations.initialize();
@@ -93,6 +98,7 @@ const monitorStream=new ObsPreviewStream(kind=>adapters.obsEngineLiveFrame(kind)
 const nativeHud=new NativeHudController(()=>programState(state),commit,localJson);
 function connectGameSources(){if(process.env.RIFTCAST_AUTO_CONNECT==='0')return;void Promise.allSettled((['lcu','live','replay']as const).map(target=>adapters.connect(target)));}
 app.disable('x-powered-by');
+const readCookie='guanlan-lan-read';
 app.use((req,res,next)=>{
   if (req.path.toLowerCase().startsWith('/api/remote')) res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
@@ -101,6 +107,11 @@ app.use((req,res,next)=>{
   const externalData=['/api/integrations/data','/api/integrations/stream','/riftcast-client.js'].includes(req.path)&&['GET','OPTIONS'].includes(req.method)&&integrations.allowsOrigin(req.headers.origin);
   if(externalData){res.setHeader('Access-Control-Allow-Origin',String(req.headers.origin));res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','GET, OPTIONS');if(req.method==='OPTIONS'){res.status(204).end();return;}}
   if(!externalData&&!validOrigin(req.headers.origin,port,lan)){res.status(403).json({error:'请求来源不在允许列表中'});return;}
+  if(['GET','HEAD'].includes(req.method)&&!externalData&&!isLoopback(req.socket.remoteAddress)&&/^\/api\//i.test(req.path)&&req.path!=='/api/health'){
+    // Pictures and download links cannot carry a header, so a paired browser keeps a cookie that only opens reads.
+    if(validToken(req.headers['x-control-token']??req.query.token,controlToken))res.setHeader('Set-Cookie',`${readCookie}=${controlToken}; Path=/api; HttpOnly; SameSite=Strict`);
+    else if(!validToken(cookieValue(req.headers.cookie,readCookie),controlToken)){res.status(401).json({error:'请使用主控电脑提供的协作链接打开'});return;}
+  }
   if(!['GET','HEAD','OPTIONS'].includes(req.method)&&!isLoopback(req.socket.remoteAddress)&&!validToken(req.headers['x-control-token']??req.query.token,controlToken)){res.status(401).json({error:'需要手机控制配对令牌'});return;}
   if(!['GET','HEAD','OPTIONS'].includes(req.method)&&!isLoopback(req.socket.remoteAddress)&&req.path!=='/api/control/seat'&&!seats.resolve(req.headers['x-seat-token'])){res.status(403).json({error:'请先连接已授权的操作席位'});return;}
   next();
@@ -182,6 +193,40 @@ function tickAutomaticTransitions(){
   }).catch(error=>{ensureProduction(state).alerts??=[];ensureProduction(state).alerts!.push({id:randomUUID(),text:error instanceof Error?error.message:'事件转场失败',category:'transition',at:new Date().toISOString()});broadcast();}).finally(()=>{automaticTransitionBusy=false;});
   actionQueue=run;
 }
+const autoDirector=new AutoDirector(),autoChecks=new AutoChecks();let recordingFree:number|undefined,recordingFreeAt=0,autoDirectorBusy=false;
+/** Follows the stage of the match. Streaming itself is never started or stopped from here. */
+function tickAutoDirector(){
+  const step=autoDirectorBusy?null:autoDirector.observe(state);
+  if(!step)return;
+  autoDirectorBusy=true;
+  void enqueue(async()=>{
+    // A person may have acted, or the match may have moved on, while this waited its turn.
+    if(directorTarget(state)?.key!==step.key||automation(state).director==='off')return;
+    if(step.action==='prepare'){commit(s=>{s.previewScene=step.scene;audit(s,'auto-prepare','自动导播',step.label);});return;}
+    if(automation(state).director!=='take'||state.connections.obs.status!=='connected'||state.previewScene!==step.scene||state.production?.pause||state.production?.playingClipId)return;
+    const candidate=applyAction(state,{type:'take',scene:step.scene}),entry=ensureProduction(candidate).audit.at(-1);
+    if(entry){entry.actor='自动导播';entry.reason=step.label;}
+    await applyProgramme(candidate,state.broadcastTransitions?.default);await persist();void nativeHud.tick(true);
+  }).catch(error=>{commit(s=>{const p=ensureProduction(s);(p.alerts??=[]).push({id:randomUUID(),text:`自动导播未能切入：${error instanceof Error?error.message:'请手动切入节目'}`,category:'transition',at:new Date().toISOString()});});}).finally(()=>{autoDirectorBusy=false;});
+}
+async function tickAutoChecks(){
+  if(state.connections.obs.status!=='connected')recordingFree=undefined;
+  else if(Date.now()-recordingFreeAt>15000){recordingFreeAt=Date.now();recordingFree=await adapters.recordingFreeBytes();}
+  if(autoChecks.apply(state,recordingFree)){state.revision++;broadcast();}
+}
+const lanServers=new Map<string,http.Server>();
+/** One listener per LAN address, so collaboration can be switched without restarting the broadcast. */
+async function syncLan(){
+  if(lanByEnvironment)return;
+  const wanted=new Set(lan?lanAddresses():[]);
+  for(const [address,listener]of lanServers)if(!wanted.has(address)){lanServers.delete(address);listener.close();listener.closeAllConnections();}
+  await Promise.all([...wanted].filter(address=>!lanServers.has(address)).map(address=>new Promise<void>(resolve=>{
+    const listener=http.createServer(app);listener.on('upgrade',upgrade);
+    listener.once('error',()=>{lanServers.delete(address);resolve();});
+    lanServers.set(address,listener);listener.listen(port,address,()=>resolve());
+  })));
+  if(!lan)for(const socket of lanSockets)socket.terminate();
+}
 app.get('/api/transitions',(_req,res)=>res.json({settings:state.broadcastTransitions??defaultTransitionSettings(),receipt:state.transitionReceipt}));
 app.post('/api/transitions',async(req,res,next)=>{
   const run=actionQueue.catch(()=>{}).then(async()=>{
@@ -234,6 +279,7 @@ async function runAction(input: unknown, principal: RemotePrincipal | { req: exp
     if(local && !isLoopback(local.req.socket.remoteAddress)&&type==='set-settings')throw new ValidationError('连接设置仅支持在导播主机修改');
     const previousDynamic=state.production?.dynamicPreview,previousMode=state.mode,previousProgramScene=state.programScene;
     const applies=type==='take'||type==='production'&&command?.op==='immediate';
+    if(applies||type==='preview-scene')autoDirector.touched();
     if(applies&&state.connections.obs.status!=='connected')throw new ValidationError('请先连接 OBS，再核对预监后切入');
     let installedStyle;
     if(type==='set-style-pack'){try{const pack=stylePacks.get({id:String(action.id),revision:String(action.revision),name:'lookup'});installedStyle={id:pack.id,revision:pack.revision,name:pack.name};}catch(e){throw new ValidationError(e instanceof Error?e.message:'风格包不可用');}}
@@ -265,6 +311,7 @@ app.get('/api/replay/director',async(_req,res)=>{res.setHeader('Cache-Control','
 app.post('/api/replay/director',async(req,res)=>res.json(await adapters.controlReplayDirector(req.body)));
 app.post('/api/replay',async(req,res)=>res.json(await adapters.replay(req.body)));
 app.get('/api/replay/diagnostics',async(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json(await adapters.replayDiagnostics());});
+app.post('/api/replay/enable',async(req,res)=>{if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'回放接口仅支持在导播主机启用'});return;}res.json(await adapters.enableReplay());});
 app.post('/api/replay/hud',async(req,res)=>{if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'原生 HUD 控制仅支持在导播主机应用'});return;}await nativeHud.tick(true);res.json(state.nativeHudStatus);});
 app.get('/api/economy/status',(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json(economy.status());});
 app.use('/api/economy', (req,res,next)=>{if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'观战经济采集仅支持在导播主机配置'});return;}next();});
@@ -275,6 +322,7 @@ app.post('/api/economy/calibrate',async(req,res)=>{const body=record(req.body??{
 app.get('/api/obs/custom-sources',async(req,res)=>{res.setHeader('Cache-Control','no-store');if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'应用窗口仅支持在导播主机读取'});return;}res.json(await adapters.customSourceChoices());});
 app.get('/api/obs/scenes',async(_req,res)=>res.json(await adapters.obsScenes()));
 app.post('/api/obs/scene',async(req,res)=>res.json(await adapters.obsScene(req.body)));
+app.get('/api/obs/stream/destination',async(req,res)=>{res.setHeader('Cache-Control','no-store');if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'推流配置仅支持在导播主机查看'});return;}res.json(await adapters.obsSavedDestination());});
 app.get('/api/obs/stream/status',async(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json(await adapters.obsStreamStatus());});
 app.post('/api/obs/stream/settings',async(req,res)=>{res.setHeader('Cache-Control','no-store');if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'推流配置仅支持在导播主机修改'});return;}res.json(await adapters.obsStreamSettings(req.body));});
 app.post('/api/obs/hud',async(req,res)=>{if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'OBS 来源仅支持在导播主机添加'});return;}res.json(await adapters.obsHud(req.body,`http://127.0.0.1:${port}/overlay`));});
@@ -312,7 +360,15 @@ mountResourceMaintenanceRoutes(app,{cache:resources,authorize:req=>{if(!isLoopba
 app.get('/api/resources/inventory',async(_req,res)=>res.json(await resourceInventory(root,dataDir,state)));
 app.get('/api/resources/asset',async(req,res)=>{const resource=await resources.read(req.query.url,process.env.RIFTCAST_OFFLINE==='1');res.setHeader('Cache-Control','public, max-age=31536000, immutable');res.type(resource.type).send(resource.bytes);});
 app.post('/api/resources/cache',async(req,res)=>{seats.authorize(req.headers['x-seat-token'],'output');if(!isLoopback(req.socket.remoteAddress))throw new ValidationError('素材准备仅支持主机维护');if(state.connections.obs.status==='connected'){const output=await adapters.obsEngineStatus();if(output.streamActive||output.recordActive||output.virtualCamActive===true)throw new ValidationError('离线素材更新请安排在停播窗口');}seats.authorize(req.headers['x-seat-token'],'output');res.json(await resources.prepare(String(record(req.body).version)));});
-app.get('/api/network',(req,res)=>{res.setHeader('Cache-Control','no-store');res.json({enabled:lan,urls:lan?lanAddresses().map(address=>`http://${address}:${port}/remote`):[],...(isLoopback(req.socket.remoteAddress)?{controlToken}:{}),message:lan?'手机与主机需连接同一局域网':'以 ENABLE_LAN=1 启动服务后可开启手机控制'});});
+function networkInfo(req:express.Request){const addresses=lanByEnvironment?lanAddresses():[...lanServers.keys()];return {enabled:lan,fixed:lanByEnvironment,urls:lan?addresses.map(address=>`http://${address}:${port}/remote`):[],...(isLoopback(req.socket.remoteAddress)?{controlToken}:{}),message:lan?'手机与主机需连接同一局域网':'在主机开启局域网协作后，手机可用邀请链接加入'};}
+app.get('/api/network',async(req,res)=>{res.setHeader('Cache-Control','no-store');await syncLan();res.json(networkInfo(req));});
+app.post('/api/network',async(req,res)=>{
+  if(!isLoopback(req.socket.remoteAddress))throw new ValidationError('局域网协作请在导播主机开启或关闭');
+  const enabled=record(req.body).enabled;if(typeof enabled!=='boolean')throw new ValidationError('需要布尔值');
+  if(lanByEnvironment)throw new ValidationError('局域网协作由启动参数 ENABLE_LAN 固定开启');
+  lan=enabled;await writeFile(`${networkFile}.tmp`,JSON.stringify({lan}),'utf8');await rename(`${networkFile}.tmp`,networkFile);
+  await syncLan();res.setHeader('Cache-Control','no-store');res.json(networkInfo(req));
+});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1,fields:4},fileFilter:(_req,file,cb)=>{if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.mimetype)){cb(new ValidationError('仅支持 PNG、JPEG、WebP、GIF 图片'));return;}cb(null,true);}});
 app.post('/api/assets',upload.single('file'),async(req,res)=>{if(!req.file)throw new ValidationError('请选择图片文件');const info=inspectImage(req.file.buffer);if(req.file.mimetype!==info.mime)throw new ValidationError('图片签名与文件类型不符');const id=randomUUID();const file=`${id}.${info.extension}`;await writeFile(path.join(uploadDir,file),req.file.buffer);const asset={id,name:path.basename(req.file.originalname.replaceAll('\\','/')).slice(0,100),url:`/uploads/${file}`,type:info.mime,width:info.width,height:info.height,category:['logo','player','sponsor','other'].includes(req.body.category)?req.body.category:'other',createdAt:new Date().toISOString()};commit(s=>{s.assets.unshift(asset);s.assets=s.assets.slice(0,1000);});res.status(201).json(asset);});
 app.use('/uploads',express.static(uploadDir,{index:false,dotfiles:'deny',maxAge:'1d',setHeaders:res=>res.setHeader('Content-Security-Policy',"default-src 'none'")}));
@@ -351,7 +407,9 @@ app.use('/api',(_req,res)=>res.status(404).json({error:'接口不存在'}));
 app.use(express.static(path.join(root,'dist'),{index:false}));
 app.get(/.*/,(_req,res)=>res.sendFile('index.html',{root:path.join(root,'dist')},error=>{if(error&&!res.headersSent)res.status(503).type('text').send('前端尚未构建。请执行 npm run build，或使用 npm run dev 开发模式。');}));
 app.use((error:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{const bad=error instanceof ValidationError||error instanceof SyntaxError||error instanceof multer.MulterError;res.status(bad?400:503).json({error:error instanceof Error?error.message:'本地服务操作失败'});});
-server.on('upgrade',(req,socket,head)=>{
+const lanSockets=new Set<WebSocket>();
+server.on('upgrade',upgrade);
+function upgrade(req:http.IncomingMessage,socket:Duplex,head:Buffer){
   const url=new URL(req.url??'/','http://127.0.0.1');
   if(shuttingDown||!validHost(req.headers.host,port,lan)||!validOrigin(req.headers.origin,port,lan)){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
   if(url.pathname.startsWith('/ws/remote-') && remote){remote.upgrade(url,req,socket,head);return;}
@@ -363,15 +421,15 @@ server.on('upgrade',(req,socket,head)=>{
   }
   if(url.pathname!=='/ws'||(!isLoopback(req.socket.remoteAddress)&&!validToken(url.searchParams.get('token'),controlToken))){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
   wss.handleUpgrade(req,socket,head,ws=>{wss.emit('connection',ws,req);});
-});
-wss.on('connection',ws=>{ws.send(JSON.stringify(publicState(state)));ws.on('error',()=>{});});
-const heartbeat=setInterval(()=>{tickAutomaticTransitions();integrations.observe();void integrations.flush();void nativeHud.tick();void adapters.productionTick().catch(()=>{});const p=ensureProduction(state);if(p.application?.status!=='requested'&&!automaticTransitionBusy&&p.analysisEndsAt&&Date.now()>=p.analysisEndsAt){delete p.analysisEndsAt;state.programScene='live';void adapters.productionApply().catch(()=>{});state.revision++;broadcast();}},1000);
+}
+wss.on('connection',(ws,req:http.IncomingMessage)=>{if(!isLoopback(req.socket.remoteAddress)){lanSockets.add(ws);ws.on('close',()=>lanSockets.delete(ws));}ws.send(JSON.stringify(publicState(state)));ws.on('error',()=>{});});
+const heartbeat=setInterval(()=>{tickAutomaticTransitions();tickAutoDirector();void tickAutoChecks().catch(()=>{});integrations.observe();void integrations.flush();void nativeHud.tick();void adapters.productionTick().catch(()=>{});const p=ensureProduction(state);if(p.application?.status!=='requested'&&!automaticTransitionBusy&&p.analysisEndsAt&&Date.now()>=p.analysisEndsAt){delete p.analysisEndsAt;state.programScene='live';void adapters.productionApply().catch(()=>{});state.revision++;broadcast();}},1000);
 const feedRotation=setInterval(()=>{if(tickPlayerFeeds(state)){state.revision++;broadcast();}},100);
 const ocrPoll=setInterval(()=>{if(!currentGameResult(state))void economy.poll();},100);
 const pollClients=clientPollScheduler(()=>{void adapters.poll();});
 const poll=setInterval(()=>pollClients(Date.now(),state.settings.pollInterval),25);
-server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>{console.log(`观澜本地服务：http://127.0.0.1:${port}${lan?' · 局域网控制已启用':''}`);if(state.mode==='live')connectGameSources();if(process.env.RIFTCAST_OBS_AUTOSTART==='1')void adapters.obsEngineStatus().then(status=>status.mode==='embedded'?adapters.obsEngineStart():undefined).catch(()=>{/* Failure is displayed in the engine panel without blocking the director. */});});
+server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>{console.log(`观澜本地服务：http://127.0.0.1:${port}${lan?' · 局域网控制已启用':''}`);if(!lanByEnvironment)void readFile(networkFile,'utf8').then(value=>{lan=JSON.parse(value).lan===true;return syncLan();}).catch(()=>{/* Collaboration stays local until someone turns it on. */});if(state.mode==='live')connectGameSources();if(process.env.RIFTCAST_OBS_AUTOSTART==='1')void adapters.obsEngineStatus().then(status=>status.mode==='embedded'?adapters.obsEngineStart():undefined).catch(()=>{/* Failure is displayed in the engine panel without blocking the director. */});});
 server.on('error',error=>{void remote?.shutdown();console.error('本地服务启动失败：',error.message);process.exitCode=1;clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();void closeSpectatorOcrWorker();});
-async function shutdown(){if(shuttingDown)return;shuttingDown=true;await remote?.shutdown();await collaboration.close();integrations.close();twitchAudience.disconnect();await cinematicEngine.close();clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();if(writeTimer)clearTimeout(writeTimer);monitorStream.close();monitorWss.close();let exitCode=0;await closeSpectatorOcrWorker();await nativeHud.close();try{await adapters.close();}catch{console.error('内置输出引擎未能正常关闭，请在引擎窗口确认输出已停止。');exitCode=1;}wss.close();server.close();try{await persist();}catch{console.error('退出保存失败，请保留数据目录并检查磁盘。');exitCode=1;}process.exit(exitCode);}
+async function shutdown(){if(shuttingDown)return;shuttingDown=true;await remote?.shutdown();await collaboration.close();integrations.close();twitchAudience.disconnect();await cinematicEngine.close();clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();if(writeTimer)clearTimeout(writeTimer);monitorStream.close();monitorWss.close();for(const listener of lanServers.values()){listener.close();listener.closeAllConnections();}let exitCode=0;await closeSpectatorOcrWorker();await nativeHud.close();try{await adapters.close();}catch{console.error('内置输出引擎未能正常关闭，请在引擎窗口确认输出已停止。');exitCode=1;}wss.close();server.close();try{await persist();}catch{console.error('退出保存失败，请保留数据目录并检查磁盘。');exitCode=1;}process.exit(exitCode);}
 process.on('SIGINT',()=>{void shutdown();});process.on('SIGTERM',()=>{void shutdown();});
 process.on('message',(message:unknown)=>{if(message==='riftcast-shutdown'||(message!==null&&typeof message==='object'&&!Array.isArray(message)&&(message as {type?:unknown}).type==='riftcast-shutdown'))void shutdown();});

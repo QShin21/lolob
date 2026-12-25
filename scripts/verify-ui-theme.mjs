@@ -1,5 +1,6 @@
 const { createFixture: createSeed } = await tsImport('../server/test-support/fixture.ts', import.meta.url);
 // Browser verification uses an isolated demo service and never opens operator data or OBS.
+import { openSettingsTab } from './settings-tab.mjs';
 import { browserExecutable } from './browser-executable.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -50,7 +51,7 @@ const ready = async page => {
 };
 const appearance = async page => {
   await page.locator('.control-rail').getByRole('button', { name: '连接与输出', exact: true }).click();
-  await page.getByRole('tab', { name: /工作台外观/ }).click();
+  await openSettingsTab(page, /工作台外观/);
   await page.getByRole('heading', { name: '系统外观', exact: true }).waitFor();
 };
 const selectTheme = async (page, value) => {

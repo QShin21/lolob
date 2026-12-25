@@ -85,6 +85,9 @@
 .patchbay-route-line[data-live="true"] .patchbay-route-node[data-role="device"] > small { color: var(--gl-pgm); }
 
 /* ── Prerequisites ──────────────────────────────────────────────────────── */
+.patchbay-one-step { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.patchbay-one-step > span { flex: 1 1 300px; color: var(--gl-text-2); font-size: var(--gl-fs-sm); line-height: 1.55; }
+.patchbay-credentials > p.patchbay-saved { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; color: var(--gl-text); font-size: var(--gl-fs-sm); }
 .patchbay-credentials { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--gl-line); }
 .patchbay-credentials-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .patchbay-credentials-heading > span { color: var(--gl-text-3); font-size: var(--gl-fs-xs); }

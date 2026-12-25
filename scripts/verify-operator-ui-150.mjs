@@ -52,7 +52,7 @@ const setTheme = async (theme, target = page) => {
   }
   await until(async () => await target.locator('html').getAttribute('data-ui-theme') === theme, `theme ${theme}`);
 };
-const settingsTask = async id => { await page.locator(`#settings-nav-${id}`).click(); await page.locator('.settings-task-scroll').evaluate(el => el.scrollTo(0, 0)); };
+const settingsTask = async id => { if (!await page.locator(`#settings-nav-${id}`).count()) await page.locator('.settings-directory-more').click(); await page.locator(`#settings-nav-${id}`).click(); await page.locator('.settings-task-scroll').evaluate(el => el.scrollTo(0, 0)); };
 const inViewport = async (locator, label, bottom = 0) => {
   const box = await locator.boundingBox(), size = locator.page().viewportSize();
   assert.ok(box && box.x >= -1 && box.y >= -1 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height - bottom + 1, `${label}: outside viewport ${JSON.stringify(box)}`);
@@ -118,7 +118,7 @@ try {
     }
   }
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByRole('button', { name: '跳过引导', exact: true }).click();
+  await page.getByRole('button', { name: '不再提示', exact: true }).click();
   for (const kind of ['program', 'preview']) await page.locator(`.monitor-pane.${kind}`).getByRole('button', { name: '查看场景排版', exact: true }).click();
   for (const theme of ['dark', 'light']) { await setTheme(theme); await shot(`studio-layout-${theme}-1366`); }
   assert.deepEqual((await state()).production.program, initialProgram, 'layout inspection and themes preserve PGM');
@@ -202,7 +202,13 @@ try {
       }
     }
   }
-  await settingsTask('data'); await page.locator('#settings-nav-data').focus(); await page.keyboard.press('End');
+  if (await page.locator('.settings-directory-more').getAttribute('aria-expanded') === 'true') await page.locator('.settings-directory-more').click();
+  await settingsTask('data'); assert.equal(await page.getByRole('tablist', { name: '连接与输出任务' }).getByRole('tab').count(), 4, 'a newcomer sees the four common tasks');
+  for (const [word, id] of [['推流码', 'output'], ['黑屏', 'video'], ['没声音', 'audio'], ['计分板', 'graphics']]) {
+    await page.getByLabel('搜索设置任务', { exact: true }).fill(word); await page.locator(`#settings-nav-${id}`).waitFor();
+  }
+  await page.getByLabel('清空任务搜索', { exact: true }).click(); await page.locator('.settings-directory-more').click();
+  await page.locator('#settings-nav-data').focus(); await page.keyboard.press('End');
   assert.equal(await page.locator('#settings-nav-appearance').evaluate(el => el === document.activeElement), true);
   await inViewport(page.locator('#settings-nav-appearance'), 'keyboard End selected item', 64);
   await page.keyboard.press('Home'); assert.equal(await page.locator('#settings-nav-data').evaluate(el => el === document.activeElement), true);

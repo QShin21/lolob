@@ -6,14 +6,16 @@ import { MonitorPane } from '../components/MonitorPane';
 import { ProductionDesk } from '../components/ProductionDesk';
 import { SceneLibrary } from '../components/SceneLibrary';
 import { StudioDetails } from '../components/StudioDetails';
+import { NextStepBar, type GuideNavigate } from '../components/NextStep';
 const phases: Record<Phase, string> = { pregame: '赛前', draft: 'BP', live: '局内', postgame: '赛后' };
 
-export function Studio(ctx: StateContext & { onSettings: () => void; onDraft: () => void; onRecords: () => void }) {
+export function Studio(ctx: StateContext & { onSettings: () => void; onDraft: () => void; onRecords: () => void; onNavigate: GuideNavigate }) {
   const { state, send, onSettings, onDraft, onRecords } = ctx;
   const [details, setDetails] = useState(false);
   const canDirect = !!ctx.seat && ctx.seat.role === 'director' && ctx.connected !== false && state.production?.control?.owner === ctx.seat.id;
   const selectScene = (scene: Scene) => { void send({ type: 'preview-scene', scene }).catch(() => {}); };
   return <div className="director-workspace">
+    <NextStepBar {...ctx}/>
     <header className="director-toolbar">
       <h1 className="sr-only">导播台</h1>
       <div className="director-phases" aria-label="比赛阶段">{Object.entries(phases).map(([phase, label]) => <button key={phase} disabled={!canDirect} aria-pressed={state.phase === phase} onClick={() => void send({ type: 'set-phase', phase: phase as Phase }).catch(() => {})}>{label}</button>)}</div>

@@ -1,7 +1,7 @@
 /* 观澜 2.1 · studio: the two monitors are the page. Everything else stays quiet around them. */
 
 .director-workspace {
-  display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26cqw, 400px); grid-template-rows: auto minmax(0, 1fr);
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26cqw, 400px); grid-template-rows: auto auto minmax(0, 1fr);
   gap: var(--gl-gap); height: 100%; min-height: 0;
 }
 
@@ -16,7 +16,7 @@
 .director-toolbar-actions { display: flex; gap: 6px; margin-left: auto; }
 
 /* ── Monitors ───────────────────────────────────────────────────────────── */
-.director-vision { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gl-gap); grid-column: 1; grid-row: 2; min-width: 0; min-height: 0; }
+.director-vision { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gl-gap); grid-column: 1; grid-row: 3; min-width: 0; min-height: 0; }
 .director-monitors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; padding: 0 2px; }
 .monitor-pane { display: grid; grid-template-rows: auto auto auto; gap: 6px; min-width: 0; }
 .monitor-label { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; padding-left: 2px; }
@@ -73,8 +73,14 @@
 .custom-delete-prompt small { color: var(--gl-text-2); }
 @container bank (max-width: 820px) { .scene-bank-heading { flex-wrap: wrap; row-gap: 6px; } .scene-bank-heading .task-tabs { order: 5; flex-basis: 100%; overflow: auto; } .scene-bank-heading > .task-tabs + .button { margin-left: auto; } .scene-bank-search { flex: 1 1 120px; } }
 
+/* Short windows keep two full rows of scenes: the monitors give up a little height and the footnote goes. */
+@media (max-height: 800px) and (min-width: 1200px) {
+  .director-monitors { grid-template-columns: repeat(2, minmax(0, calc((100vh - 504px) * 16 / 9))); justify-content: space-evenly; }
+  .scene-bank-note { display: none; }
+}
+
 /* ── Dock: live production tasks ────────────────────────────────────────── */
-.director-tasks { grid-column: 2; grid-row: 1 / span 2; display: flex; min-width: 0; min-height: 0; }
+.director-tasks { grid-column: 2; grid-row: 2 / span 2; display: flex; min-width: 0; min-height: 0; }
 .production-desk { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; border-radius: var(--gl-r-panel); background: var(--gl-panel); overflow: hidden; }
 .production-task-nav { display: flex; align-items: center; gap: 4px; flex: none; padding: 8px 8px 0; }
 .production-task-nav > .task-tabs { flex: 1; min-width: 0; }
@@ -94,8 +100,8 @@
 .production-health { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding-top: 8px; color: var(--gl-text-2); font-size: var(--gl-fs-xs); }
 
 @container body (max-width: 1040px) {
-  .director-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; height: auto; }
-  .director-tasks { grid-column: 1; grid-row: 3; min-height: 420px; }
+  .director-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; height: auto; }
+  .director-tasks { grid-column: 1; grid-row: 4; min-height: 420px; }
   .director-vision { grid-template-rows: auto auto; }
   .scene-bank { min-height: 240px; }
 }

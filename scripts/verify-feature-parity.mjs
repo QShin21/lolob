@@ -1,3 +1,4 @@
+import { openSettingsTab } from './settings-tab.mjs';
 import { browserExecutable } from './browser-executable.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -20,7 +21,7 @@ const state=()=>fetch(base+'/api/state').then(r=>r.json());
 async function start(){service=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:process.cwd(),env:{...await isolatedNativeEnvironment(sandbox),PORT:String(port),RIFTCAST_DATA_DIR:dataDir,RIFTCAST_OBS_AUTOSTART:'0'},windowsHide:true,stdio:['ignore','pipe','pipe','ipc']});service.stdout.on('data',b=>log+=b);service.stderr.on('data',b=>log+=b);for(let i=0;i<120;i++){try{if((await fetch(base+'/api/health')).ok)return;}catch{}if(service.exitCode!==null)throw new Error(log);await new Promise(r=>setTimeout(r,100));}throw new Error(log||'Startup timed out');}
 async function stop(){if(service?.exitCode===null){const exit=once(service,'exit');service.send({type:'riftcast-shutdown'});await exit;}service=undefined;}
 async function post(route,body,token){const response=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json','X-Seat-Token':token??await page.evaluate(()=>sessionStorage.getItem('riftcast-seat-token'))},body:JSON.stringify(body)});return {status:response.status,body:await response.json()};}
-async function panel(name){await page.getByRole('button',{name:'连接与输出',exact:true}).click();await page.getByRole('tab',{name,exact:true}).click();}
+async function panel(name){await page.getByRole('button',{name:'连接与输出',exact:true}).click();await openSettingsTab(page,name);}
 try{
   const fixture=createFixture();finalizeGame(fixture,{source:'manual',winner:'blue',terminal:true});await writeFile(path.join(dataDir,'state.json'),JSON.stringify(fixture));await start();
   browser=await chromium.launch({ headless:true, ...browserExecutable({ channel: process.env.RIFTCAST_BROWSER_CHANNEL||'msedge' }) });const context=await browser.newContext({viewport:{width:1600,height:1000}});await nativeRequestGuard(blocked).attach(context);page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);await page.waitForFunction(()=>!!sessionStorage.getItem('riftcast-seat-token'));
