@@ -45,7 +45,8 @@ public sealed class RiftCastObserverReader : IDisposable {
     }
     static Layout SelectLayout(string hash) {
         if(hash=="EE3C887B4579AEAB12CA77B2A43CC1CC3411A8AA30BC43D2DFEA856F6CE497C8")return new Layout();
-        bool patch848=hash=="970D2B6BCE9E10B697877500B15BD86A2ABEB1BC7156B0EEC07D77E752BFCD78";
+        bool patch848=hash=="D41F64380883456E42D6245F417BFA9B36EB5DFDC256F65FAE85C9A9F3A33AB5" ||
+                      hash=="970D2B6BCE9E10B697877500B15BD86A2ABEB1BC7156B0EEC07D77E752BFCD78";
         if(patch848||hash=="D47821F560DC6C217695A62CC542C79FE9E54DE44634C0264DF2302AAAAFB0B8")return new Layout {
             Profile=patch848?"cn-16.24.848.5056":"cn-16.24.847.6386", DecodeExpiry=DecodeBuffExpiry1624, BuffStacks=0x38, BuffName=0x60,
             SpellReadyAt=0x38, SpellDuration=0x7c,

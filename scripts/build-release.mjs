@@ -84,8 +84,8 @@ for (const pack of BUILTIN_RUNTIME_STYLES) await writeFile(path.join(output, `Gu
 run(path.join(root,'scripts/export-draft-art.mjs'),[output]);
 await (await import('./build-relay.mjs')).buildRelay(output, pkg.version);
 const manualAsset = `GuanLan-${pkg.version}-User-Manual.pdf`;
-// 2.1.1 changes the spectator reader only. Ship the reviewed 2.1.0 PDF byte for byte.
-const manualVersion = pkg.version === '2.1.1' ? '2.1.0' : pkg.version;
+// Reader-only updates reuse the reviewed PDF byte for byte.
+const manualVersion = pkg.version === '2.1.1' ? '2.1.0' : pkg.version === '2.4.1' ? '2.4.0' : pkg.version;
 await copyFile(path.join(root, 'docs', `user-manual-${manualVersion}`, `观澜-${manualVersion}-用户使用手册.pdf`), path.join(output, manualAsset));
 const artifacts = [];
 for (const name of (await readdir(output)).sort()) {

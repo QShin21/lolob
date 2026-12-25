@@ -27,10 +27,10 @@ function chunk(id:number,type:number,blocks:Buffer[],marker=false){
 }
 function replay(extraGameChunk?:Buffer,input=fixture,roster=heroes){
   const version=Buffer.from(input.build),header=Buffer.alloc(15);header.write('RIOT');header.writeUInt16LE(2,4);header[14]=version.length;
-  const secondary=input.build===patch1623.build||input.build===patch1624.build;
+  const secondary=input.build===patch1623.build||input.build.startsWith('16.24.');
   const newer=input.build.startsWith('16.22.'),modern=input.build.startsWith('16.21.');
   const marker=input.build==='16.21.832.5350'||newer||secondary;
-  const [avatar,statsId,damage]=input.build===patch1624.build?[36,608,128]:secondary?[282,726,840]:newer?[1205,1036,12]:modern?[929,267,978]:[1093,853,359];
+  const [avatar,statsId,damage]=input.build.startsWith('16.24.')?[36,608,128]:secondary?[282,726,840]:newer?[1205,1036,12]:modern?[929,267,978]:[1093,853,359];
   const keyframe=chunk(1,2,roster.flatMap(h=>[block(avatar,h.networkId,0,[],secondary),block(statsId,h.networkId,0,[],secondary)]),marker);
   const game=chunk(1,1,input.samples.map((s:any)=>block(damage,s.param,s.time,s.payload,secondary)),marker);
   const events=input.samples;
@@ -89,7 +89,7 @@ test('16.22 captured damage validates real packet types and exact-build replay c
   assert.equal(damageBuildCompatible('cn-16.22.834.9083','16.22.836.1077'),false);
 });
 
-for (const patch of [patch1623,patch1624])
+for (const patch of [patch1623,patch1624,{...patch1624,build:'16.24.848.5056'}])
 test(`${patch.build} ROFL validates its two identity packets, secondary time and official terminal damage`,async()=>{
   const roster=heroes.map((h,i)=>({...h,networkId:1073742161+i,champion:`Hero${i%5}`}));
   const bytes=replay(undefined,patch,roster);
@@ -100,7 +100,11 @@ test(`${patch.build} ROFL validates its two identity packets, secondary time and
   assert(index.damageEvents.every((e,i)=>Math.abs(e.time-times[i])<.001));
   assert(damageBuildCompatible(`cn-${patch.build}`,index.build));
   assert.equal(damageBuildCompatible(`cn-${patch.build.slice(0,-1)}0`,index.build),false);
-  const other=patch===patch1624?patch1623:patch1624;
+  const other=patch.build.startsWith('16.24.')?patch1623:patch1624;
+  if(patch.build==='16.24.848.5056'){
+    assert(damageBuildCompatible('cn-16.24.848.5056',patch1624.build));
+    assert(!damageBuildCompatible('cn-'+patch1624.build,index.build));
+  }
   assert.equal(damageBuildCompatible(`cn-${other.build}`,index.build),false);
   const first=patch.samples[0];
   assert.equal(index.at(first.source,0)?.toChampions,0);

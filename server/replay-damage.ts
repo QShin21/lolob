@@ -32,13 +32,17 @@ const damageProtocols = new Map<string,DamageProtocol>([
   ['16.24.847.6386', {build:'16.24.847.6386', packet:128, secondaryTime:true, includeFriendlyDamage:true,
     replay:{avatar:36,stats:608,chunkMarker:4},
     decode:decodeCn1624DamageParameters, target:0, source:3, amount:7, type:1}],
+  ['16.24.848.5056', {build:'16.24.848.5056', packet:128, secondaryTime:true, includeFriendlyDamage:true,
+    replay:{avatar:36,stats:608,chunkMarker:4},
+    decode:decodeCn1624DamageParameters, target:0, source:3, amount:7, type:1}],
 ]);
 export const damageProtocolForProfile = (profile:unknown) =>
   typeof profile==='string'&&profile.startsWith('cn-')?damageProtocols.get(profile.slice(3)):undefined;
 export function damageBuildCompatible(profile:unknown,replayBuild:string):boolean {
   const protocol=damageProtocolForProfile(profile);
   if(!protocol?.replay||!damageProtocols.get(replayBuild)?.replay)return false;
-  return protocol.build===replayBuild || protocol.build==='16.22.836.1077'&&replayBuild==='16.22.834.9083';
+  return protocol.build===replayBuild ||
+    protocol.build==='16.24.848.5056'&&replayBuild==='16.24.847.6386' || protocol.build==='16.22.836.1077'&&replayBuild==='16.22.834.9083';
 }
 export interface DamageEvent { time: number; source: number; target: number; amount: number; type: 0 | 1 | 2 }
 export interface DamageHero { networkId: number; champion: string; team: 'blue' | 'red'; officialTotal: number; officialTaken?: number }
