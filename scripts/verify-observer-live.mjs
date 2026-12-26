@@ -1,15 +1,16 @@
 // Read-only acceptance probe. Never controls the game, replay or program output.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
-import {tsImport} from 'tsx/esm/api';
-const {ObserverTelemetry}=await tsImport('../server/observer-telemetry.ts',import.meta.url);
-const {localJson,normalizeLive}=await tsImport('../server/adapters.ts',import.meta.url);
-const {bundledChampions}=await tsImport('../shared/champion-art.ts',import.meta.url);
-const {neutralObjectives}=await tsImport('../server/neutral-objectives.ts',import.meta.url);
+import {register} from 'tsx/esm/api';
+register();
+const {ObserverTelemetry}=await import('../server/observer-telemetry.ts');
+const {localJson,normalizeLive}=await import('../server/adapters.ts');
+const {bundledChampions}=await import('../shared/champion-art.ts');
+const {neutralObjectives}=await import('../server/neutral-objectives.ts');
 const version=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 const requireDamage=process.argv.includes('--require-damage');
 const observer=new ObserverTelemetry(localJson),samples=[];
-const {LocalApiError}=await tsImport('../server/replay.ts',import.meta.url);
+const {LocalApiError}=await import('../server/replay.ts');
 const playback=await localJson(2999,'/replay/playback').catch(error=>{
  if(error instanceof LocalApiError&&error.kind==='http'&&error.statusCode===404&&error.port===2999&&error.endpoint==='/replay/playback')return null;
  throw error;

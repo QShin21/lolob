@@ -90,7 +90,7 @@ export function mergeObserverTelemetry(data: Json, sample: Json, now = Date.now(
   return true;
 }
 
-/** A disabled playback endpoint is common for a live spectator. Only its exact
+/** A local replay or live spectator may have no Replay API. Only its exact
  * 404 permits the worker to verify the listener and spectator launch instead. */
 export async function observerProcess(request:LocalRequest):Promise<number|null> {
   try {
@@ -139,7 +139,10 @@ export class ObserverTelemetry {
       if(after.activePlayer?.summonerName||after.activePlayer?.riotId||!after.activePlayer?.error||after.allPlayers?.length!==10)throw Error('等待同一画面的完整遥测样本');
       invalidateChangedItemSlots(data,after,sample);
       Object.assign(data,after);
-      if(pid===null?sample.liveObserverVerified!==true||!!sample.replayPath:sample.pid!==pid)throw Error('等待同一画面的完整遥测样本');
+      const verifiedWithoutApi=sample.localReplayVerified===true
+        ? !sample.liveObserverVerified&&!sample.observerSession&&typeof sample.replayPath==='string'&&/^[a-z]:[\\/].+\.rofl$/i.test(sample.replayPath)
+        : sample.liveObserverVerified===true&&!sample.replayPath;
+      if(pid===null?!verifiedWithoutApi:sample.pid!==pid)throw Error('等待同一画面的完整遥测样本');
       const replayDamage=this.damage.enrich(sample),streamDamage=this.liveDamage.enrich(sample);
       if(!mergeObserverTelemetry(data,sample)){data._observerIncoherent=true;throw Error('等待同一画面的完整遥测样本');}
       const stream=this.liveDamage.timeline();

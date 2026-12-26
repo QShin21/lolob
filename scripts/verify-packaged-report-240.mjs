@@ -14,7 +14,7 @@ import { checkDeletedAfterRestart, checkStyleDeletion } from './style-deletion-c
 import { reportFixture, amounts, counts } from './report-093-fixture.mjs';
 
 const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-assert.ok(['2.4.0','2.4.1'].includes(version));
+assert.ok(['2.4.0','2.4.1','2.4.2'].includes(version));
 const defaultPack = 'qinghua-celestial';
 const damage = [12400, 7600, 16900, 14000, 4300, 29600, 16000, 15200, 24700, 5000];
 const damageTypes = [6400, 5000, 1000];

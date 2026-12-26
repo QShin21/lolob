@@ -59,11 +59,17 @@ test('only the loopback replay game 404 permits live spectator verification', as
  ])await assert.rejects(observerProcess(async()=>{throw error;}),err=>err===error);
 });
 
-test('live mode needs the spectator worker binding and rejects a replay path or active player',{skip:process.platform!=='win32'},async()=>{
- for(const kind of ['verified','unconfirmed','replay','playing']){
+test('without Replay API, only distinct verified live and local replay bindings are accepted',{skip:process.platform!=='win32'},async()=>{
+ for(const kind of ['verified','unconfirmed','replay','playing','local','relative','mixed','session','missing','unverified-path']){
   const {data,sample}=fixture();
   Object.assign(sample,{profile:'cn-16.24.848.5056',pid:123,liveObserverVerified:kind!=='unconfirmed',
     replayPath:kind==='replay'?'test.rofl':undefined,sampledAt:new Date().toISOString()});
+  const accepted=kind==='verified'||kind==='local';
+  if(['local','relative','mixed','session','missing','unverified-path'].includes(kind)){
+   Object.assign(sample,{liveObserverVerified:kind==='mixed',localReplayVerified:kind!=='unverified-path',
+    replayPath:kind==='missing'?undefined:kind==='relative'?'test.rofl':'D:/Game Replays/test.rofl',
+    observerSession:kind==='session'?{}:undefined});
+  }
   if(kind==='playing')Object.assign(data.activePlayer,{summonerName:'current player'});
   const calls:string[][]=[];
   const observer=new ObserverTelemetry(async(port,route)=>{
@@ -74,8 +80,8 @@ test('live mode needs the spectator worker binding and rejects a replay path or 
   try{
    await observer.enrich(data);
    assert.deepEqual(calls,kind==='playing'?[]:[['live-observer']]);
-   assert.equal(observer.status.status,kind==='verified'?'connected':'unavailable');
-   assert.equal(normalizeLive(data,[]).players.every(p=>p.goldSource==='memory'),kind==='verified');
+   assert.equal(observer.status.status,accepted?'connected':'unavailable');
+   assert.equal(normalizeLive(data,[]).players.every(p=>p.goldSource==='memory'),accepted);
   }finally{await observer.close();}
  }
 });
