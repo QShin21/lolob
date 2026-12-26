@@ -35,5 +35,5 @@ test('bottom settings persist independently, migrate older saves, and validate f
   assert.deepEqual(next.overlay.playerFeeds?.red,s.overlay.playerFeeds?.red);assert.equal(s.overlay.patchVersion,'26.18');
   for(const patch of [{playerFeeds:{blue:{mode:'camera'}}},{playerFeeds:{red:{imageUrl:'javascript:alert(1)'}}},{patchVersion:'x'.repeat(21)}])assert.throws(()=>applyAction(s,{type:'set-overlay',patch}));
   const legacy=structuredClone(s);delete legacy.overlay.playerFeeds;delete legacy.overlay.patchVersion;
-  const migrated=normalizeSavedState(legacy);assert.equal(migrated.overlay.patchVersion,'');assert.equal(migrated.overlay.playerFeeds?.red.mode,'image');
+  const migrated=normalizeSavedState(legacy);assert.equal(migrated.overlay.patchVersion,undefined);assert.equal(migrated.overlay.playerFeeds?.red.mode,'image');
 });

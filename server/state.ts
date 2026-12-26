@@ -32,7 +32,7 @@ export function createSeed(): BroadcastState {
     stats:{blue:{kills:0,gold:null,towers:0,dragons:0,barons:0},red:{kills:0,gold:null,towers:0,dragons:0,barons:0}},
     draft:{bluePicks:[],redPicks:[],blueBans:[],redBans:[],timer:0,activeTeam:'blue',action:'等待客户端 BP 数据'},events:[],economy:[],
     connections:{lcu:{status:'disconnected',detail:'尚未连接客户端'},live:{status:'disconnected',detail:'等待游戏进入对局'},replay:{status:'disconnected',detail:'仅回放模式支持播放控制'},obs:{status:'disconnected',detail:'连接 OBS WebSocket 5.x'}},
-    overlay:{stylePack:{...BUILTIN_STYLE_REF},preset:'arena',scoreboard:true,players:true,objectives:true,ticker:false,goldDiff:true,sponsor:'GUANLAN',tickerText:'',accent:'#83e6c5',scale:1,countdownEnd:null,nativeHud:'auto',patchVersion:'',bottomTitle:'',playerFeeds:{blue:{mode:'image',imageUrl:'',cameraDeviceId:'',label:''},red:{mode:'image',imageUrl:'',cameraDeviceId:'',label:''}}},
+    overlay:{stylePack:{...BUILTIN_STYLE_REF},preset:'arena',scoreboard:true,players:true,objectives:true,ticker:false,goldDiff:true,sponsor:'GUANLAN',tickerText:'',accent:'#83e6c5',scale:1,countdownEnd:null,nativeHud:'auto',bottomTitle:'',playerFeeds:{blue:{mode:'image',imageUrl:'',cameraDeviceId:'',label:''},red:{mode:'image',imageUrl:'',cameraDeviceId:'',label:''}}},
     assets:[],recordings:[],selectedPlayerId:null,draftHistory:[],
     settings:{lockfilePath:'',obsUrl:'ws://127.0.0.1:4455',pollInterval:CLIENT_POLL_DEFAULT,autoPhase:true,gamePath:''},
   };
@@ -80,7 +80,8 @@ function applyBottomOverlay(s:BroadcastState,p:Record<string,unknown>):void {
   if(p.postgamePage!==undefined){if(p.postgamePage!==1&&p.postgamePage!==2&&p.postgamePage!==3)throw new ValidationError('赛后页码无效');s.overlay.postgamePage=p.postgamePage;}
   if(p.scheduleView!==undefined){const v=record(p.scheduleView);const day=str(v.day,10);if(day&&!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new ValidationError('赛程日期格式无效');const tournamentId=v.tournamentId===undefined?'':str(v.tournamentId,80).trim();s.overlay.scheduleView={...(tournamentId?{tournamentId}:{}),page:Math.floor(num(v.page,0,1000)),filter:oneOf(v.filter,['all','upcoming','finished','day'] as const),day};}
   if(p.interview!==undefined){const v=record(p.interview);s.overlay.interview={name:str(v.name,80),team:str(v.team,80),role:str(v.role,80),topic:str(v.topic,120),dock:oneOf(v.dock,['left','right'] as const)};}
-  if(p.patchVersion!==undefined)s.overlay.patchVersion=str(p.patchVersion,20);
+  if(p.patchVersion!==undefined){s.overlay.patchVersion=str(p.patchVersion,20);s.overlay.autoPatch=false;}
+  if(p.autoPatch!==undefined)s.overlay.autoPatch=bool(p.autoPatch);
   if(p.bottomTitle!==undefined)s.overlay.bottomTitle=str(p.bottomTitle,150);
   if(p.playerFeedPairs!==undefined){
     if(!Array.isArray(p.playerFeedPairs)||p.playerFeedPairs.length!==5)throw new ValidationError('需要上单、打野、中单、下路、辅助五组选手画面');
@@ -113,7 +114,7 @@ function applyBottomOverlay(s:BroadcastState,p:Record<string,unknown>):void {
 const stringList = (v:unknown):string[]=>{if(!Array.isArray(v)||v.length>5)throw new ValidationError('BP 每侧最多五个英雄');return v.map(i=>str(i,64));};
 export function clearLiveData(s: BroadcastState):void {
   preserveProgram(s);
-  s.players=[];s.gameTime=0;s.events=[];s.economy=[];s.selectedPlayerId=null;delete s.economyFeed;delete s.ocrMatch;delete s.gameClock;delete s.observerTelemetry;delete s.neutralObjectives;delete s.fightSegment;delete s.combatReview;delete s.powerPlay;
+  s.players=[];s.gameTime=0;s.events=[];s.economy=[];s.selectedPlayerId=null;delete s.economyFeed;delete s.ocrMatch;delete s.gameClock;delete s.observerTelemetry;delete s.gamePatch;delete s.neutralObjectives;delete s.fightSegment;delete s.combatReview;delete s.powerPlay;
   s.stats={blue:{kills:0,gold:null,towers:0,dragons:0,barons:0},red:{kills:0,gold:null,towers:0,dragons:0,barons:0}};
   s.draft={bluePicks:[],redPicks:[],blueBans:[],redBans:[],timer:0,activeTeam:'blue',action:'等待客户端 BP 数据'};
 }

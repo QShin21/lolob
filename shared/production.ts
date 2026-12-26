@@ -1,3 +1,4 @@
+import { detectedPatch } from './game-patch';
 import type { BroadcastState, Player } from './types';
 import type { CheckId, ProgramContent, ProductionState, Telemetry } from './production-types';
 import { bundledChampionVersion } from './champion-art';
@@ -24,7 +25,7 @@ export function ensureProduction(s: BroadcastState): ProductionState {
   return p;
 }
 export function telemetry(s: BroadcastState): Telemetry {
-  return structuredClone({ powerPlay:s.powerPlay, combatReview:s.combatReview, neutralObjectives:s.neutralObjectives, fightSegment:s.fightSegment, players: s.players, stats: s.stats, events: s.events, economy: s.economy, economyFeed: s.economyFeed, ocrMatch: s.ocrMatch, activeSourceGameId: s.activeSourceGameId, gameTime: s.gameTime, gameClock: s.gameClock, paused: s.paused, phase: s.phase });
+  return structuredClone({ gamePatch:detectedPatch(s), powerPlay:s.powerPlay, combatReview:s.combatReview, neutralObjectives:s.neutralObjectives, fightSegment:s.fightSegment, players: s.players, stats: s.stats, events: s.events, economy: s.economy, economyFeed: s.economyFeed, ocrMatch: s.ocrMatch, activeSourceGameId: s.activeSourceGameId, gameTime: s.gameTime, gameClock: s.gameClock, paused: s.paused, phase: s.phase });
 }
 export function captureProgram(s: BroadcastState): ProgramContent {
   const p = ensureProduction(s);
@@ -51,7 +52,7 @@ export function programState(s: BroadcastState): BroadcastState {
   const reviewing=s.replayReview?.key===productionKey(s)&&!['postgame','ranking'].includes(s.programScene);
   const current=result&&!reviewing?frozenGameState(s,result):s;
   const same = c.key === productionKey(s) && (!!result || false || s.players.length>0&&s.phase!=='pregame');
-  const view: BroadcastState = { ...current, customScenes: c.customScenes ?? [], ...(same ? {} : c.telemetry), mode: c.mode, match: c.match, teams: c.teams, overlay: c.overlay, selectedPlayerId: c.selectedPlayerId, schedule: c.schedule ?? s.schedule, draftHistory: c.draftHistory,
+  const view: BroadcastState = { ...current, customScenes: c.customScenes ?? [], ...(same ? {} : { ...c.telemetry, gamePatch:c.telemetry.gamePatch, observerTelemetry:undefined }), mode: c.mode, match: c.match, teams: c.teams, overlay: c.overlay, selectedPlayerId: c.selectedPlayerId, schedule: c.schedule ?? s.schedule, draftHistory: c.draftHistory,
     production: { ...ensureProduction(s), assignments: c.assignments ?? [], versions: c.versions ?? ensureProduction(s).versions, rules: c.rules ?? ensureProduction(s).rules, attempt: c.attempt ?? 1 },
     // Only an uninterrupted automatic session may read the current source. A manual
     // handoff holds the last visible BP until TAKE, including when auto is staged again.

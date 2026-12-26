@@ -1,3 +1,4 @@
+import { displayPatch } from '../../shared/game-patch';
 import { gameLayout, relativeRect } from '../../shared/game-layout';
 import {FitName} from './FitName';
 import { useEffect, useState } from 'react';
@@ -113,6 +114,7 @@ export function PlayerFeed({state,side,layout=gameLayout(state.gameCaptureSize)}
   </div>;
 }
 export function LiveBottom({state,champions,items,version,layout=gameLayout(state.gameCaptureSize)}:{state:BroadcastState;champions:Champion[];items:ItemAssets;version:string;layout?:ReturnType<typeof gameLayout>}) {
+  const patch=displayPatch(state);
   const time=useGameClock(state,true);
   const available=state.connections.live.status==='connected'&&!state.gameClock?.awaitingLiveSample;
   const [now,setNow]=useState(Date.now);
@@ -121,7 +123,7 @@ export function LiveBottom({state,champions,items,version,layout=gameLayout(stat
   const ultimateIcons=useUltimateIcons(version,state.players.map(player=>championFor(champions,player.championId)?.id||player.championId));
   const ultimateFor=(player?:Player)=>{const champion=championFor(champions,player?.championId||'');return champion?ultimateIcons[champion.id]:undefined;};
   return <div className="live-bottom" aria-label="局内底部转播包装">
-    <div className="lb-patch" style={relativeRect(layout.patch,layout.game)} aria-label={`游戏版本 ${state.overlay.patchVersion??'26.18'}`}><div><strong>游戏版本</strong><span>GAME PATCH</span></div><b><FitName className="hud-centered" textTarget="patchText">{state.overlay.patchVersion??'26.18'}</FitName></b></div>
+    <div className="lb-patch" style={relativeRect(layout.patch,layout.game)} aria-label={`游戏版本 ${patch}`}><div><strong>游戏版本</strong><span>GAME PATCH</span></div><b><FitName className="hud-centered" textTarget="patchText">{patch}</FitName></b></div>
     <div className="lb-strip" style={relativeRect(layout.strip,layout.game)}>
     <PlayerFeed state={state} side="blue" layout={layout}/>
     {state.overlay.players&&<section className="lb-scoreboard" style={relativeRect(layout.roster,layout.strip)} aria-label="底部十人计分板">

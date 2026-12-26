@@ -14,7 +14,7 @@ import {recoverFightBaseline} from './replay-sampling';
 import type {BroadcastState} from '../shared/types';
 
 type Json = Record<string, any>;
-export interface ObserverStatus { status: 'connected' | 'unavailable'; detail: string; profile?: string; sampledAt?: string }
+export interface ObserverStatus { fileVersion?: string; status: 'connected' | 'unavailable'; detail: string; profile?: string; sampledAt?: string }
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scripts/observer-telemetry-worker.ps1');
 // Cumulative Summoner's Rift XP thresholds, with the current level checked against the game sample.
 const thresholds = [0,280,660,1140,1720,2400,3180,4060,5040,6120,7300,8580,9960,11440,13020,14700,16480,18360,20340,22420,24600];
@@ -132,7 +132,7 @@ export class ObserverTelemetry {
       if(!sample.ok) {
         if(sample.reason==='sample-discontinuity'){data._observerIncoherent=true;throw Error('等待同一画面的完整遥测样本');}
         const detail=sample.reason==='unsupported-build'?`游戏 ${sample.version??''} 尚无匹配读取配置`:sample.reason==='access-unavailable'?'游戏未开放只读访问':`观战遥测暂不可用（${sample.reason??'读取失败'}）`;
-        this.status={status:'unavailable',detail};this.retryAt=Date.now()+10000;return;
+        this.status={status:'unavailable',detail,...(sample.reason==='unsupported-build'?{fileVersion:sample.version}:{})};this.retryAt=Date.now()+10000;return;
       }
       const after=await this.request(2999,'/liveclientdata/allgamedata');
       if(!current())return;

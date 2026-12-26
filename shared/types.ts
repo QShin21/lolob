@@ -66,7 +66,7 @@ export type PlayerFeedPair = Record<Side, PlayerFeedSettings>;
 export interface PlayerFeedControl { mode: 'manual' | 'auto'; activeIndex: number; nextSwitchAt?: number }
 export interface OverlaySettings { draftStatistics?: import('./draft-statistics').DraftStatisticsSettings }
 export interface OverlaySettings { combatReviewMode?: import('./combat-review').CombatReviewMode; combatMomentId?: string; lFrame?: boolean; championTabs?: boolean; draftLayout?: 'bottom' | 'full-height' }
-export interface OverlaySettings { analysisMode?: import('./broadcast-analysis').BroadcastAnalysisMode; killFeed?: boolean; announcer?: boolean; inhibitorTimers?: boolean; fullScoreboard?: boolean; stylePack?: StylePackRef; postgamePage?: 1 | 2 | 3; preset: BroadcastPreset; scoreboard: boolean; players: boolean; objectives: boolean; ticker: boolean; goldDiff: boolean; sponsor: string; sponsorLogo?: string; tickerText: string; accent: string; scale: number; countdownEnd: number | null; nativeHud?: 'auto' | 'mask' | 'off'; patchVersion?: string; bottomTitle?: string; playerFeeds?: PlayerFeedPair; playerFeedPairs?: PlayerFeedPair[]; playerFeedControl?: PlayerFeedControl; scheduleView?: { page: number; filter: 'all' | 'upcoming' | 'finished' | 'day'; day: string; tournamentId?: string }; interview?: { name: string; team: string; role: string; topic: string; dock: 'left' | 'right' } }
+export interface OverlaySettings { analysisMode?: import('./broadcast-analysis').BroadcastAnalysisMode; killFeed?: boolean; announcer?: boolean; inhibitorTimers?: boolean; fullScoreboard?: boolean; stylePack?: StylePackRef; postgamePage?: 1 | 2 | 3; preset: BroadcastPreset; scoreboard: boolean; players: boolean; objectives: boolean; ticker: boolean; goldDiff: boolean; sponsor: string; sponsorLogo?: string; tickerText: string; accent: string; scale: number; countdownEnd: number | null; nativeHud?: 'auto' | 'mask' | 'off'; patchVersion?: string; autoPatch?: boolean; bottomTitle?: string; playerFeeds?: PlayerFeedPair; playerFeedPairs?: PlayerFeedPair[]; playerFeedControl?: PlayerFeedControl; scheduleView?: { page: number; filter: 'all' | 'upcoming' | 'finished' | 'day'; day: string; tournamentId?: string }; interview?: { name: string; team: string; role: string; topic: string; dock: 'left' | 'right' } }
 export interface BroadcastState {
   /** Current embedded OBS texture. Never restored from a saved match. */
   gameCaptureSize?: import('./game-layout').GameCaptureSize;
@@ -85,7 +85,7 @@ export interface BroadcastState {
   overlay: OverlaySettings; assets: Asset[]; recordings: Recording[]; selectedPlayerId: string | null;
   combatReview?: import('./combat-review').CombatReview;
   fightSegment?: FightSegment; neutralObjectives?: NeutralSample;
-  observerTelemetry?: {status:'connected'|'unavailable';detail:string;profile?:string;sampledAt?:string}; draftHistory?: DraftHistoryGame[]; draftHistoryPending?: DraftHistoryGame; nativeHudStatus?: NativeHudStatus;
+  gamePatch?: string; observerTelemetry?: {status:'connected'|'unavailable';detail:string;profile?:string;sampledAt?:string}; draftHistory?: DraftHistoryGame[]; draftHistoryPending?: DraftHistoryGame; nativeHudStatus?: NativeHudStatus;
   gameResults?: GameResult[]; finishedGameId?: string; reportGameId?: string; awaitingNextGame?: { sourceGameId?: string; rosterFingerprint: string; gameTime: number }; activeSourceGameId?: string;
   settings: { lockfilePath: string; obsUrl: string; obsPassword?: string; pollInterval: number; autoPhase: boolean; gamePath: string; economyOcr?: EconomyOcrConfig };
 }

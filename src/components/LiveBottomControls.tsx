@@ -1,3 +1,4 @@
+import { detectedPatch, followsGame } from '../../shared/game-patch';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Image, RefreshCw, Save, Upload } from 'lucide-react';
 import type { Asset, OverlaySettings, PlayerFeedPair, PlayerFeedSettings, Side, StateContext } from '../../shared/types';
@@ -8,6 +9,7 @@ import './task-panels.css';
 import './live-bottom-controls.css';
 
 type BottomDraft = {
+  autoPatch: boolean;
   patchVersion: string;
   bottomTitle: string;
   playerFeedPairs: PlayerFeedPair[];
@@ -20,7 +22,8 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : '
 
 function bottomDraft(overlay: OverlaySettings): BottomDraft {
   return {
-    patchVersion: overlay.patchVersion ?? '26.18',
+    autoPatch: followsGame(overlay),
+    patchVersion: followsGame(overlay) ? '' : overlay.patchVersion ?? '',
     bottomTitle: overlay.bottomTitle ?? '2026 DEMACIA CUP GLOBAL INVITATIONAL',
     playerFeedPairs: playerFeedPairs(overlay),
   };
@@ -29,6 +32,7 @@ function bottomDraft(overlay: OverlaySettings): BottomDraft {
 /** Preserve typed fields while applying changes received from another control page. */
 function mergeUntouched(draft: BottomDraft, previous: BottomDraft, incoming: BottomDraft): BottomDraft {
   const next: BottomDraft = {
+    autoPatch: draft.autoPatch === previous.autoPatch ? incoming.autoPatch : draft.autoPatch,
     patchVersion: draft.patchVersion === previous.patchVersion ? incoming.patchVersion : draft.patchVersion,
     bottomTitle: draft.bottomTitle === previous.bottomTitle ? incoming.bottomTitle : draft.bottomTitle,
     playerFeedPairs: structuredClone(draft.playerFeedPairs),
@@ -144,7 +148,7 @@ export function LiveBottomControls({ state, champions, send, notify }: StateCont
       }
     }
     setPending('save');
-    const saved: BottomDraft = { patchVersion: draft.patchVersion.trim(), bottomTitle: draft.bottomTitle.trim(), playerFeedPairs: draft.playerFeedPairs.map(pair => ({ blue: { ...pair.blue, label: pair.blue.label.trim() }, red: { ...pair.red, label: pair.red.label.trim() } })) };
+    const saved: BottomDraft = { autoPatch: draft.autoPatch, patchVersion: draft.patchVersion.trim(), bottomTitle: draft.bottomTitle.trim(), playerFeedPairs: draft.playerFeedPairs.map(pair => ({ blue: { ...pair.blue, label: pair.blue.label.trim() }, red: { ...pair.red, label: pair.red.label.trim() } })) };
     try {
       await send({ type: 'set-overlay', expectedConfigVersion:baseVersion.current, patch: saved });
       setDraft(saved);setConflict(false);
@@ -181,7 +185,15 @@ export function LiveBottomControls({ state, champions, send, notify }: StateCont
     <div className="live-bottom-controls-body">
       <div className="live-bottom-text-fields">
         <p className="muted tpanel-note">五路对位使用五行完整画幅，中央显示经济差；两侧展示选手状态、技能、符文与装备。</p>
-        <label className="field"><span>左下角游戏版本</span><input className="tpanel-mono" maxLength={20} value={draft.patchVersion} disabled={busy} onChange={event => setDraft(current => ({ ...current, patchVersion: event.target.value }))} placeholder="26.18" /><small className="muted">留空可隐藏版本文字。</small></label>
+        <div className="field">
+          <label htmlFor="bottom-patch">左下角游戏版本</label>
+          <input id="bottom-patch" className="tpanel-mono" maxLength={20} value={draft.autoPatch ? detectedPatch(state) : draft.patchVersion}
+            disabled={busy} onChange={event => setDraft(current => ({ ...current, autoPatch:false, patchVersion:event.target.value }))}
+            placeholder={draft.autoPatch ? '等待识别游戏版本' : '留空隐藏'} />
+          <label><input type="checkbox" checked={draft.autoPatch} disabled={busy} onChange={event => setDraft(current => ({
+            ...current, autoPatch:event.target.checked, patchVersion:event.target.checked ? '' : detectedPatch(state)
+          }))} /> 自动跟随游戏版本</label>
+        </div>
       </div>
       <PlayerFeedSwitcher {...{state,champions,send,notify}}/>
       <section className="live-bottom-materials">

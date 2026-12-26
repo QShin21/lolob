@@ -61,7 +61,7 @@ const schedule = list(fields('id title blueTeamId redTeamId scheduledAt format s
   tournament: fields('tournamentId stage round order group state label customLabel venue winnerTeamId walkoverTeamId'),
 }));
 const feed = sides(fields('mode label focusX focusY', { imageUrl: image }));
-const overlay = fields('preset scoreboard players objectives ticker goldDiff sponsor tickerText accent scale countdownEnd nativeHud patchVersion bottomTitle analysisMode killFeed announcer inhibitorTimers fullScoreboard postgamePage combatReviewMode combatMomentId lFrame championTabs draftLayout', {
+const overlay = fields('preset scoreboard players objectives ticker goldDiff sponsor tickerText accent scale countdownEnd nativeHud autoPatch patchVersion bottomTitle analysisMode killFeed announcer inhibitorTimers fullScoreboard postgamePage combatReviewMode combatMomentId lFrame championTabs draftLayout', {
   sponsorLogo: image, stylePack: fields('id revision name'), draftStatistics: fields('source tournamentId'),
   playerFeeds: feed, playerFeedPairs: list(feed), playerFeedControl: fields('mode activeIndex nextSwitchAt'),
   scheduleView: fields('page filter day tournamentId'), interview: fields('name team role topic dock'),
@@ -107,7 +107,7 @@ const content = {
 const production = fields('configVersion draftMode attempt entry analysisSeconds analysisEndsAt feedHold dynamicPreview layout playingClipId', {
   assignments, rules: content.rules, versions: content.versions, programDraftHold: draft, programRosterHold: players,
   program: fields('version key takenAt mode selectedPlayerId draftManual attempt', {
-    ...content, telemetry: fields('gameTime paused phase activeSourceGameId', telemetryFields),
+    ...content, telemetry: fields('gameTime gamePatch paused phase activeSourceGameId', telemetryFields),
   }),
   draftUndo: list(draft), invalidAttempts: list(fields('key', { result: fields('id') })),
   clientDraft: fields('at', { draft, players }),
@@ -121,7 +121,7 @@ const recording = fields('id duration mode createdAt', {
   result: fields('resultId seriesId game attempt winner winnerTeamId terminalComplete seriesComplete blueScore redScore valid'),
 });
 const connection = fields('status');
-const project = fields('revision mode phase previewScene programScene gameTime paused selectedPlayerId finishedGameId reportGameId activeSourceGameId', {
+const project = fields('revision mode phase previewScene programScene gameTime gamePatch paused selectedPlayerId finishedGameId reportGameId activeSourceGameId', {
   ...telemetryFields, match, teams, overlay, draft, schedule, draftHistory, customScenes, production,
   connections: fields('', { lcu: connection, live: connection, replay: connection, obs: connection }),
   gameCaptureSize: fields('width height'), awaitingNextGame: fields('gameTime'),
