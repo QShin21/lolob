@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Copy, MicOff, Mic, Trash2 } from 'lucide-react';
 import { remoteCapabilities, remotePresets, REMOTE_MAX_AIR, REMOTE_MAX_ONLINE, type RemoteCapability, type RemoteLink, type RemotePreset, type RemoteRelayStatus, type RemoteSettings, type RemoteSnapshot } from '../../shared/remote';
@@ -179,7 +180,8 @@ function CallSettings({ tools, engine }: { tools: Tools; engine: ObsEngineStatus
   </section>;
 }
 
-export function RemoteWorkspace({ notify, active }: { notify: Notify; active: boolean }) {
+export function RemoteWorkspace({ notify, active: selected }: { notify: Notify; active: boolean }) {
+  const active = usePageVisible() && selected;
   const remote = useRemoteHost(), [busy, setBusy] = useState(''), [error, setError] = useState(''), [question, setQuestion] = useState<Question>(), [engine, setEngine] = useState<ObsEngineStatus | null>(null);
   useEffect(() => {
     if (!active) return; let stopped = false;

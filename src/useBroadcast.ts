@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BroadcastState, Champion, ControlSeat, Notice, NoticeKind } from '../shared/types';
 import { api, dispatch } from './lib';
 import { takeBlockReason } from '../shared/presentation';
+import { applyPatch } from '../shared/remote-patch';
+import type { PatchOp } from '../shared/remote';
 
 export type SeatStatus = 'checking' | 'verified' | 'invalid';
 export type SeatRecoveryAction = { kind: 'retry' | 'local' } | { kind: 'invite'; url: string };
@@ -128,8 +130,9 @@ export function useBroadcast() {
     const connect = () => {
       if (stopped) return;
       const token = sessionStorage.getItem('riftcast-control-token');
-      const active = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`);
+      const active = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?delta=1${token ? `&token=${encodeURIComponent(token)}` : ''}`);
       socket = active;
+      let wire: BroadcastState | undefined;
       let firstMessage = true;
       active.onopen = () => {
         if (stopped || socket !== active) return;
@@ -138,8 +141,15 @@ export function useBroadcast() {
       };
       active.onmessage = e => {
         if (stopped || socket !== active) return;
-        try { accept(JSON.parse(e.data) as BroadcastState, firstMessage); firstMessage = false; }
-        catch { setError('同步数据格式异常'); }
+        try {
+          const message = JSON.parse(e.data) as { type: 'full'; state: BroadcastState } | { type: 'patch'; ops: PatchOp[] } | BroadcastState;
+          // Unchanged fields keep their identity. A service without change messages still sends whole states.
+          if (!('type' in message)) wire = message;
+          else if (message.type === 'full') wire = message.state;
+          else if (wire) wire = applyPatch(wire, message.ops);
+          else throw new Error('missing base state');
+          accept(wire, firstMessage); firstMessage = false;
+        } catch { setError('同步数据格式异常'); active.close(); }
       };
       active.onclose = () => {
         if (stopped || socket !== active) return;

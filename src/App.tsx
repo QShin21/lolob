@@ -4,6 +4,7 @@ import { ArchiveGraphicsOutput } from './components/ArchiveGraphics';
 import { TwitchAudienceOverlay } from './components/TwitchAudienceWorkspace';
 import { SeasonStatisticsOverlay } from './components/SeasonStatistics';
 import type { SeasonMetric } from '../shared/season-statistics';
+import { KeepAlive } from './ui/keep-alive';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Activity, Archive, CircleHelp, LayoutDashboard, Moon, Settings2, Sun, Swords, Trophy, Wifi } from 'lucide-react';
 import { useBroadcast } from './useBroadcast';
@@ -125,12 +126,12 @@ export default function App() {
         <SeatRecovery {...seatRecovery}/>
         <main className="control-main" inert={!seat}>
           <Suspense fallback={<div className="page-loading" role="status">正在载入页面…</div>}>
-            {visited.has('studio') && <div className="control-page control-studio-page" hidden={page !== 'studio'}><Studio {...ctx} onSettings={() => navigate('settings')} onDraft={() => navigate('draft')} onRecords={records} onNavigate={guideNavigate}/></div>}
-            {visited.has('draft') && <div className="control-page" hidden={page !== 'draft'}><Draft {...ctx} focusTask={draftFocus}/></div>}
-            {visited.has('data') && <div className="control-page" hidden={page !== 'data'}><LiveData {...ctx} onOpenConnections={()=>guideNavigate('settings','data')}/></div>}
-            {visited.has('manage') && <div className="control-page" hidden={page !== 'manage'}><Management {...ctx} initialTab={managementTab} onOpenSettings={() => navigate('settings')}/></div>}
-            {visited.has('settings') && <div className="control-page" hidden={page !== 'settings'}><Settings {...ctx} focusTask={settingsFocus} outputReady={streamReady} onOpenStudio={() => navigate('studio')} onOutputReady={setStreamReady}/></div>}
-            {visited.has('help') && <div className="control-page" hidden={page !== 'help'}><Help state={state} onNavigate={guideNavigate}/></div>}
+            {visited.has('studio') && <KeepAlive active={page === 'studio'} className="control-page control-studio-page"><Studio {...ctx} onSettings={() => navigate('settings')} onDraft={() => navigate('draft')} onRecords={records} onNavigate={guideNavigate}/></KeepAlive>}
+            {visited.has('draft') && <KeepAlive active={page === 'draft'} className="control-page"><Draft {...ctx} focusTask={draftFocus}/></KeepAlive>}
+            {visited.has('data') && <KeepAlive active={page === 'data'} className="control-page"><LiveData {...ctx} onOpenConnections={()=>guideNavigate('settings','data')}/></KeepAlive>}
+            {visited.has('manage') && <KeepAlive active={page === 'manage'} className="control-page"><Management {...ctx} initialTab={managementTab} onOpenSettings={() => navigate('settings')}/></KeepAlive>}
+            {visited.has('settings') && <KeepAlive active={page === 'settings'} className="control-page"><Settings {...ctx} focusTask={settingsFocus} outputReady={streamReady} onOpenStudio={() => navigate('studio')} onOutputReady={setStreamReady}/></KeepAlive>}
+            {visited.has('help') && <KeepAlive active={page === 'help'} className="control-page"><Help state={state} onNavigate={guideNavigate}/></KeepAlive>}
             {page === 'wrap' && <div className="control-page"><WrapUp {...ctx} streamReady={streamReady} onSettings={() => guideNavigate('settings','output')} onManage={() => navigate('manage')} onRecords={records} onNextGame={() => navigate('draft')} onNewSeries={newSeries} onReport={() => navigate('studio')}/></div>}
           </Suspense>
         </main>

@@ -1,3 +1,4 @@
+import { KeepAlive } from '../ui/keep-alive';
 import { ResourceMaintenanceWorkspace } from '../components/ResourceMaintenanceWorkspace';
 import { TeamWorkspace } from '../components/TeamWorkspace';
 import { DraftStatisticsControls } from '../components/DraftStatistics';
@@ -248,7 +249,7 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
         {operationError && <p className="settings-operation-error" role="alert">{operationError}</p>}
         {operationReceipt && <p className="settings-operation-receipt" role="status">{operationReceipt}</p>}
 
-        <div className="settings-task-pane settings-measure" hidden={section !== 'data'}>
+        <KeepAlive active={section === 'data'} className="settings-task-pane settings-measure">
           <div className="settings-source">
             <section className="settings-source-mode">
               <div><strong>数据来源</strong><p>{'读取本机客户端，进入游戏后再核对实时样本。'}</p></div>
@@ -281,18 +282,18 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
               <label className="settings-toggle"><span>自动跟随比赛阶段<small>客户端阶段变化时更新工作台</small></span><input type="checkbox" checked={settings.autoPhase} onChange={event => setSettings({ ...settings, autoPhase: event.target.checked })} /></label>
             </div>
           </section>
-        </div>
+        </KeepAlive>
 
         {/* The engine comes first: status and capture sit above the mixer, and the device disclosure opens under its toggle. */}
         <div className="settings-task-pane settings-engine-pane settings-measure" hidden={!(['video', 'audio', 'output'] as string[]).includes(section) || section==='audio'&&!audioDevices}>
           <EmbeddedObs notify={notify} onStatus={setObsEngine} onOpenStudio={onOpenStudio} onConnectExternal={() => connect('obs')}
             outputReady={outputReady} onOutputReady={onOutputReady} connectionBusy={busy} section={section} onSection={setSection} controlReason={controlReason} />
         </div>
-        <div className="settings-task-pane settings-mixer-pane settings-measure" hidden={section !== 'audio'}>
+        <KeepAlive active={section === 'audio'} className="settings-task-pane settings-mixer-pane settings-measure">
           <ProductionDesk {...{ state, send, notify, champions, seat, connected }} initialTask="audio" allowedTasks={['audio']} />
-        </div>
+        </KeepAlive>
 
-        <div className="settings-task-pane settings-measure" hidden={section !== 'video'}>
+        <KeepAlive active={section === 'video'} className="settings-task-pane settings-measure">
           {obsMode === 'external' && <section id="external-obs-setup" className="settings-block">
             <header><h2>外部 OBS 连接与场景</h2><p>在 OBS「工具 → WebSocket 服务器设置」启用服务，然后保存连接配置。</p></header>
             <div className="settings-external-layout">
@@ -308,7 +309,7 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
               </div>
             </div>
           </section>}
-        </div>
+        </KeepAlive>
 
         {section === 'cinematics' && <div className="settings-task-pane"><GlobalShortcutControls {...{state,seat,connected,send,notify,champions}}/><CinematicWorkspace state={state} disabled={seat?.role!=='director'||state.production?.control?.owner!==seat.id}/></div>}
         {section === 'resources' && <div className="settings-task-pane"><ResourceMaintenanceWorkspace/></div>}
@@ -317,7 +318,7 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
         {section === 'demo' && <div className="settings-task-pane"><DemoWorkspace state={state}/></div>}
         {section === 'audience' && <div className="settings-task-pane"><TwitchAudienceWorkspace/></div>}
         {section === 'integrations' && <div className="settings-task-pane"><IntegrationWorkspace disabled={seat?.role!=='director'||state.production?.control?.owner!==seat.id}/></div>}
-        <div className="settings-task-pane" hidden={section !== 'graphics'}>
+        <KeepAlive active={section === 'graphics'} className="settings-task-pane">
           <section className="settings-block" hidden={graphicsTask!=='identity'}><header><h2>BP 与选手布局</h2></header><label className="field"><span>BP 构图</span><select aria-label="BP 构图" value={overlay.draftLayout??'bottom'} onChange={e=>setOverlay({...overlay,draftLayout:e.target.value as 'bottom'|'full-height'})}><option value="bottom">底部横排</option><option value="full-height">全高双队</option></select></label><label className="settings-toggle"><span>双侧英雄状态栏<small>英雄、等级、生命资源、技能冷却、计分与复活倒计时</small></span><input type="checkbox" checked={!!overlay.championTabs} onChange={e=>setOverlay({...overlay,championTabs:e.target.checked})}/></label></section>
           <section className="settings-block settings-analysis-block" hidden={graphicsTask!=='analysis'}><header><h2>局内分析与事件图层</h2><p>保存到待播后，在导播台预监局内计分板并 TAKE。</p></header><BroadcastAnalysisControls mode={overlay.analysisMode??'off'} onModeChange={analysisMode=>setOverlay({...overlay,analysisMode})} killFeed={!!overlay.killFeed} onKillFeedChange={killFeed=>setOverlay({...overlay,killFeed})} announcer={!!overlay.announcer} onAnnouncerChange={announcer=>setOverlay({...overlay,announcer})} inhibitors={!!overlay.inhibitorTimers} onInhibitorsChange={inhibitorTimers=>setOverlay({...overlay,inhibitorTimers})}/><label className="settings-toggle"><span>L 形品牌框<small>内置 OBS 游戏画面等比缩放，左侧选手与底部品牌</small></span><input type="checkbox" checked={!!overlay.lFrame} onChange={e=>setOverlay({...overlay,lFrame:e.target.checked})}/></label><label className="settings-toggle"><span>完整顶部计分板<small>盖住游戏原生比分条；缺少击杀或经济时自动退回两端队名{overlay.fullScoreboard!==false&&state.programScene==='live'&&!topScoreboardReady(programState(state))?'。缺少击杀或经济数据，顶栏已自动退回两端队名':''}</small></span><input type="checkbox" checked={overlay.fullScoreboard!==false} onChange={e=>setOverlay({...overlay,fullScoreboard:e.target.checked})}/></label></section>
           <section className="settings-block" hidden={graphicsTask!=='identity'}>
@@ -348,9 +349,9 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
           <div className="graphics-subtask" hidden={graphicsTask!=='players'}><LiveBottomControls {...{ state, champions, send, notify }} /></div>
           <div className="graphics-subtask" hidden={graphicsTask!=='native'}><NativeHudControls {...{ state, champions, send, notify }} /><DraftStatisticsControls {...{ state, send, notify, seat, connected }} /></div>
           <div className="graphics-subtask" hidden={graphicsTask!=='graphics'}><GraphicControls {...{ state, send, notify, champions }} /></div>
-        </div>
+        </KeepAlive>
 
-        <div className="settings-task-pane settings-measure" hidden={section !== 'diagnostics'}>
+        <KeepAlive active={section === 'diagnostics'} className="settings-task-pane settings-measure">
           <div className="settings-diagnostic-layout">
             <ReplayDiagnostics status={state.connections.replay.status} />
             <section className="settings-block">
@@ -365,11 +366,11 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
             </section>
           </div>
           <EconomySourcePanel {...{ state, notify }} />
-        </div>
+        </KeepAlive>
 
-        <div className="settings-task-pane settings-measure" hidden={section !== 'remote'}><RemoteWorkspace notify={notify} active={section === 'remote'}/></div>
+        <KeepAlive active={section === 'remote'} className="settings-task-pane settings-measure"><RemoteWorkspace notify={notify} active={section === 'remote'}/></KeepAlive>
 
-        <div className="settings-task-pane settings-collaboration-pane settings-measure" hidden={section !== 'collaboration'}>
+        <KeepAlive active={section === 'collaboration'} className="settings-task-pane settings-collaboration-pane settings-measure">
           <TeamWorkspace />
           <section className="settings-block">
             <header><h2>画面链接与移动接入</h2><p>内置引擎自动加载 HUD；外部 OBS 可使用画面链接，协作席位从遥控页面进入。</p></header>
@@ -387,9 +388,9 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
             </div>
           </section>
           <ProductionDesk {...{ state, send, notify, champions, seat, connected }} initialTask="seats" allowedTasks={['prepare', 'seats']} />
-        </div>
+        </KeepAlive>
 
-        <div className="settings-task-pane" hidden={section !== 'appearance'}><AppearanceSettings /></div>
+        <KeepAlive active={section === 'appearance'} className="settings-task-pane"><AppearanceSettings /></KeepAlive>
       </div>
 
       {section === 'data' && <footer className="settings-savebar" data-dirty={settingsDraft.dirty}><div><strong>{settingsDraft.dirty ? '客户端配置有未保存修改' : '客户端配置已同步'}</strong><small>连接服务时会一并提交当前客户端设置</small></div><button className="button" disabled={!settingsDraft.dirty || busy} onClick={settingsDraft.discard}>放弃修改</button><button className="button primary" disabled={!settingsDraft.dirty || busy} onClick={() => void saveSettings()}><Save size={14} />{pending === 'save-settings' ? '保存中…' : '保存客户端设置'}</button></footer>}

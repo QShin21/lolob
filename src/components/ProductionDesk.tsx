@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { useEngineStatus } from './useEngineStatus';
 import { sceneDetails } from '../lib';
 import { useMemoryState } from "../useMemoryState";
@@ -1561,11 +1562,14 @@ function resultTeam(result: GameResult, side: Side) {
   );
 }
 function Elapsed({ since }: { since: string }) {
+  const visible = usePageVisible();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
+    if (!visible) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [visible]);
   return <>{time((now - Date.parse(since)) / 1000)}</>;
 }
 function LiveGameImage() {

@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { useEffect, useState } from 'react';
 import { initialTwitchAudienceState, type TwitchAudienceDisplay, type TwitchAudienceQuestion, type TwitchAudienceState } from '../../shared/twitch-audience';
 import { api } from '../lib';
@@ -7,12 +8,14 @@ import './twitch-audience.css';
 
 function useTwitchAudience() {
   const [state, setState] = useState<TwitchAudienceState>(initialTwitchAudienceState), [error, setError] = useState('');
+  const visible = usePageVisible();
   useEffect(() => {
+    if (!visible) return;
     let disposed = false, busy = false;
     const load = async () => { if (busy) return; busy = true; try { const value = await api<TwitchAudienceState>('/api/twitch-audience'); if (!disposed) { setState(value); setError(''); } } catch (e) { if (!disposed) setError(e instanceof Error ? e.message : '读取观众互动失败'); } finally { busy = false; } };
     void load(); const timer = window.setInterval(() => void load(), 2000);
     return () => { disposed = true; window.clearInterval(timer); };
-  }, []);
+  }, [visible]);
   return { state, setState, error, setError };
 }
 const displays: Record<TwitchAudienceDisplay, string> = { hidden: '隐藏', poll: 'Twitch 投票', prediction: 'Twitch 预测', 'chat-vote': '聊天投票' };

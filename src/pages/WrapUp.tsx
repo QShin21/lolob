@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import {PostgamePageControl} from '../components/PostgamePageControl';
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Archive, ArrowRight, CheckCircle2, Circle, ClipboardCheck, Film, Trophy } from "lucide-react";
@@ -706,7 +707,9 @@ function WrapOutput({
     [error, setError] = useState("");
   const operation = useRef({ pending: false, generation: 0 });
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const visible = usePageVisible();
   useEffect(() => {
+    if (!visible) return;
     let alive = true,
       fetching = false;
     const refresh = async () => {
@@ -734,7 +737,7 @@ function WrapOutput({
       alive = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [visible]);
   async function stop(action: OutputAction) {
     if (operation.current.pending) return;
     operation.current.pending = true;

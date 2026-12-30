@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { useState, useEffect, useRef } from 'react';
 import type { BroadcastState, Scene } from '../../shared/types';
 import { createDemoState, demoTwitchState } from '../../shared/demo-state';
@@ -18,7 +19,8 @@ export function DemoWorkspace({ state: current }: { state?: BroadcastState }) {
   const [view,setView]=useState('draft'),[missing,setMissing]=useState(false),[variant,setVariant]=useState('bottom'),[pack,setPack]=useState(current?.overlay.stylePack?.id || BUILTIN_RUNTIME_STYLES[0].id),[now,setNow]=useState(Date.now());
   const preview=useRef<HTMLDivElement>(null),[previewWidth,setPreviewWidth]=useState(1200);
   useEffect(()=>{if(!preview.current)return;const observer=new ResizeObserver(entries=>setPreviewWidth(entries[0].contentRect.width));observer.observe(preview.current);return()=>observer.disconnect();},[]);
-  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  const visible=usePageVisible();
+  useEffect(()=>{if(!visible)return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[visible]);
   const state=createDemoState(now),champions=bundledChampions(),style=BUILTIN_RUNTIME_STYLES.find(p=>p.id===pack);
   if(style)state.overlay.stylePack={id:style.id,revision:style.revision,name:style.name};
   let scene:Scene='live';

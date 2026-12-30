@@ -31,7 +31,7 @@ try{
   }
   return route.fulfill({status:503,json:{error:'隔离验收未连接设备'}});
  });
- await context.routeWebSocket('**/ws',route=>route.send(JSON.stringify(state)));
+ await context.routeWebSocket(/\/ws(\?|$)/,route=>route.send(JSON.stringify(state)));
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'/#settings');await openSettingsTab(page, /远程选手/);await page.locator('.vdo-workspace').waitFor();
  await page.getByRole('button',{name:'生成 / 补齐当前名单链接'}).click();await page.waitForFunction(()=>document.querySelectorAll('.vdo-invitations article').length===10);assert.equal(external.length,0);assert.equal(await page.locator('.vdo-feed-links article').count(),10);

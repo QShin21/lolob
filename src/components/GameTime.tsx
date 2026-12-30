@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { BroadcastState } from '../../shared/types';
 import { DisplayGameClock, displayClockInput } from '../../shared/game-clock';
@@ -18,10 +19,13 @@ export function useGameClock(state: BroadcastState, smooth = false): number {
     controller.current!.update(input, performance.now(), Date.now());
     setSeconds(quantize(controller.current!.read(performance.now())));
   }, [signature]);
+  const visible = usePageVisible();
   useEffect(() => {
-    const timer = window.setInterval(() => setSeconds(quantize(controller.current!.read(performance.now()))), 50);
+    if (!visible) return;
+    const read = () => setSeconds(quantize(controller.current!.read(performance.now())));
+    read(); const timer = window.setInterval(read, 50);
     return () => window.clearInterval(timer);
-  }, [smooth]);
+  }, [smooth, visible]);
   return seconds;
 }
 

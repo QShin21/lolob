@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import {programState} from '../../shared/production';
 import {TakeControl} from './ConsoleUI';
 import { useState, useEffect } from 'react';
@@ -12,7 +13,7 @@ export function PlayerFeedSwitcher(ctx: StateContext & {unsaved?:boolean}) {
   const {state,send,notify,unsaved}=ctx,onAir=programState(state);
   const control = playerFeedControl(state.overlay),program=playerFeedControl(onAir.overlay);
   const enabled=state.overlay.playerFeedsEnabled===true,airing=onAir.overlay.playerFeedsEnabled===true,empty=!pairHasPicture(state);
-  const [now,setNow]=useState(Date.now());useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(id);},[]);
+  const visible=usePageVisible(),[now,setNow]=useState(Date.now());useEffect(()=>{if(!visible)return;setNow(Date.now());const id=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(id);},[visible]);
   const held=!!state.production?.feedHold;
   const status=(bus:'preview'|'program',value:typeof control)=>{
     if(!(bus==='program'?airing:enabled))return `已关闭（预选对位：${playerFeedRoles[value.activeIndex]}）`;

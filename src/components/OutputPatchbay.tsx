@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Camera, Check, Radio, Volume2 } from 'lucide-react';
 import type { ObsEngineStatus } from './EmbeddedObs';
@@ -48,7 +49,9 @@ export function OutputPatchbay(p: Props) {
   const [programWindow, setProgramWindow] = useState({ open: false, minimized: false });
   const [windowBusy, setWindowBusy] = useState(false);
   const [windowError, setWindowError] = useState('');
+  const visible = usePageVisible();
   useEffect(() => {
+    if (!visible) return;
     let active = true;
     const refresh = async () => {
       try { const result = await window.riftcastDesktop?.programWindow('status'); if (active && result) setProgramWindow({ open: result.open, minimized: !!result.minimized }); }
@@ -56,7 +59,7 @@ export function OutputPatchbay(p: Props) {
     };
     void refresh(); const timer = setInterval(() => void refresh(), 2000);
     return () => { active = false; clearInterval(timer); };
-  }, []);
+  }, [visible]);
   async function controlWindow(action: 'open' | 'close') {
     setWindowBusy(true); setWindowError('');
     try {

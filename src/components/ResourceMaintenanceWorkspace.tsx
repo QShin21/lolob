@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { useEffect,useState } from 'react';
 import { api } from '../lib';
 import { resourceRealms,type ResourceProgress,type ResourceVersions,type ResourceCleanup } from '../../shared/resource-maintenance';
@@ -7,7 +8,8 @@ import './resource-maintenance.css';
 
 export function ResourceMaintenanceWorkspace(){
   const [progress,setProgress]=useState<ResourceProgress>(),[versions,setVersions]=useState<ResourceVersions>(),[realm,setRealm]=useState(''),[selected,setSelected]=useState(bundledChampionVersion),[error,setError]=useState(''),[busy,setBusy]=useState(false),[cleanup,setCleanup]=useState<ResourceCleanup>();
-  useEffect(()=>{let live=true;const poll=()=>api<{progress:ResourceProgress}>('/api/resources/maintenance').then(d=>{if(live)setProgress(d.progress);}).catch(e=>{if(live)setError(e.message);});void poll();const timer=setInterval(poll,700);return()=>{live=false;clearInterval(timer);};},[]);
+  const visible=usePageVisible();
+  useEffect(()=>{if(!visible)return;let live=true;const poll=()=>api<{progress:ResourceProgress}>('/api/resources/maintenance').then(d=>{if(live)setProgress(d.progress);}).catch(e=>{if(live)setError(e.message);});void poll();const timer=setInterval(poll,700);return()=>{live=false;clearInterval(timer);};},[visible]);
   async function lookup(){setBusy(true);try{const next=await api<ResourceVersions>('/api/resources/versions'+(realm?'?realm='+realm:''));setVersions(next);setError('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function command(op:string){setBusy(true);try{const result=await api<{progress?:ResourceProgress}&ResourceCleanup>('/api/resources/maintenance',{method:'POST',body:JSON.stringify({op,version:selected})});if(result.progress)setProgress(result.progress);if(op.startsWith('cleanup'))setCleanup(result);setError('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const running=progress&&['catalog','champions','assets'].includes(progress.phase);

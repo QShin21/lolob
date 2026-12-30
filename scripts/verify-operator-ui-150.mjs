@@ -333,7 +333,7 @@ try {
   const emptyContext = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'zh-CN' });
   await emptyContext.route('**/api/state', request => request.fulfill({ json: emptyState }));
   await emptyContext.route('**/api/resources/asset?**', request => request.fulfill({ json: { data: {} } }));
-  await emptyContext.routeWebSocket('**/ws', () => {});
+  await emptyContext.routeWebSocket(/\/ws(\?|$)/, () => {});
   const empty = await emptyContext.newPage(); await empty.goto(base + '#data'); await freezeMotion(empty);
   await empty.getByRole('button', { name: '打开数据连接', exact: true }).click();
   await until(async () => await empty.locator('#settings-nav-data').getAttribute('aria-selected') === 'true', 'empty data target activated');

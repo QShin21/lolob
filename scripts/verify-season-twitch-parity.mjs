@@ -44,7 +44,7 @@ try {
     }
     return route.fulfill({ status: 503, json: { error: '隔离验收未连接设备' } });
   });
-  await context.routeWebSocket('**/ws', route => route.send(JSON.stringify(state)));
+  await context.routeWebSocket(/\/ws(\?|$)/, route => route.send(JSON.stringify(state)));
   const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   await page.goto(base + '/#manage'); await page.getByRole('tab', { name: '赛季统计', exact: true }).click(); await page.locator('.season-statistics table tbody tr').first().waitFor();
   assert.equal(await page.locator('.season-statistics table tbody tr').count(), 10);

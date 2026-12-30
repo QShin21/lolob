@@ -28,7 +28,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BroadcastState, Recording } from '../shared/types';
 import { Adapters, ChampionCatalog, localJson } from './adapters';
-import { applyAction, createSeed, csvRecording, normalizeSavedState, publicState, record, resetRuntimeState, snapshotRecording, ValidationError, scenes } from './state';
+import { applyAction, createSeed, csvRecording, normalizeSavedState, record, resetRuntimeState, snapshotRecording, ValidationError, scenes } from './state';
 import { cookieValue, inspectImage, isLoopback, lanAddresses, validHost, validOrigin, validToken } from './security';
 import { EconomyBridge } from './economy';
 import { closeSpectatorOcrWorker } from './spectator-ocr-worker';
@@ -38,7 +38,8 @@ import { ObsPreviewStream } from './obs-preview-stream';
 import { currentGameResult, frozenGameState } from '../shared/game-results';
 import { ensureProduction, preserveProgram, programState, publishProgram, productionKey } from '../shared/production';
 import { ControlSeats } from './control-seats';
-import { writeDurableState } from './durable-state';
+import { writeDurableText } from './durable-state';
+import { StateStream } from './state-stream';
 import { ResourceCache } from './resource-cache';
 import { audit } from './production';
 import { resourceInventory } from './resource-inventory';
@@ -69,15 +70,16 @@ resetRuntimeState(state);
 delete ensureProduction(state).control;
 const seats=new ControlSeats();
 const integrations=new IntegrationHub(dataDir,()=>state);await integrations.initialize();
-const app=express();const server=http.createServer(app);const wss=new WebSocketServer({noServer:true,maxPayload:4096});let writeTimer:ReturnType<typeof setTimeout>|undefined;let dirty=false;let pendingWrite:Promise<void>|undefined;let shuttingDown=false;
+const app=express();const server=http.createServer(app);const wss=new WebSocketServer({noServer:true,maxPayload:4096});const stream=new StateStream(()=>state);let savedRev=0;let saveCost=0;let writeTimer:ReturnType<typeof setTimeout>|undefined;let writeAt=Infinity;let dirty=false;let pendingWrite:Promise<void>|undefined;let shuttingDown=false;
 function persist():Promise<void>{
   dirty=true;if(pendingWrite)return pendingWrite;
   pendingWrite=(async()=>{try{while(dirty){
     dirty=false;const revision=state.revision;
     ensureProduction(state).persistence={status:'saving',at:new Date().toISOString(),revision};
     try{
-      const value=publicState(state);delete value.gameCaptureSize;ensureProduction(value).persistence={status:'saved',at:new Date().toISOString(),revision};
-      await writeDurableState(stateFile,value);
+      stream.collect(true);const captured=stream.rev,started=performance.now();
+      await writeDurableText(stateFile,stream.full({gameCaptureSize:undefined,'production.persistence':JSON.stringify({status:'saved',at:new Date().toISOString(),revision})}));
+      savedRev=captured;saveCost=performance.now()-started;
       ensureProduction(state).persistence={status:'saved',at:new Date().toISOString(),revision};
     }catch{
       ensureProduction(state).persistence={status:'failed',at:new Date().toISOString(),revision,detail:'状态文件保存失败，请检查数据目录与磁盘空间'};
@@ -87,7 +89,49 @@ function persist():Promise<void>{
 }
 
 let remote: Awaited<ReturnType<typeof mountRemote>> | undefined;
-function broadcast(scheduleWrite=true){if(shuttingDown)return;remote?.broadcast();syncFightSegment(state);syncPowerPlay(state);integrations.observe();void adapters.syncPlayerFeeds().catch(()=>{});const value=JSON.stringify(publicState(state));for(const socket of wss.clients)if(socket.readyState===WebSocket.OPEN){if(socket.bufferedAmount>1024*1024)socket.close(1013,'客户端接收速度过慢');else socket.send(value);}if(scheduleWrite){if(writeTimer)clearTimeout(writeTimer);writeTimer=setTimeout(()=>{void persist().catch(()=>{});},250);}}
+const deltaEnabled=process.env.RIFTCAST_STATE_DELTA!=='0';
+/** Pages that asked for changes only, with the last revision each one was sent. */
+const pages=new WeakMap<WebSocket,{rev:number;fullAt:number}>();
+/** Pages whose send buffer is full, since when; one that never drains is disconnected and may reconnect. */
+const stalled=new WeakMap<WebSocket,number>();
+let sending=false,saveWanted=false,retrySend:ReturnType<typeof setTimeout>|undefined;
+function broadcast(scheduleWrite=true){
+  if(shuttingDown)return;
+  remote?.broadcast();syncFightSegment(state);syncPowerPlay(state);integrations.observe();void adapters.syncPlayerFeeds().catch(()=>{});
+  saveWanted||=scheduleWrite;
+  // One sampling round commits several times in a row; the pages need its result once.
+  if(!sending){sending=true;setImmediate(sendState);}
+}
+function sendState(){
+  sending=false;if(shuttingDown)return;
+  stream.collect();
+  let full:string|undefined,waiting=false;
+  for(const socket of wss.clients){
+    if(socket.readyState!==WebSocket.OPEN)continue;
+    // A page that is still receiving skips this round and catches up; nothing piles up behind it.
+    if(socket.bufferedAmount>1024*1024){
+      const since=stalled.get(socket)??Date.now();stalled.set(socket,since);
+      if(Date.now()-since>15000)socket.close(1013,'客户端接收速度过慢');else waiting=true;
+      continue;
+    }
+    stalled.delete(socket);
+    const page=pages.get(socket);
+    if(!page){socket.send(full??=stream.full());continue;}
+    const at=Date.now();
+    if(at-page.fullAt>60000){page.fullAt=at;page.rev=stream.rev;socket.send(stream.fullMessage());continue;}
+    const patch=stream.patchMessage(page.rev);page.rev=stream.rev;if(patch)socket.send(patch);
+  }
+  if(waiting||stream.unread)retrySend??=setTimeout(()=>{retrySend=undefined;sendState();},waiting?100:1000);
+  if(saveWanted){saveWanted=false;const changed=stream.changedSince(savedRev);if(changed!=='nothing')scheduleSave(changed==='decisions'?250:Math.max(2000,saveCost*20));}
+}
+/** An earlier deadline wins, so frequent samples can neither postpone nor multiply a save. */
+function scheduleSave(delay:number){
+  const at=Date.now()+delay;if(writeTimer&&writeAt<=at)return;
+  if(writeTimer)clearTimeout(writeTimer);writeAt=at;
+  writeTimer=setTimeout(()=>{writeTimer=undefined;writeAt=Infinity;void persist().catch(()=>{});},delay);
+}
+/** The full public state for one reply, including history that was just edited in place. */
+function stateText(){stream.collect(true);return stream.full();}
 function commit(work:(s:BroadcastState)=>void){if(shuttingDown)return;const beforeResult=currentGameResult(state),beforeWinner=beforeResult?.winner,beforeTerminal=beforeResult?.terminalSampleAccepted;work(state);reconcileArchivedFrame(state);state.revision++;broadcast();const afterResult=currentGameResult(state);if(afterResult&&(afterResult.id!==beforeResult?.id||afterResult.winner!==beforeWinner||afterResult.terminalSampleAccepted!==beforeTerminal))void persist().catch(()=>{});}
 const economy:EconomyBridge=new EconomyBridge(()=>state,commit,{goldSource:'direct',frame:():Promise<Buffer>=>adapters.spectatorFrame()});state.economyFeed=economy.status();
 const catalog=new ChampionCatalog(dataDir);const archiveStore=new PostgameArchiveStore(path.join(dataDir,'match-archives'));const archives=new PostgameCollector(archiveStore,()=>state,commit,()=>catalog.champions);const adapters:Adapters=new Adapters(()=>state,commit,catalog,undefined,economy,archives);void catalog.load();
@@ -120,7 +164,7 @@ app.use(express.json({limit:'512kb'}));
 app.get('/api/health',(_req,res)=>res.json({service:'riftcast-director',version:appVersion,status:'ok',mode:state.mode,lanEnabled:lan}));
 app.get('/api/obs/cameras',async(req,res)=>{if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'摄像头源仅支持在导播主机读取'});return;}res.json(await adapters.obsCameraDevices());});
 app.post('/api/obs/player-feeds',async(req,res)=>{if(!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'选手摄像头仅支持在导播主机应用'});return;}seats.authorize(req.headers['x-seat-token'],'output');res.json(await adapters.syncPlayerFeeds(true));});
-app.get('/api/state',(_req,res)=>res.json(publicState(state)));
+app.get('/api/state',(_req,res)=>{res.type('json').send(stateText());});
 let actionQueue:Promise<unknown>=Promise.resolve();
 async function applyProgramme(candidate:BroadcastState,transition?:TransitionConfig){
   const application=ensureProduction(candidate).application;
@@ -270,7 +314,7 @@ async function runAction(input: unknown, principal: RemotePrincipal | { req: exp
     if(seat.role==='subtitle'&&(type!=='set-overlay'||Object.keys(record(action.patch)).some(k=>!['ticker','tickerText'].includes(k))))throw new ValidationError('字幕席仅可编辑待播字幕');
     if(local && type==='set-match'&&['game','seriesId','blueTeamId','redTeamId'].some(k=>record(action.patch)[k]!==undefined))seats.authorize(local.req.headers['x-seat-token'],'load-match');
     const fingerprint=JSON.stringify(action);
-    if(local && seats.duplicate(seat.id,action.requestId,fingerprint)){await persist();local.res.json(publicState(state));return;}
+    if(local && seats.duplicate(seat.id,action.requestId,fingerprint)){await persist();local.res.type('json').send(stateText());return;}
     if(seat.id!=='local'&&(!Number.isInteger(action.expectedConfigVersion)||typeof action.requestId!=='string'||!action.requestId))throw new ValidationError('请携带预期配置版本与请求 ID，刷新操作席位后重试');
     if(action.expectedConfigVersion!==undefined&&action.expectedConfigVersion!==ensureProduction(state).configVersion){
       if (!local) throw new Conflict();
@@ -299,14 +343,14 @@ async function runAction(input: unknown, principal: RemotePrincipal | { req: exp
       }
     }
     if (local) seats.remember(seat.id,action.requestId,fingerprint,ensureProduction(state).configVersion);
-    await persist();local?.res.json(publicState(state));
+    await persist();local?.res.type('json').send(stateText());
     if(previousProgramScene!==state.programScene||type==='take'||type==='production')void nativeHud.tick(true);
     if(previousMode!=='live'&&state.mode==='live')connectGameSources();
     if (!local && applies && state.production?.application?.status === 'failed') throw new Error();
 }
 app.post('/api/action',async(req,res)=>{await enqueue(() => runAction(req.body, { req, res }));});
 app.get('/api/champions',async(_req,res)=>{res.json(await champions());});
-app.post('/api/connect',async(req,res)=>{const target=record(req.body).target;if(!['lcu','live','replay','obs'].includes(String(target)))throw new ValidationError('连接目标无效');if(target==='obs'&&!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'输出引擎仅支持在导播主机连接'});return;}await adapters.connect(target as 'lcu');res.json(publicState(state));});
+app.post('/api/connect',async(req,res)=>{const target=record(req.body).target;if(!['lcu','live','replay','obs'].includes(String(target)))throw new ValidationError('连接目标无效');if(target==='obs'&&!isLoopback(req.socket.remoteAddress)){res.status(403).json({error:'输出引擎仅支持在导播主机连接'});return;}await adapters.connect(target as 'lcu');res.type('json').send(stateText());});
 app.get('/api/replay/director',async(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json(await adapters.replayDirector());});
 app.post('/api/replay/director',async(req,res)=>res.json(await adapters.controlReplayDirector(req.body)));
 app.post('/api/replay',async(req,res)=>res.json(await adapters.replay(req.body)));
@@ -422,7 +466,7 @@ function upgrade(req:http.IncomingMessage,socket:Duplex,head:Buffer){
   if(url.pathname!=='/ws'||(!isLoopback(req.socket.remoteAddress)&&!validToken(url.searchParams.get('token'),controlToken))){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
   wss.handleUpgrade(req,socket,head,ws=>{wss.emit('connection',ws,req);});
 }
-wss.on('connection',(ws,req:http.IncomingMessage)=>{if(!isLoopback(req.socket.remoteAddress)){lanSockets.add(ws);ws.on('close',()=>lanSockets.delete(ws));}ws.send(JSON.stringify(publicState(state)));ws.on('error',()=>{});});
+wss.on('connection',(ws,req:http.IncomingMessage)=>{if(!isLoopback(req.socket.remoteAddress)){lanSockets.add(ws);ws.on('close',()=>lanSockets.delete(ws));}const wantsChanges=deltaEnabled&&new URL(req.url??'/','http://127.0.0.1').searchParams.get('delta')==='1';stream.collect();if(wantsChanges){pages.set(ws,{rev:stream.rev,fullAt:Date.now()});ws.send(stream.fullMessage());}else ws.send(stream.full());ws.on('error',()=>{});});
 const heartbeat=setInterval(()=>{tickAutomaticTransitions();tickAutoDirector();void tickAutoChecks().catch(()=>{});integrations.observe();void integrations.flush();void nativeHud.tick();void adapters.productionTick().catch(()=>{});const p=ensureProduction(state);if(p.application?.status!=='requested'&&!automaticTransitionBusy&&p.analysisEndsAt&&Date.now()>=p.analysisEndsAt){delete p.analysisEndsAt;state.programScene='live';void adapters.productionApply().catch(()=>{});state.revision++;broadcast();}},1000);
 const feedRotation=setInterval(()=>{if(tickPlayerFeeds(state)){state.revision++;broadcast();}},100);
 const ocrPoll=setInterval(()=>{if(!currentGameResult(state))void economy.poll();},100);
@@ -430,6 +474,6 @@ const pollClients=clientPollScheduler(()=>{void adapters.poll();});
 const poll=setInterval(()=>pollClients(Date.now(),state.settings.pollInterval),25);
 server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>{console.log(`观澜本地服务：http://127.0.0.1:${port}${lan?' · 局域网控制已启用':''}`);if(!lanByEnvironment)void readFile(networkFile,'utf8').then(value=>{lan=JSON.parse(value).lan===true;return syncLan();}).catch(()=>{/* Collaboration stays local until someone turns it on. */});if(state.mode==='live')connectGameSources();if(process.env.RIFTCAST_OBS_AUTOSTART==='1')void adapters.obsEngineStatus().then(status=>status.mode==='embedded'?adapters.obsEngineStart():undefined).catch(()=>{/* Failure is displayed in the engine panel without blocking the director. */});});
 server.on('error',error=>{void remote?.shutdown();console.error('本地服务启动失败：',error.message);process.exitCode=1;clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();void closeSpectatorOcrWorker();});
-async function shutdown(){if(shuttingDown)return;shuttingDown=true;await remote?.shutdown();await collaboration.close();integrations.close();twitchAudience.disconnect();await cinematicEngine.close();clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();if(writeTimer)clearTimeout(writeTimer);monitorStream.close();monitorWss.close();for(const listener of lanServers.values()){listener.close();listener.closeAllConnections();}let exitCode=0;await closeSpectatorOcrWorker();await nativeHud.close();try{await adapters.close();}catch{console.error('内置输出引擎未能正常关闭，请在引擎窗口确认输出已停止。');exitCode=1;}wss.close();server.close();try{await persist();}catch{console.error('退出保存失败，请保留数据目录并检查磁盘。');exitCode=1;}process.exit(exitCode);}
+async function shutdown(){if(shuttingDown)return;shuttingDown=true;await remote?.shutdown();await collaboration.close();integrations.close();twitchAudience.disconnect();await cinematicEngine.close();clearInterval(heartbeat);clearInterval(feedRotation);clearInterval(poll);clearInterval(ocrPoll);economy.close();if(writeTimer)clearTimeout(writeTimer);if(retrySend)clearTimeout(retrySend);monitorStream.close();monitorWss.close();for(const listener of lanServers.values()){listener.close();listener.closeAllConnections();}let exitCode=0;await closeSpectatorOcrWorker();await nativeHud.close();try{await adapters.close();}catch{console.error('内置输出引擎未能正常关闭，请在引擎窗口确认输出已停止。');exitCode=1;}wss.close();server.close();try{await persist();}catch{console.error('退出保存失败，请保留数据目录并检查磁盘。');exitCode=1;}process.exit(exitCode);}
 process.on('SIGINT',()=>{void shutdown();});process.on('SIGTERM',()=>{void shutdown();});
 process.on('message',(message:unknown)=>{if(message==='riftcast-shutdown'||(message!==null&&typeof message==='object'&&!Array.isArray(message)&&(message as {type?:unknown}).type==='riftcast-shutdown'))void shutdown();});

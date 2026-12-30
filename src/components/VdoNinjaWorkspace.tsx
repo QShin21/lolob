@@ -1,3 +1,4 @@
+import { usePageVisible } from '../ui/keep-alive';
 import { useEffect, useState } from 'react';
 import { api } from '../lib';
 import { vdoRoles, type VdoStatus } from '../../shared/vdo-ninja';
@@ -12,7 +13,8 @@ export function vdoOverlayUrl(side: 'blue' | 'red', slot: number) {
 }
 export function VdoNinjaWorkspace() {
   const [data, setData] = useState<VdoStatus>(), [error, setError] = useState(''), [busy, setBusy] = useState(false), [copied, setCopied] = useState('');
-  useEffect(() => { let live = true; const poll = () => api<VdoStatus>('/api/vdo-ninja').then(v => { if (live) { setData(v); setError(''); } }).catch(e => { if (live) setError(e.message); }); void poll(); const timer = setInterval(poll, 3000); return () => { live = false; clearInterval(timer); }; }, []);
+  const visible = usePageVisible();
+  useEffect(() => { if (!visible) return; let live = true; const poll = () => api<VdoStatus>('/api/vdo-ninja').then(v => { if (live) { setData(v); setError(''); } }).catch(e => { if (live) setError(e.message); }); void poll(); const timer = setInterval(poll, 3000); return () => { live = false; clearInterval(timer); }; }, [visible]);
   async function update(body: unknown) { setBusy(true); try { setData(await api<VdoStatus>('/api/vdo-ninja', { method: 'POST', body: JSON.stringify(body) })); setError(''); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
   async function copy(value: string) { try { await navigator.clipboard.writeText(value); setCopied('链接已复制'); } catch { setCopied('复制失败，可选中文本框复制'); } }
   const hasInvitations = !!data?.invitations.length;
