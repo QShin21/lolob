@@ -75,9 +75,9 @@ function trustedRenderer(contents, frame) {
   return rendererOriginMatches(frame ? frame.url : contents.getURL());
 }
 
-function monitorRequest(kind, open) {
+function monitorRequest(kind, open, release) {
   return new Promise((resolve, reject) => {
-    const body = JSON.stringify({ kind, open });
+    const body = JSON.stringify({ kind, open, release });
     const req = http.request(`${serviceOrigin}/api/obs/engine/monitor`, {
       method: 'POST', timeout: 12000,
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
@@ -91,6 +91,7 @@ function monitorRequest(kind, open) {
       res.on('end', () => {
         try {
           const data = JSON.parse(response);
+          if (release && res.statusCode === 200) { resolve(data); return; }
           if (res.statusCode !== 200 || typeof data.projectorTitle !== 'string' || !data.projectorTitle || data.projectorTitle.length > 200) {
             reject(new Error('OBS 实时显示尚未就绪')); return;
           }
@@ -256,7 +257,9 @@ function installPreviewBridge() {
     return previewOperation(async () => {
       const prepared = nativePreviewSources.get(kind);
       nativePreviewSources.delete(kind);
-      if (prepared) await closeProjector(prepared);
+      if (prepared && !await closeProjector(prepared)) return;
+      // The preview page may unload once no display shows it. A missed notice only keeps it loaded.
+      if (kind === 'preview') await monitorRequest(kind, undefined, true).catch(() => {});
     });
   });
   ipcMain.handle('riftcast-preview:embed', (event, kind, bounds) => previewOperation(async () => {
@@ -378,7 +381,9 @@ function installPreviewBridge() {
     void previewOperation(async () => {
       const projectors = [...nativePreviewSources.values()];
       nativePreviewSources.clear();
-      for (const projector of projectors) await closeProjector(projector);
+      let closed = true;
+      for (const projector of projectors) if (!await closeProjector(projector) && projector.kind === 'preview') closed = false;
+      if (closed) await monitorRequest('preview', undefined, true).catch(() => {});
     });
   });
   mainWindow.webContents.on('render-process-gone', () => backgroundKeys.disable('界面进程已结束，后台快捷键已关闭'));

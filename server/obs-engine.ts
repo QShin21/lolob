@@ -23,6 +23,8 @@ class VirtualCameraUnavailableError extends Error {}
 export const engineScene = 'RiftCast 节目';
 export const enginePreviewScene = 'RiftCast 预监';
 const previewHudInput = 'RiftCast 预监 HUD';
+/** The preview page is unloaded after this long with nobody watching; the next viewer brings it back. */
+const PREVIEW_REST_MS = 30000;
 const gameInput = 'RiftCast 游戏画面';
 const desktopInput = 'RiftCast 桌面音频';
 const micInput = 'RiftCast 解说麦克风';
@@ -83,6 +85,10 @@ export class ObsEngine {
   private livePreviewPreparing?: Promise<void>;
   private liveCapture: Promise<unknown> = Promise.resolve();
   private connectionGeneration = 0;
+  private previewWatchedAt = Date.now();
+  private previewHeld = false;
+  private previewRested = false;
+  private previewResting?: Promise<void>;
   private version = '';
   private error = '';
   private selection: Selection = { gameWindow: '', desktopDevice: 'default', micDevice: 'default', micEnabled: false };
@@ -99,7 +105,7 @@ export class ObsEngine {
     this.music = new ObsMusic(obs, options.dataDir);
     obs.on('ConnectionClosed', () => { this.connectionGeneration++; this.virtualCameraAvailable = undefined; this.connected = false; this.customPreview = undefined; this.previewCache = undefined; this.liveProgramScene = undefined; this.livePreviewPrepared = false; this.videoSettings = undefined; this.performanceMonitor.reset(); });
     obs.on('ConnectionClosed', () => { this.boundGameWindow = ''; this.clearGameSize(); });
-    obs.on('Identified', () => { this.connectionGeneration++; this.connected = true; });
+    obs.on('Identified', () => { this.connectionGeneration++; this.connected = true; this.previewRested = false; this.previewWatchedAt = Date.now(); });
     obs.on('CurrentProgramSceneChanged', event => { this.previewCache = undefined; this.liveProgramScene = event.sceneName; });
     obs.on('StudioModeStateChanged', event => { if (!event.studioModeEnabled) this.livePreviewPrepared = false; });
     obs.on('CurrentPreviewSceneChanged', event => { if (event.sceneName !== enginePreviewScene) this.livePreviewPrepared = false; });
@@ -661,6 +667,7 @@ export class ObsEngine {
     if (kind !== 'preview' && kind !== 'program') throw new ValidationError('实时监视器类型无效');
     if (open !== undefined && typeof open !== 'boolean') throw new ValidationError('投影窗口选项无效');
     if (this.mode !== 'embedded' || !isRunning(this.child) || !this.connected || this.closing) throw new ValidationError('连续视频监视器需要已连接的内置 OBS 引擎');
+    if (kind === 'preview') { this.previewWatchedAt = Date.now(); await this.previewResting; }
     return this.exclusive(async () => {
       const generation = this.connectionGeneration;
       if (kind === 'preview' && !this.customPreview && !this.livePreviewPrepared) await this.prepareLivePreview(generation);
@@ -672,6 +679,7 @@ export class ObsEngine {
   private customPreview?:string;
   setCustomPreview(name:string|undefined){this.customPreview=name;if(!name)this.livePreviewPrepared=false;}
   async liveFrame(kind: 'preview' | 'program'): Promise<Buffer> {
+    if (kind === 'preview') { this.previewWatchedAt = Date.now(); if (this.previewResting) await this.previewResting; }
     // OBS screenshots read back GPU pixels. Serialize both monitors to bound that load.
     const pending = this.liveCapture.catch(() => {}).then(async () => {
       if (!this.connected || this.closing) throw new ValidationError('输出引擎尚未连接');
@@ -704,7 +712,33 @@ export class ObsEngine {
     const check = () => { if (!this.connected || this.closing || generation !== this.connectionGeneration) throw new ValidationError('引擎连接已变化，实时预览正在重新连接'); };
     check(); const result = await this.call(request, data); check(); return result;
   }
+  /** A native projector shows the preview without asking for frames, so it counts as watched until it is closed. */
+  holdPreview(held: boolean) { this.previewHeld = held; this.previewWatchedAt = Date.now(); }
+  /** Unload the owned preview page when nobody watches. The program scene, its HUD and the outputs are never touched. */
+  async restPreview(now = Date.now()) {
+    const watched = () => this.previewHeld || now - this.previewWatchedAt < PREVIEW_REST_MS;
+    if (process.env.RIFTCAST_PREVIEW_REST === '0' || this.mode !== 'embedded' || !this.connected || this.closing || this.busy || this.starting || this.stopping || this.previewRested || this.previewResting || watched()) return;
+    const generation = this.connectionGeneration;
+    this.previewResting = (async () => {
+      await this.liveCapture.catch(() => {});
+      if (watched()) return;
+      this.previewRested = true; this.livePreviewPrepared = false;
+      const { inputs } = await this.monitorCall(generation, 'GetInputList');
+      if (!inputs.some(input => input.inputName === previewHudInput && input.inputKind === 'browser_source')) return;
+      // Hide first and wait until OBS has really hidden it (sources with audio follow one mix later).
+      // Changing the setting while the page still shows would load it again.
+      const { sceneItems } = await this.monitorCall(generation, 'GetSceneItemList', { sceneName: enginePreviewScene });
+      for (const item of sceneItems.filter(item => item.sourceName === previewHudInput)) await this.monitorCall(generation, 'SetSceneItemEnabled', { sceneName: enginePreviewScene, sceneItemId: Number(item.sceneItemId), sceneItemEnabled: false });
+      for (let attempt = 0; (await this.monitorCall(generation, 'GetSourceActive', { sourceName: previewHudInput })).videoShowing; attempt++) {
+        if (attempt >= 40) throw new Error('预监 HUD 仍在显示');
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      await this.monitorCall(generation, 'SetInputSettings', { inputName: previewHudInput, inputSettings: { shutdown: true }, overlay: true });
+    })().catch(() => { this.previewRested = false; this.previewWatchedAt = now; }).finally(() => { this.previewResting = undefined; });
+    await this.previewResting;
+  }
   private async prepareLivePreview(generation: number) {
+    this.previewRested = false;
     // Create a visual-only scene. The game capture is shared; audio stays in the program.
     // Never change the program scene, streaming, recording or the game's native HUD here.
     const { inputs } = await this.monitorCall(generation, 'GetInputList');

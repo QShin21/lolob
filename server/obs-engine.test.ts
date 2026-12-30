@@ -495,6 +495,36 @@ test('reconnecting refreshes an existing preview HUD to 1 FPS while preserving t
   assert.equal(internal.livePreviewPrepared, true);
 });
 
+test('an unwatched preview page is unloaded after 30 seconds and returns for the next viewer without touching the programme', async t => {
+  const { internal, obs, engine } = await fixture(t); internal.child = new FakeChild(); internal.connected = true; obs.encoder = 'nvenc';
+  await engine.setup({}); const previewHud = 'RiftCast 预监 HUD', later = (ms: number) => Date.now() + ms;
+  obs.screenshot = 'data:image/jpeg;base64,' + Buffer.from([0xff,0xd8,1,0xff,0xd9]).toString('base64');
+  await engine.liveFrame('preview'); const id = obs.sceneItems.find(i => i.sourceName === previewHud).sceneItemId;
+  let showing = 2; const plain = obs.call.bind(obs); obs.call = async (type, data) => { const result = await plain(type, data); return type === 'GetSourceActive' ? { videoActive: false, videoShowing: showing-- > 0 } : result; };
+  obs.requests = []; await engine.restPreview(later(29000)); assert.equal(obs.requests.length, 0, 'recently watched');
+  await engine.restPreview(later(31000));
+  assert.deepEqual(obs.requests.map(r => r.type), ['GetInputList', 'GetSceneItemList', 'SetSceneItemEnabled', 'GetSourceActive', 'GetSourceActive', 'GetSourceActive', 'SetInputSettings'], 'waits until OBS stops showing the page');
+  assert.deepEqual(obs.requests[2].data, { sceneName: enginePreviewScene, sceneItemId: id, sceneItemEnabled: false });
+  assert.deepEqual(obs.requests[6].data, { inputName: previewHud, inputSettings: { shutdown: true }, overlay: true });
+  obs.requests = []; await engine.restPreview(later(90000)); assert.equal(obs.requests.length, 0, 'rests once');
+  await engine.liveFrame('preview');
+  assert.equal(obs.requests.find(r => r.type === 'SetInputSettings' && r.data.inputName === previewHud)!.data.inputSettings.shutdown, false);
+  assert.ok(obs.requests.some(r => r.type === 'SetSceneItemEnabled' && r.data.sceneItemId === id && r.data.sceneItemEnabled === true));
+  assert.ok(obs.requests.every(r => !r.data || ![hud].includes(r.data.inputName) && r.data.sceneName !== engineScene && !/^(Start|Stop)/.test(r.type)), 'programme stays untouched');
+
+  // A native display holds the page until it is closed; a viewer arriving mid-way always wins.
+  engine.holdPreview(true); obs.requests = []; await engine.restPreview(later(600000)); assert.equal(obs.requests.length, 0);
+  engine.holdPreview(false); internal.previewWatchedAt = Date.now() - 31000;
+  const resting = engine.restPreview(), frame = engine.liveFrame('preview'); await Promise.all([resting, frame]);
+  assert.equal(internal.livePreviewPrepared, true); assert.equal(internal.previewRested, false);
+  // A failed attempt retries later, a new connection starts over, and other OBS setups are left alone.
+  const call = obs.call.bind(obs); obs.call = async (type, data) => { if (type === 'SetSceneItemEnabled') throw new Error('busy'); return call(type, data); };
+  await engine.restPreview(later(31000)); assert.equal(internal.previewRested, false); obs.call = call;
+  obs.requests = []; await engine.restPreview(later(40000)); assert.equal(obs.requests.length, 0); await engine.restPreview(later(70000)); assert.equal(internal.previewRested, true);
+  obs.emit('ConnectionClosed'); obs.emit('Identified'); assert.equal(internal.previewRested, false);
+  engine.mode = 'external'; obs.requests = []; await engine.restPreview(later(90000)); assert.equal(obs.requests.length, 0);
+});
+
 test('desktop monitor opens the correct native bus without screenshot polling or output actions', async t => {
   const { internal, obs, engine } = await fixture(t);
   internal.child = new FakeChild(); internal.connected = true; obs.encoder = 'nvenc';

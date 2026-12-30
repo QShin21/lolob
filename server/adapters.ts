@@ -421,7 +421,8 @@ export class Adapters {
   async obsMusicImport(bytes:Buffer,name:string){const result=await this.requireEngine().importMusic(bytes,name);this.commit(s=>{const p=ensureProduction(s);p.audioEpoch=(p.audioEpoch??0)+1;});return result;}
   async obsMusicControl(input:unknown){const result=await this.requireEngine().musicControl(input);this.commit(s=>{const p=ensureProduction(s);p.audioEpoch=(p.audioEpoch??0)+1;});return result;}
   async obsEnginePreview(){return this.requireEngine().preview();}
-  async obsEngineMonitor(input:unknown){if(record(input).kind==='preview')await this.syncCustomPreview();const result=await this.requireEngine().monitor(input);this.playerFeedsSignature='';this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});if(record(input).kind==='preview')this.cameraPreviewPrepared=true;return result;}
+  async obsEngineMonitor(input:unknown){if(record(input).kind==='preview'&&record(input).release===true){this.requireEngine().holdPreview(false);return {released:true};}if(record(input).kind==='preview')await this.syncCustomPreview();const result=await this.requireEngine().monitor(input);this.playerFeedsSignature='';this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});if(record(input).kind==='preview'){this.requireEngine().holdPreview(true);this.cameraPreviewPrepared=true;}return result;}
+  async restPreview(){await this.engine?.restPreview();}
   async obsEngineLiveFrame(kind:'preview'|'program'){if(kind==='preview')await this.syncCustomPreview();const frame=await this.requireEngine().liveFrame(kind);if(kind==='preview'&&!this.cameraPreviewPrepared){this.playerFeedsSignature='';this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});this.cameraPreviewPrepared=true;}return frame;}
   private async restoreCustomProgram(){
     if(!this.get().programScene.startsWith('custom:'))return;
