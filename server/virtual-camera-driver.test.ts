@@ -53,3 +53,29 @@ test('registration probe failure never triggers an install or requests elevation
   await assert.rejects(driver.install(), /状态读取失败/);
   assert.equal(calls, 1, 'probe failure does not proceed to elevation');
 });
+
+for (const [state, ttl] of [['installed', 600000], ['missing', 120000], ['failed', 30000]] as const) {
+  test(`camera registry probe caches ${state} for ${ttl} ms and honors forced reads`, async t => {
+    let now = 0, calls = 0;
+    t.mock.method(Date, 'now', () => now);
+    const driver = new VirtualCameraDriver(() => '.', async () => {
+      calls++;
+      if (state === 'failed') throw new Error('unreadable');
+      return { stdout: JSON.stringify({ installed: state === 'installed' }) };
+    }, 'win32');
+    const first = await driver.status();
+    assert.equal(first.installed, state === 'installed');
+    assert.equal(!!first.error, state === 'failed');
+    now = ttl - 1;
+    assert.equal(await driver.status(), first);
+    assert.equal(calls, 1);
+    now = ttl;
+    await driver.status();
+    assert.equal(calls, 2);
+    await driver.status(true);
+    assert.equal(calls, 3);
+    if (state === 'installed') await driver.install();
+    else await assert.rejects(driver.install(), /组件缺失|状态读取失败/);
+    assert.equal(calls, 4);
+  });
+}

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough, Writable } from 'node:stream';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -103,4 +105,140 @@ function Read-SpectatorFrame {
   }finally{
     await worker?.close();assert.equal(path.dirname(path.resolve(directory)),path.resolve(tmpdir()));assert.ok(path.basename(directory).startsWith('riftcast-ocr-protocol-'));await rm(directory,{recursive:true,force:true});
   }
+});
+
+class FakeWorker extends EventEmitter {
+  exitCode: number | null = null;
+  signalCode = null;
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  shutdowns = 0;
+  reads: number[] = [];
+  stdin = new Writable({ write: (chunk, _encoding, done) => {
+    const message = JSON.parse(chunk.toString());
+    if (message.type === 'shutdown') this.shutdowns++;
+    else this.reads.push(message.id);
+    done();
+  } });
+  constructor() {
+    super();
+    queueMicrotask(() => this.stdout.write('{"type":"ready","protocol":1}\n'));
+  }
+  respond() {
+    assert.ok(this.reads.length);
+    this.stdout.write(JSON.stringify({ type: 'result', id: this.reads.shift(), reading: { ok: true } }) + '\n');
+  }
+  exit() {
+    assert.equal(this.exitCode, null);
+    this.exitCode = 0;
+    this.emit('exit', 0);
+  }
+  kill() { this.exit(); }
+  checkReleased() {
+    assert.equal(this.exitCode, 0);
+    assert.deepEqual(this.eventNames(), []);
+    assert.equal(this.stdout.listenerCount('data'), 0);
+    assert.equal(this.stdin.listenerCount('error'), 0);
+  }
+}
+
+function idleHarness(idleMs?: number) {
+  const children: FakeWorker[] = [];
+  const worker = new SpectatorOcrWorker({ idleMs, spawn: () => {
+    assert.ok(children.every(child => child.exitCode !== null));
+    const child = new FakeWorker();
+    children.push(child);
+    return child as unknown as ChildProcessWithoutNullStreams;
+  } });
+  return { worker, children };
+}
+const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test('idle shutdown releases each child and ready restarts only on demand', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { worker, children } = idleHarness(100);
+  for (let i = 0; i < 4; i++) {
+    await worker.ready();
+    const child = children[i];
+    t.mock.timers.tick(99);
+    assert.equal(child.shutdowns, 0);
+    t.mock.timers.tick(1);
+    assert.equal(child.shutdowns, 1);
+    child.exit();
+    await flush();
+    child.checkReleased();
+    t.mock.timers.tick(500);
+    assert.equal(children.length, i + 1);
+  }
+  await worker.close();
+  await assert.rejects(worker.ready(), /已关闭/);
+  await assert.rejects(worker.request([]), /已关闭/);
+  assert.equal(children.length, 4);
+});
+
+test('requests cancel idle expiry and stay active until the last queued frame completes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { worker, children } = idleHarness(100);
+  await worker.ready();
+  const child = children[0];
+  t.mock.timers.tick(99);
+  const first = worker.request([]), second = worker.request([]);
+  t.mock.timers.tick(1);
+  await flush();
+  t.mock.timers.tick(500);
+  assert.equal(child.shutdowns, 0);
+  child.respond(); await first; await flush();
+  t.mock.timers.tick(500);
+  assert.equal(child.shutdowns, 0);
+  child.respond(); await second;
+  t.mock.timers.tick(99);
+  assert.equal(child.shutdowns, 0);
+  t.mock.timers.tick(1);
+  assert.equal(child.shutdowns, 1);
+  child.exit(); await worker.close();
+  child.checkReleased();
+});
+
+test('a request racing idle shutdown waits for exit and runs on one fresh process', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { worker, children } = idleHarness(100);
+  await worker.ready();
+  t.mock.timers.tick(100);
+  assert.equal(children[0].shutdowns, 1);
+  const pending = worker.request([]);
+  await flush();
+  assert.equal(children.length, 1);
+  assert.deepEqual(children[0].reads, []);
+  children[0].exit(); await flush();
+  children[0].checkReleased();
+  assert.equal(children.length, 2);
+  children[1].respond(); assert.equal((await pending).ok, true);
+  t.mock.timers.tick(100);
+  const rejected = assert.rejects(worker.ready(), /已关闭/);
+  await flush();
+  const closing = worker.close();
+  children[1].exit(); await closing; await rejected;
+  children[1].checkReleased();
+  assert.equal(children.length, 2);
+});
+
+test('workers without idleMs remain warm until closed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { worker, children } = idleHarness();
+  await worker.ready();
+  t.mock.timers.tick(600000);
+  assert.equal(children[0].shutdowns, 0);
+  const closing = worker.close();
+  assert.equal(children[0].shutdowns, 1);
+  children[0].exit(); await closing;
+  children[0].checkReleased();
+});
+
+test('idle timeout does not keep the service alive and close cancels it', async () => {
+  const { worker, children } = idleHarness(30000);
+  await worker.ready();
+  assert.equal(worker['idleTimer']?.hasRef(), false);
+  const closing = worker.close();
+  children[0].exit(); await closing;
+  children[0].checkReleased();
 });

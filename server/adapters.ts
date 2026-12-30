@@ -57,9 +57,7 @@ export interface LcuCredentials { port:number; password:string; protocol:'https'
 export function parseLockfile(raw:string):LcuCredentials {
   const parts=raw.trim().split(':');const port=Number(parts[2]);if(parts.length!==5||!Number.isInteger(port)||port<1||port>65535||!parts[3]||parts[4]!=='https')throw new ValidationError('lockfile 格式不正确');return {port,password:parts[3],protocol:'https'};
 }
-export async function discoverLcu(lockfilePath:string,gamePath:string):Promise<LcuCredentials> {
-  const candidates=[lockfilePath,...(gamePath?[path.join(gamePath,'lockfile'),path.join(gamePath,'LeagueClient','lockfile')]:[]),...['C:','D:','E:','F:'].flatMap(d=>[`${d}\\Riot Games\\League of Legends\\lockfile`,`${d}\\WeGameApps\\英雄联盟\\LeagueClient\\lockfile`,`${d}\\WeGameApps\\英雄联盟\\lockfile`,`${d}\\Program Files\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile`,`${d}\\Program Files (x86)\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile`,`${d}\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile`])].filter(Boolean);
-  for(const file of candidates){try{return parseLockfile(await readFile(file,'utf8'));}catch{/* try next installation */}}
+async function queryLcuProcess():Promise<LcuCredentials|undefined>{
   if(process.platform==='win32')try{
     const {stdout}=await runFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Process -Filter \"Name='LeagueClientUx.exe' OR Name='LeagueClient.exe'\" | Select-Object ExecutablePath,CommandLine | ConvertTo-Json -Compress"],{windowsHide:true,timeout:5000,maxBuffer:1024*1024});
     const parsed=JSON.parse(stdout||'[]');for(const p of (Array.isArray(parsed)?parsed:[parsed])){
@@ -67,7 +65,50 @@ export async function discoverLcu(lockfilePath:string,gamePath:string):Promise<L
       const command=text(p.CommandLine);const port=command.match(/--app-port[= ](\d+)/)?.[1];const password=command.match(/--remoting-auth-token[= ]([^\s"]+)/)?.[1];if(port&&password)return {port:Number(port),password,protocol:'https'};
     }
   }catch{/* credentials remain local; never log process command lines */}
-  throw new Error('未找到国服客户端 lockfile。请启动客户端，并在设置中指定 LeagueClient\\lockfile 路径。');
+}
+type AdapterProbes={
+  now?:()=>number;
+  readLockfile?:(file:string)=>Promise<string>;
+  queryLcu?:typeof queryLcuProcess;
+  diagnose?:typeof diagnoseReplay;
+};
+class LcuDiscovery {
+  private lockfilePath?:string;
+  private gamePath?:string;
+  private failures=0;
+  private retryAt=0;
+  private pending?:Promise<LcuCredentials>;
+  constructor(private probes:AdapterProbes={}){}
+  pathsChanged(lockfilePath:string,gamePath:string){return this.lockfilePath!==undefined&&(this.lockfilePath!==lockfilePath||this.gamePath!==gamePath);}
+  async find(lockfilePath:string,gamePath:string,force=false):Promise<LcuCredentials>{
+    const changed=this.pathsChanged(lockfilePath,gamePath);
+    if(force&&!changed)this.retryAt=0;
+    if(this.pending){
+      if(!changed)return this.pending;
+      await this.pending.catch(()=>{});
+      return this.find(lockfilePath,gamePath,force);
+    }
+    this.lockfilePath=lockfilePath;this.gamePath=gamePath;
+    if(changed)this.failures=this.retryAt=0;
+    this.pending=this.probe(lockfilePath,gamePath);
+    try{const credentials=await this.pending;this.failures=this.retryAt=0;return credentials;}
+    finally{this.pending=undefined;}
+  }
+  private async probe(lockfilePath:string,gamePath:string):Promise<LcuCredentials>{
+    const {readLockfile=file=>readFile(file,'utf8'),queryLcu=queryLcuProcess,now=Date.now}=this.probes;
+    const candidates=[lockfilePath,...(gamePath?[path.join(gamePath,'lockfile'),path.join(gamePath,'LeagueClient','lockfile')]:[]),...['C:','D:','E:','F:'].flatMap(d=>[`${d}\\Riot Games\\League of Legends\\lockfile`,`${d}\\WeGameApps\\英雄联盟\\LeagueClient\\lockfile`,`${d}\\WeGameApps\\英雄联盟\\lockfile`,`${d}\\Program Files\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile`,`${d}\\Program Files (x86)\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile`,`${d}\\腾讯游戏\\英雄联盟\\LeagueClient\\lockfile`])].filter(Boolean);
+    for(const file of candidates){try{return parseLockfile(await readLockfile(file));}catch{/* try next installation */}}
+    if(now()>=this.retryAt){
+      const credentials=await queryLcu().catch(()=>undefined);
+      if(credentials)return credentials;
+      this.retryAt=now()+[1000,2000,5000][Math.min(this.failures++,2)];
+    }
+    throw new Error('未找到国服客户端 lockfile。请启动客户端，并在设置中指定 LeagueClient\\lockfile 路径。');
+  }
+}
+const defaultLcuDiscovery=new LcuDiscovery();
+export async function discoverLcu(lockfilePath:string,gamePath:string):Promise<LcuCredentials> {
+  return defaultLcuDiscovery.find(lockfilePath,gamePath);
 }
 function championBy(champions:Champion[],value:unknown):Champion|undefined {return champions.find(c=>c.key===Number(value)||c.id===value||c.name===value);}
 const sideValue=(v:unknown):Side|undefined=>[1,100,'1','100','ORDER','BLUE'].includes(v as any)?'blue':[2,200,'2','200','CHAOS','RED'].includes(v as any)?'red':undefined;
@@ -160,7 +201,8 @@ export class Adapters {
   private customPreviousProgram?:string;
   private customPreviewSync?:Promise<void>;
   private credentials:LcuCredentials|null=null;private obs=new ObsClient();private obsPassword='';private requested=new Set<'lcu'|'live'|'replay'|'obs'>();private polling=false;
-  private lastReplayDiagnostic:ReplayDiagnostics|undefined;
+  private lcuDiscovery:LcuDiscovery;
+  private lastReplayDiagnostic?:{gamePath:string;at:number;value:ReplayDiagnostics};
   private samplingGeneration=0;
   private liveSampleSequence=0;
   private replayWriting=false;
@@ -178,7 +220,7 @@ export class Adapters {
   private cameraPreviewPrepared=false;
   private broadcastOutput=new ObsBroadcast(()=>this.get().connections.obs.status==='connected',(request,data)=>this.obs.call(request,data));
   private transitionDataDir='';
-  constructor(private get:()=>BroadcastState,private commit:(work:(s:BroadcastState)=>void)=>void,private catalog:ChampionCatalog,private request:typeof localJson=localJson,private economy?:EconomyBridge,private archives?:PostgameCollector){this.obs.on('ConnectionClosed',()=>{this.playerFeedsSignature='';this.playerFeedsRetry=undefined;this.cameraPreviewPrepared=false;if(this.requested.has('obs'))this.status('obs','disconnected','OBS WebSocket 已断开');});this.obs.on('Identified',()=>{this.playerFeedsSignature='';this.playerFeedsRetry=undefined;this.cameraPreviewPrepared=false;});this.obs.on('ConnectionError',()=>this.status('obs','error','OBS WebSocket 连接失败'));}
+  constructor(private get:()=>BroadcastState,private commit:(work:(s:BroadcastState)=>void)=>void,private catalog:ChampionCatalog,private request:typeof localJson=localJson,private economy?:EconomyBridge,private archives?:PostgameCollector,private probes:AdapterProbes={}){this.lcuDiscovery=new LcuDiscovery(probes);this.obs.on('ConnectionClosed',()=>{this.playerFeedsSignature='';this.playerFeedsRetry=undefined;this.cameraPreviewPrepared=false;if(this.requested.has('obs'))this.status('obs','disconnected','OBS WebSocket 已断开');});this.obs.on('Identified',()=>{this.playerFeedsSignature='';this.playerFeedsRetry=undefined;this.cameraPreviewPrepared=false;});this.obs.on('ConnectionError',()=>this.status('obs','error','OBS WebSocket 连接失败'));}
   setPassword(password:string){this.obsPassword=password;}
   private ensureClockSession(state:BroadcastState){const identity=JSON.stringify([gameClockMatchKey(state),state.players.map(player=>[player.id,player.championId,player.team]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);if(identity===this.clockIdentity&&(state.gameClock||!this.lastLiveReading&&!this.replayClock))return;this.clockIdentity=identity;this.clockSessionId=randomUUID();this.clockDiscontinuity=0;this.replayClock=undefined;this.lastLiveReading=undefined;this.awaitingLiveAfterSeek=false;}
   private clockSample(state:BroadcastState,source:'live'|'replay',gameTime:number,speed:number,paused:boolean,at:number,forceDiscontinuity=false):GameClockSample{
@@ -191,6 +233,7 @@ export class Adapters {
     this.commit(s=>{if(s.gameClock)s.gameClock={...s.gameClock,awaitingLiveSample:true};});
   }
   private sampleReplay(data:{paused:boolean;time:number;speed:number;length?:number;seeking?:boolean},forceDiscontinuity=false){
+    this.lastReplayDiagnostic=undefined;
     const at=Date.now();this.commit(state=>{
       state.connections.replay={status:'connected',detail:'Replay API 已连接 · 播放控制仅用于回放',updatedAt:new Date(at).toISOString()};
       if(state.mode!=='live'||currentGameResult(state)&&!this.reviewingReplay()||state.awaitingNextGame)return;
@@ -228,11 +271,17 @@ export class Adapters {
     if (target === 'obs' && status === 'connected') void this.remoteObs?.refresh().catch(() => {});
   }
   async connect(target:'lcu'|'live'|'replay'|'obs'){this.requested.add(target);this.status(target,'connecting','正在连接本地服务');try{if(target==='obs'){if(this.engine?.mode==='embedded'){await this.engine.start();this.playerFeedsRetry=undefined;await this.syncPlayerFeeds().catch(()=>{});await this.restoreCustomProgram();return;}await this.obs.disconnect().catch(()=>{});await this.obs.connect(this.get().settings.obsUrl,this.obsPassword,{rpcVersion:1,eventSubscriptions:131071});this.status('obs','connected','外部 OBS WebSocket 5.x 已连接');await this.syncPlayerFeeds().catch(()=>{});return;}
-      if(target==='lcu'){this.credentials=await discoverLcu(this.get().settings.lockfilePath,this.get().settings.gamePath);await this.pollLcu();return;}if(target==='live'){await this.pollLive();return;}await this.pollReplay();
+      if(target==='lcu'){await this.pollLcu(true);return;}if(target==='live'){await this.pollLive();return;}await this.pollReplay();
     }catch(error){const reported=target==='replay'?await this.replayFailure(error):error;this.status(target,'error',reported instanceof Error?reported.message:'连接失败');throw reported;}}
   private async lcuGet(endpoint:string){if(!this.credentials)throw new Error('客户端认证信息不可用');return this.request(this.credentials.port,endpoint,{authorization:`Basic ${Buffer.from(`riot:${this.credentials.password}`).toString('base64')}`});}
   async poll(){if(this.polling)return;this.polling=true;try{if(!currentGameResult(this.get()))void this.economy?.poll();for(const target of ['lcu','live','replay']as const){if(!this.requested.has(target))continue;try{if(target==='lcu')await this.pollLcu();else if(target==='live')await this.pollLive();else await this.pollReplay();}catch(error){const reported=target==='replay'?await this.replayFailure(error):error;this.status(target,'error',reported instanceof Error?reported.message:'本地接口不可用');if(target==='lcu')this.credentials=null;}}}finally{this.polling=false;}}
-  private async pollLcu(){if(!this.credentials)this.credentials=await discoverLcu(this.get().settings.lockfilePath,this.get().settings.gamePath);let flow:Json;let missingSession=false;try{flow=await this.lcuGet('/lol-gameflow/v1/session');}catch(error){if(!(error instanceof LocalApiError)||error.kind!=='http'||error.statusCode!==404)throw error;const phase=await this.lcuGet('/lol-gameflow/v1/gameflow-phase');if(typeof phase!=='string'||!phase.trim())throw new LocalApiError('LCU 游戏阶段响应无效','invalid-json',this.credentials.port,'/lol-gameflow/v1/gameflow-phase');flow={phase};missingSession=true;}const phase=text(flow.phase);let draft:ReturnType<typeof normalizeDraft>=null,accounts:unknown[]=[];if(phase==='ChampSelect'&&!missingSession){const session=await this.lcuGet('/lol-champ-select/v1/session');draft=normalizeDraft(session,flow,this.catalog.champions);const roster=[...(Array.isArray(session.myTeam)?session.myTeam:[]),...(Array.isArray(session.theirTeam)?session.theirTeam:[])];accounts=draft?.players.map((p,i)=>({team:p.team,riotIdGameName:roster[i]?.gameName,riotIdTagLine:roster[i]?.tagLine}))??[];}const endStats=['EndOfGame','WaitingForStats'].includes(phase)?await this.lcuGet('/lol-end-of-game/v1/eog-stats-block').catch(()=>null):null;
+  private async pollLcu(force=false){
+    const {lockfilePath,gamePath}=this.get().settings;
+    if(force||!this.credentials||this.lcuDiscovery.pathsChanged(lockfilePath,gamePath)){
+      this.credentials=null;
+      this.credentials=await this.lcuDiscovery.find(lockfilePath,gamePath,force);
+    }
+    let flow:Json;let missingSession=false;try{flow=await this.lcuGet('/lol-gameflow/v1/session');}catch(error){if(!(error instanceof LocalApiError)||error.kind!=='http'||error.statusCode!==404)throw error;const phase=await this.lcuGet('/lol-gameflow/v1/gameflow-phase');if(typeof phase!=='string'||!phase.trim())throw new LocalApiError('LCU 游戏阶段响应无效','invalid-json',this.credentials.port,'/lol-gameflow/v1/gameflow-phase');flow={phase};missingSession=true;}const phase=text(flow.phase);let draft:ReturnType<typeof normalizeDraft>=null,accounts:unknown[]=[];if(phase==='ChampSelect'&&!missingSession){const session=await this.lcuGet('/lol-champ-select/v1/session');draft=normalizeDraft(session,flow,this.catalog.champions);const roster=[...(Array.isArray(session.myTeam)?session.myTeam:[]),...(Array.isArray(session.theirTeam)?session.theirTeam:[])];accounts=draft?.players.map((p,i)=>({team:p.team,riotIdGameName:roster[i]?.gameName,riotIdTagLine:roster[i]?.tagLine}))??[];}const endStats=['EndOfGame','WaitingForStats'].includes(phase)?await this.lcuGet('/lol-end-of-game/v1/eog-stats-block').catch(()=>null):null;
     this.commit(s=>{s.connections.lcu={status:'connected',detail:phase==='ChampSelect'&&!draft?'已连接 · 等待可确认的游戏流程与蓝红方信息':missingSession&&['None','Lobby'].includes(phase)?'已连接 · 大厅暂未创建对局，等待 BP':`已连接 · ${phase||'大厅'}`,updatedAt:new Date().toISOString()};if(s.mode!=='live')return;const id=sourceGameId(flow.gameData?.gameId??endStats?.gameId);if(currentGameResult(s)){if(['EndOfGame','WaitingForStats'].includes(phase)){finalizeGame(s,{source:'lcu',winner:lcuWinner(endStats),sourceGameId:id});enrichPostgame(s,endStats,this.catalog.champions);}if(!autoAdvanceGame(s,{phase,gameId:id,draft:draft?.draft}))return;}if(['EndOfGame','WaitingForStats'].includes(phase)&&!s.awaitingNextGame){{finalizeGame(s,{source:'lcu',winner:lcuWinner(endStats),sourceGameId:id});enrichPostgame(s,endStats,this.catalog.champions);}return;}if(phase==='ChampSelect'&&s.phase!=='draft'&&ensureProduction(s).draftMode==='auto')clearLiveData(s);if(s.settings.autoPhase){if(phase==='ChampSelect')s.phase='draft';else if(phase==='InProgress'&&!s.awaitingNextGame)s.phase='live';else if(phase==='PreEndOfGame')s.phase='live';else if(!s.awaitingNextGame)s.phase='pregame';}const production=ensureProduction(s);production.entry=phase==='ChampSelect'?'bp':['GameStart','InProgress','Reconnect'].includes(phase)?'loading':'waiting';if(draft){production.clientDraft={...structuredClone(draft),at:new Date().toISOString()};if(production.draftMode==='auto'){applyAutomaticSides(s,accounts);s.draft=draft.draft;s.players=applyIdentity(s,draft.players);}}if(production.draftMode!=='auto'&&phase==='ChampSelect')return;observeLcuDraft(s,{phase,draft:draft?.draft,players:draft?.players,gameId:flow.gameData?.gameId});});
     const archived=endStats?.gameId?this.get().gameResults?.find(r=>r.sourceGameId===String(endStats.gameId)):undefined;if(archived)void this.archives?.capture(archived.id,'eog',endStats);
     void this.archives?.tick(endpoint=>this.lcuGet(endpoint)).catch(()=>{});
@@ -260,7 +309,7 @@ export class Adapters {
       this.markSeek();this.status('live','connected','正在同步回放位置与选手数据');return;
     }
     if(this.awaitingLiveAfterSeek&&!after){this.status('live','connected','等待回放位置确认');return;}
-    this.objectiveContinuity.observe(data);const sampledAt=Date.now();const normalized=normalizeLive(data,this.catalog.champions);normalized.players=applyIdentity(this.get(),normalized.players);if(!normalized.players.length)throw new Error('游戏客户端尚未返回选手数据');if(typeof data.gameData?.gameTime!=='number'||!Number.isFinite(data.gameData.gameTime)||data.gameData.gameTime<0)throw new LocalApiError('游戏客户端未提供有效游戏时间','invalid-json',2999,'/liveclientdata/allgamedata');const sampleId=sourceGameId(data.gameData?.gameId);const reviewing=this.reviewingReplay();if(!reviewing&&this.get().replayReview)this.commit(s=>{delete s.replayReview;});if(currentGameResult(this.get())&&!reviewing){this.commit(s=>{s.connections.live={status:"connected",detail:"本局已保存赛后结果",updatedAt:new Date().toISOString()};if(normalized.ended&&matchingTerminalGameSample(s,{...normalized,sourceGameId:sampleId})){absorbTerminalGameSample(s,{...normalized,sourceGameId:sampleId});finalizeGame(s,{source:"live",winner:normalized.winner,sourceGameId:sampleId,terminal:true});}});const terminal=currentGameResult(this.get());if(terminal&&normalized.ended&&matchingTerminalGameSample(this.get(),{...normalized,sourceGameId:sampleId}))void this.archives?.capture(terminal.id,"live",data);return;}if(!reviewing&&!acceptNextGameSample(structuredClone(this.get()),{...normalized,sourceGameId:sampleId})){this.status("live","connected","等待下一局客户端样本");return;}if(!reviewing)this.economy?.observePlayers(normalized.players,normalized.gameTime);const bridged=reviewing?undefined:this.economy?.resolve(normalized.gameTime,normalized.stats);if(bridged){normalized.stats=bridged.stats;normalized.players=this.economy!.resolvePlayers(normalized.players);bridged.feed.players=this.economy!.playerStatus(normalized.players);for(const side of ['blue','red']as const)normalized.stats[side].kills=normalized.players.filter(player=>player.team===side).reduce((sum,player)=>sum+player.kills,0);}this.commit(s=>{s.connections.live={status:'connected',detail:normalized.stats.blue.gold===null||normalized.stats.red.gold===null?'已连接 · 等待国服观战个人累计金币采样':bridged&&bridged.feed.source!=='api'?`Live Client 已连接 · ${bridged.feed.detail}`:'Live Client Data 已连接',updatedAt:new Date().toISOString()};if(s.mode!=='live')return;if(!reviewing&&!acceptNextGameSample(s,{...normalized,sourceGameId:sampleId}))return;if(sampleId)s.activeSourceGameId=sampleId;if(!reviewing)applyAutomaticSides(s,data.allPlayers);normalized.players=applyIdentity(s,normalized.players);ensureProduction(s).entry='verify';Object.assign(s,{players:normalized.players,stats:normalized.stats,events:normalized.events,gameTime:normalized.gameTime,neutralObjectives:neutralObjectives(data)});captureLiveDraft(s,data.gameData?.gameId);this.ensureClockSession(s);s.observerTelemetry={...this.observer.status};s.gamePatch=publicPatch(data._observerProfile)||publicPatch(data.gameData?.gameVersion)||publicPatch(this.observer.status.fileVersion)||undefined;if(after){this.awaitingLiveAfterSeek=false;this.replaySampleMonotonic=after.at;this.replayClock=this.clockSample(s,'replay',after.value.time,after.value.speed,after.value.paused,sampledAt);s.gameClock=this.replayClock;s.connections.replay={status:'connected',detail:'Replay API 已连接',updatedAt:new Date(sampledAt).toISOString()};}const stationary=!!this.lastLiveReading&&sampledAt-this.lastLiveReading.at>=300&&Math.abs(normalized.gameTime-this.lastLiveReading.time)<.01;const replayFresh=!!this.replayClock&&performance.now()-this.replaySampleMonotonic<this.replayClock.validForMs;const liveClock=this.clockSample(s,'live',normalized.gameTime,1,normalized.ended||stationary||!!this.replayClock&&!replayFresh,sampledAt);this.lastLiveReading={time:normalized.gameTime,at:sampledAt};s.gameClock=replayFresh?this.replayClock:liveClock;if(bridged)s.economyFeed=bridged.feed;if(s.selectedPlayerId&&!s.players.some(p=>p.id===s.selectedPlayerId))s.selectedPlayerId=null;if(s.settings.autoPhase)s.phase=normalized.ended?'postgame':'live';this.sampleHistory.record(this.observer.director.snapshot().session??this.clockSessionId,{gameTime:s.gameTime,players:s.players,stats:s.stats,neutralObjectives:s.neutralObjectives});s.economy=this.sampleHistory.economy(s.gameTime);this.observer.recoverFight(s);s.combatReview=this.observer.director.combatReview(s.players,s.gameTime);if(normalized.ended&&!reviewing)finalizeGame(s,{source:"live",winner:normalized.winner,sourceGameId:sampleId,terminal:true});});if(normalized.ended&&!reviewing){const result=currentGameResult(this.get());if(result)void this.archives?.capture(result.id,"live",data);}}
+    this.objectiveContinuity.observe(data);const sampledAt=Date.now();const normalized=normalizeLive(data,this.catalog.champions);normalized.players=applyIdentity(this.get(),normalized.players);if(!normalized.players.length)throw new Error('游戏客户端尚未返回选手数据');if(typeof data.gameData?.gameTime!=='number'||!Number.isFinite(data.gameData.gameTime)||data.gameData.gameTime<0)throw new LocalApiError('游戏客户端未提供有效游戏时间','invalid-json',2999,'/liveclientdata/allgamedata');const sampleId=sourceGameId(data.gameData?.gameId);const reviewing=this.reviewingReplay();if(!reviewing&&this.get().replayReview)this.commit(s=>{delete s.replayReview;});if(currentGameResult(this.get())&&!reviewing){this.commit(s=>{s.connections.live={status:"connected",detail:"本局已保存赛后结果",updatedAt:new Date().toISOString()};if(normalized.ended&&matchingTerminalGameSample(s,{...normalized,sourceGameId:sampleId})){absorbTerminalGameSample(s,{...normalized,sourceGameId:sampleId});finalizeGame(s,{source:"live",winner:normalized.winner,sourceGameId:sampleId,terminal:true});}});const terminal=currentGameResult(this.get());if(terminal&&normalized.ended&&matchingTerminalGameSample(this.get(),{...normalized,sourceGameId:sampleId}))void this.archives?.capture(terminal.id,"live",data);return;}if(!reviewing&&!acceptNextGameSample({...this.get()},{...normalized,sourceGameId:sampleId})){this.status("live","connected","等待下一局客户端样本");return;}if(!reviewing)this.economy?.observePlayers(normalized.players,normalized.gameTime);const bridged=reviewing?undefined:this.economy?.resolve(normalized.gameTime,normalized.stats);if(bridged){normalized.stats=bridged.stats;normalized.players=this.economy!.resolvePlayers(normalized.players);bridged.feed.players=this.economy!.playerStatus(normalized.players);for(const side of ['blue','red']as const)normalized.stats[side].kills=normalized.players.filter(player=>player.team===side).reduce((sum,player)=>sum+player.kills,0);}this.commit(s=>{s.connections.live={status:'connected',detail:normalized.stats.blue.gold===null||normalized.stats.red.gold===null?'已连接 · 等待国服观战个人累计金币采样':bridged&&bridged.feed.source!=='api'?`Live Client 已连接 · ${bridged.feed.detail}`:'Live Client Data 已连接',updatedAt:new Date().toISOString()};if(s.mode!=='live')return;if(!reviewing&&!acceptNextGameSample(s,{...normalized,sourceGameId:sampleId}))return;if(sampleId)s.activeSourceGameId=sampleId;if(!reviewing)applyAutomaticSides(s,data.allPlayers);normalized.players=applyIdentity(s,normalized.players);ensureProduction(s).entry='verify';Object.assign(s,{players:normalized.players,stats:normalized.stats,events:normalized.events,gameTime:normalized.gameTime,neutralObjectives:neutralObjectives(data)});captureLiveDraft(s,data.gameData?.gameId);this.ensureClockSession(s);s.observerTelemetry={...this.observer.status};s.gamePatch=publicPatch(data._observerProfile)||publicPatch(data.gameData?.gameVersion)||publicPatch(this.observer.status.fileVersion)||undefined;if(after){this.awaitingLiveAfterSeek=false;this.replaySampleMonotonic=after.at;this.replayClock=this.clockSample(s,'replay',after.value.time,after.value.speed,after.value.paused,sampledAt);s.gameClock=this.replayClock;s.connections.replay={status:'connected',detail:'Replay API 已连接',updatedAt:new Date(sampledAt).toISOString()};}const stationary=!!this.lastLiveReading&&sampledAt-this.lastLiveReading.at>=300&&Math.abs(normalized.gameTime-this.lastLiveReading.time)<.01;const replayFresh=!!this.replayClock&&performance.now()-this.replaySampleMonotonic<this.replayClock.validForMs;const liveClock=this.clockSample(s,'live',normalized.gameTime,1,normalized.ended||stationary||!!this.replayClock&&!replayFresh,sampledAt);this.lastLiveReading={time:normalized.gameTime,at:sampledAt};s.gameClock=replayFresh?this.replayClock:liveClock;if(bridged)s.economyFeed=bridged.feed;if(s.selectedPlayerId&&!s.players.some(p=>p.id===s.selectedPlayerId))s.selectedPlayerId=null;if(s.settings.autoPhase)s.phase=normalized.ended?'postgame':'live';this.sampleHistory.record(this.observer.director.snapshot().session??this.clockSessionId,{gameTime:s.gameTime,players:s.players,stats:s.stats,neutralObjectives:s.neutralObjectives});s.economy=this.sampleHistory.economy(s.gameTime);this.observer.recoverFight(s);s.combatReview=this.observer.director.combatReview(s.players,s.gameTime);if(normalized.ended&&!reviewing)finalizeGame(s,{source:"live",winner:normalized.winner,sourceGameId:sampleId,terminal:true});});if(normalized.ended&&!reviewing){const result=currentGameResult(this.get());if(result)void this.archives?.capture(result.id,"live",data);}}
   private reviewingReplay(){const s=this.get(),v=this.observer.director.snapshot();return !!s.replayReview&&s.replayReview.session===v.session&&s.replayReview.key===productionKey(s)&&v.connected;}
   private directorBusy=false;
   private directorCamera?:{session:string;status:ReplayCameraStatus};
@@ -297,17 +346,27 @@ export class Adapters {
   }
   async enableReplay(){
     const config=await findReplayConfig(this.get().settings.gamePath,await currentGameProcess());
-    if(!config)throw new ValidationError('尚未找到游戏配置文件。请先打开一次录像，或在“数据连接”中填写英雄联盟安装目录');
+    if(!config){
+      this.lastReplayDiagnostic=undefined;
+      throw new ValidationError('尚未找到游戏配置文件。请先打开一次录像，或在“数据连接”中填写英雄联盟安装目录');
+    }
     try{return await enableReplayApi(config.path);}
     catch{throw new ValidationError(`无法写入 ${config.path}，请确认文件没有设为只读后重试`);}
     finally{this.lastReplayDiagnostic=undefined;}
   }
-  async replayDiagnostics(){this.lastReplayDiagnostic=await diagnoseReplay(this.request,this.get().settings.gamePath);return this.lastReplayDiagnostic;}
-  private async pollReplay(){const generation=this.samplingGeneration;if(this.replayWriting)return;const data=await this.request(2999,'/replay/playback');if(!validPlayback(data))throw new LocalApiError('Replay API 播放状态缺少 paused / time / speed，当前客户端响应不兼容','invalid-json',2999,'/replay/playback');if(generation!==this.samplingGeneration||this.replayWriting)return;this.lastReplayDiagnostic=undefined;this.sampleReplay(data);}
+  async replayDiagnostics(){
+    const gamePath=this.get().settings.gamePath;
+    const value=await (this.probes.diagnose??diagnoseReplay)(this.request,gamePath);
+    this.lastReplayDiagnostic=value.status==='ready'?undefined:{gamePath,at:(this.probes.now??Date.now)(),value};
+    return value;
+  }
+  private async pollReplay(){const generation=this.samplingGeneration;if(this.replayWriting)return;const data=await this.request(2999,'/replay/playback');if(!validPlayback(data))throw new LocalApiError('Replay API 播放状态缺少 paused / time / speed，当前客户端响应不兼容','invalid-json',2999,'/replay/playback');if(generation!==this.samplingGeneration||this.replayWriting)return;this.sampleReplay(data);}
   private async replayFailure(error:unknown):Promise<Error>{
     if(!(error instanceof LocalApiError))return error instanceof Error?error:new Error('Replay API 连接失败');
     if(!['http','refused','timeout'].includes(error.kind))return error;
-    const cached=this.lastReplayDiagnostic;const diagnostic=cached&&cached.status!=='ready'&&Date.now()-Date.parse(cached.lastProbeAt)<10000?cached:await this.replayDiagnostics();
+    const cached=this.lastReplayDiagnostic,playback=cached?.value.endpoints.find(e=>e.path==='/replay/playback');
+    const diagnostic=cached&&cached.gamePath===this.get().settings.gamePath&&playback?.errorKind===error.kind&&playback.statusCode===error.statusCode
+      &&(this.probes.now??Date.now)()-cached.at<60000?cached.value:await this.replayDiagnostics();
     const detail=diagnostic.status==='ready'?`Replay API 状态读取成功，但当前操作失败（${error.statusCode?`HTTP ${error.statusCode}`:error.message}）。请重新打开回放；若问题持续，检查当前版本是否支持此播放操作。`:diagnostic.detail;
     return new LocalApiError(detail,error.kind,error.port,error.endpoint,error.statusCode);
   }

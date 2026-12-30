@@ -14,29 +14,26 @@ export function coherentPlayback(before:PlaybackMark,after:PlaybackMark,time:num
 }
 
 type Frame=Pick<BroadcastState,'gameTime'|'players'|'stats'|'neutralObjectives'>;
+type EconomySample={time:number;blue:number|null;red:number|null;source:'memory'|'api'};
 /** Runtime history: half-second game-time buckets, bounded and isolated by source session.
  * Only actual confirmed samples are stored; skipped accelerated frames are never fabricated. */
 export class ReplaySampleHistory {
   private session='';
-  private frames=new Map<number,Frame>();
+  private frames=new Map<number,EconomySample>();
   constructor(private limit=14400){}
   record(session:string,frame:Frame){
     if(session!==this.session){this.frames.clear();this.session=session;}
     const bucket=Math.floor(frame.gameTime*2);
-    this.frames.set(bucket,structuredClone(frame));
+    this.frames.set(bucket,{time:frame.gameTime,blue:frame.stats.blue.gold,red:frame.stats.red.gold,
+      source:frame.players.every(p=>p.goldSource==='memory')?'memory':'api'});
     if(this.frames.size>this.limit)this.frames.delete(this.frames.keys().next().value!);
-  }
-  at(time:number):Frame|undefined {
-    const frame=this.frames.get(Math.floor(time*2));
-    return frame&&frame.gameTime<=time?structuredClone(frame):undefined;
   }
   economy(time:number):BroadcastState['economy'] {
     const buckets=new Map<number,BroadcastState['economy'][number]>();
     for(const f of this.frames.values()){
-      if(f.gameTime>time||f.stats.blue.gold===null||f.stats.red.gold===null)continue;
-      const bucket=Math.floor(f.gameTime/5),prior=buckets.get(bucket);
-      if(!prior||prior.time<f.gameTime)buckets.set(bucket,{time:f.gameTime,blue:f.stats.blue.gold,red:f.stats.red.gold,
-        source:f.players.every(p=>p.goldSource==='memory')?'memory':'api'});
+      if(f.time>time||f.blue===null||f.red===null)continue;
+      const bucket=Math.floor(f.time/5),prior=buckets.get(bucket);
+      if(!prior||prior.time<f.time)buckets.set(bucket,{time:f.time,blue:f.blue,red:f.red,source:f.source});
     }
     return [...buckets.values()].sort((a,b)=>a.time-b.time).slice(-2000);
   }

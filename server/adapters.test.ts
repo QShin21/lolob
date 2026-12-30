@@ -92,3 +92,67 @@ test('LCU accepts a valid idle phase when gameflow session is absent and waits f
   const adapters=new Adapters(()=>state,work=>work(state),new ChampionCatalog('.'),async(port,endpoint)=>{assert.equal(port,12345);calls.push(endpoint);if(endpoint==='/lol-gameflow/v1/session')throw new LocalApiError('测试 session 错误','http',port,endpoint,sessionStatus);if(endpoint==='/lol-gameflow/v1/gameflow-phase')return phase;throw new Error('不应读取未确认的选人阵容');});
   try{await adapters.connect('lcu');assert.equal(state.connections.lcu.status,'connected');assert.match(state.connections.lcu.detail,/等待 BP/);assert.deepEqual(calls,['/lol-gameflow/v1/session','/lol-gameflow/v1/gameflow-phase']);assert.deepEqual(state.players,[]);phase='ChampSelect';await adapters.poll();assert.equal(state.connections.lcu.status,'connected');assert.equal(state.phase,'draft');assert.deepEqual(state.players,[]);assert.match(state.connections.lcu.detail,/蓝红方/);sessionStatus=401;await adapters.poll();assert.equal(state.connections.lcu.status,'error');}finally{await adapters.close();assert.ok(path.resolve(taskDirectory).startsWith(path.resolve(os.tmpdir())+path.sep));await rm(taskDirectory,{recursive:true,force:true});}
 });
+
+test('LCU scans lockfiles every 500 ms while process discovery backs off over a minute',async()=>{
+  const state=emptyFixture(),queries:number[]=[],reads:number[]=[];
+  state.settings.lockfilePath='configured';
+  let now=0,present=false;
+  const adapters=new Adapters(()=>state,work=>work(state),new ChampionCatalog('.'),async()=>({phase:'None'}),undefined,undefined,{
+    now:()=>now,
+    readLockfile:async file=>{
+      if(file==='configured'){
+        reads.push(now);
+        if(present)return 'LeagueClient:0:12345:test:https';
+      }
+      throw Error('missing');
+    },
+    queryLcu:async()=>{queries.push(now);return undefined;}
+  });
+  try{
+    await assert.rejects(adapters.connect('lcu'),/未找到国服客户端 lockfile/);
+    const detail=state.connections.lcu.detail;
+    for(now=500;now<60000;now+=500){
+      await adapters.poll();
+      assert.equal(state.connections.lcu.detail,detail);
+    }
+    assert.deepEqual(reads,Array.from({length:120},(_,i)=>i*500));
+    assert.deepEqual(queries,[0,1000,3000,8000,13000,18000,23000,28000,33000,38000,43000,48000,53000,58000]);
+    present=true;await adapters.poll();
+    assert.equal(state.connections.lcu.status,'connected');
+    assert.equal(queries.length,14);
+  }finally{await adapters.close();}
+});
+
+test('LCU coalesces concurrent lookups, times delays from completion and bypasses them on connect or path changes',async()=>{
+  const state=emptyFixture(),queries:number[]=[];
+  let now=0,available=false,online=true,release!:()=>void;
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  const adapters=new Adapters(()=>state,work=>work(state),new ChampionCatalog('.'),async()=>{
+    if(!online)throw Error('offline');
+    return {phase:'None'};
+  },undefined,undefined,{
+    now:()=>now,readLockfile:async()=>{throw Error('missing');},
+    queryLcu:async()=>{
+      queries.push(now);await held;
+      if(available)return {port:12345,password:'test',protocol:'https'};
+      throw Error('unavailable');
+    }
+  });
+  try{
+    const connect=()=>assert.rejects(adapters.connect('lcu'),/未找到国服客户端 lockfile/);
+    const pending=connect(),another=connect();
+    await new Promise(r=>setImmediate(r));
+    assert.deepEqual(queries,[0]);
+    now=4000;release();await Promise.all([pending,another]);
+    now=4999;await adapters.poll();assert.deepEqual(queries,[0]);
+    now=5000;await adapters.poll();
+    now=5001;await Promise.all([adapters.poll(),connect()]);
+    now=5002;state.settings.lockfilePath='changed';await adapters.poll();
+    now=5003;state.settings.gamePath='other';await adapters.poll();
+    assert.deepEqual(queries,[0,5000,5001,5002,5003]);
+    now=5004;available=true;await adapters.connect('lcu');
+    now=5005;online=available=false;await adapters.poll();await adapters.poll();
+    assert.deepEqual(queries.slice(-2),[5004,5005]);
+    now=6005;await adapters.poll();assert.equal(queries.at(-1),6005);
+  }finally{release();await adapters.close();}
+});

@@ -126,7 +126,7 @@ export class ObserverTelemetry {
     try {
       const pid=await observerProcess(this.request);
       if(!current())return;
-      this.worker??=new SpectatorOcrWorker({spawn:()=>spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script],{windowsHide:true,stdio:'pipe'}),timeoutMs:6000});
+      this.worker??=new SpectatorOcrWorker({spawn:()=>spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script],{windowsHide:true,stdio:'pipe'}),timeoutMs:6000,idleMs:60000});
       const sample=await this.worker.request(pid===null?['live-observer']:[]) as Json;
       if(!current())return;
       if(!sample.ok) {

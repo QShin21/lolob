@@ -46,3 +46,32 @@ test('Replay adapter reconnects after an unavailable interface becomes ready and
     postUnavailable=true;await assert.rejects(adapters.replay({paused:false}),/状态读取成功，但当前操作失败/);assert.equal(state.connections.replay.status,'error');assert.match(state.connections.replay.detail,/HTTP 404/);assert.ok(state.connections.replay.updatedAt);
   }finally{await adapters.close();}
 });
+
+test('automatic replay diagnosis caches only matching playback failures for 60 seconds',async()=>{
+  const state=emptyFixture();
+  let now=0,probes=0,ready=false;
+  const error=(kind:LocalApiError['kind'],status?:number)=>new LocalApiError('failed',kind,2999,'/replay/playback',status);
+  let failure=error('refused');
+  const request:LocalRequest=async()=>{throw failure;};
+  const adapters=new Adapters(()=>state,work=>work(state),new ChampionCatalog('.'),request,undefined,undefined,{
+    now:()=>now,
+    diagnose:async(api,gamePath)=>{
+      probes++;
+      return diagnoseReplay(ready?async()=>({paused:true,time:50,speed:1}):api,gamePath,{skipDiscovery:true,config:disabled});
+    }
+  });
+  try{
+    await assert.rejects(adapters.connect('replay'),/未启动/);assert.equal(probes,1);
+    now=59999;await adapters.poll();assert.equal(probes,1);
+    now=60000;await adapters.poll();assert.equal(probes,2);
+    failure=error('timeout');await adapters.poll();assert.equal(probes,3);assert.match(state.connections.replay.detail,/超时/);
+    failure=error('http',404);await adapters.poll();assert.equal(probes,4);assert.match(state.connections.replay.detail,/HTTP 404/);
+    failure=error('http',503);await adapters.poll();assert.equal(probes,5);
+    state.settings.gamePath='changed';await adapters.poll();assert.equal(probes,6);
+    await adapters.replayDiagnostics();await adapters.replayDiagnostics();assert.equal(probes,8);
+    await adapters.poll();assert.equal(probes,8);
+    ready=true;await adapters.replayDiagnostics();assert.equal(probes,9);
+    await adapters.poll();await adapters.poll();assert.equal(probes,11);
+    assert.match(state.connections.replay.detail,/状态读取成功/);
+  }finally{await adapters.close();}
+});

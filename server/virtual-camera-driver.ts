@@ -13,21 +13,26 @@ const executePowerShell: PowerShellRunner = (script, timeout) => runFile('powers
 
 /** Reuse a valid OBS registration. Register bundled modules only after an explicit install action. */
 export class VirtualCameraDriver {
-  private cached?: { at: number; value: VirtualCameraDriverStatus };
+  private cached?: { expiresAt: number; value: VirtualCameraDriverStatus };
   private pending?: Promise<VirtualCameraDriverStatus>;
-  constructor(private runtimeRoot: () => string, private execute: PowerShellRunner = executePowerShell) {}
+  constructor(private runtimeRoot: () => string, private execute: PowerShellRunner = executePowerShell, private platform = process.platform) {}
   private modules() {
     return [32, 64].map(bits => path.join(this.runtimeRoot(), 'data', 'obs-plugins', 'win-dshow', 'obs-virtualcam-module' + bits + '.dll'));
   }
   async status(refresh = false): Promise<VirtualCameraDriverStatus> {
-    if (!refresh && this.cached && Date.now() - this.cached.at < 30000) return this.cached.value;
+    if (!refresh && this.cached && Date.now() < this.cached.expiresAt) return this.cached.value;
     if (this.pending) return this.pending;
     this.pending = this.inspect();
-    try { const value = await this.pending; this.cached = { at: Date.now(), value }; return value; }
+    try {
+      const value = await this.pending;
+      const ttl = value.error ? 30000 : value.installed ? 600000 : 120000;
+      this.cached = { expiresAt: Date.now() + ttl, value };
+      return value;
+    }
     finally { this.pending = undefined; }
   }
   private async inspect(): Promise<VirtualCameraDriverStatus> {
-    if (process.platform !== 'win32') return { available: false, installed: false, error: '虚拟摄像头需要 Windows x64' };
+    if (this.platform !== 'win32') return { available: false, installed: false, error: '虚拟摄像头需要 Windows x64' };
     let available = false;
     try { await Promise.all(this.modules().map(file => access(file))); available = true; } catch { /* Incomplete runtime stays unavailable. */ }
     try {

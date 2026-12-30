@@ -17,16 +17,64 @@ test('playback bracket rejects seeks, stale data and speed/pause changes; accept
   assert(coherentPlayback({...a,value:{...a.value,paused:true}},{...b,value:{...a.value,paused:true}},100));
 });
 
-test('half-second history preserves all player metrics, hides future curve points and isolates source sessions',()=>{
+test('half-second history hides future curve points and isolates source sessions',()=>{
   const s=createFixture(),history=new ReplaySampleHistory(3);
   const frame=(time:number)=>({gameTime:time,players:s.players,stats:{...s.stats,blue:{...s.stats.blue,gold:time*10},red:{...s.stats.red,gold:time*8}},neutralObjectives:s.neutralObjectives});
   history.record('one',frame(100));history.record('one',frame(200));history.record('one',frame(50));
   assert.deepEqual(history.economy(100).map(p=>p.time),[50,100]);
   assert.deepEqual(history.economy(200).map(p=>p.time),[50,100,200]);
-  const stored=history.at(100)!;stored.players[0].cs=9999;assert.notEqual(history.at(100)!.players[0].cs,9999);
-  history.record('one',frame(100.4));assert.equal(history.at(100.2),undefined,'A future sample in the same bucket is never served as past data');
-  history.record('one',frame(300));assert.equal(history.at(100.4),undefined,'Storage stays bounded');
+  history.record('one',frame(100.4));assert.deepEqual(history.economy(100.2).map(p=>p.time),[50]);
+  history.record('one',frame(300));assert.deepEqual(history.economy(300).map(p=>p.time),[50,200,300]);
   history.record('two',frame(5));assert.deepEqual(history.economy(1000).map(p=>p.time),[5]);
+});
+
+test('random playback sequences match the full-frame history through seeks, nulls, eviction and session changes',()=>{
+  let seed=12345;
+  const random=(limit:number)=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed/2**32*limit);};
+  const {players,stats,neutralObjectives}=createFixture();
+  const frame={gameTime:0,players:players.slice(0,2),stats,neutralObjectives};
+  for(let run=0;run<200;run++){
+    const limit=4+random(9),history=new ReplaySampleHistory(limit),frames=new Map<number,typeof frame>();
+    const reference=(time:number)=>{
+      const buckets=new Map<number,ReturnType<ReplaySampleHistory['economy']>[number]>();
+      for(const f of frames.values()){
+        if(f.gameTime>time||f.stats.blue.gold===null||f.stats.red.gold===null)continue;
+        const bucket=Math.floor(f.gameTime/5),prior=buckets.get(bucket);
+        if(!prior||prior.time<f.gameTime)buckets.set(bucket,{time:f.gameTime,blue:f.stats.blue.gold,red:f.stats.red.gold,
+          source:f.players.every(p=>p.goldSource==='memory')?'memory':'api'});
+      }
+      return [...buckets.values()].sort((a,b)=>a.time-b.time).slice(-2000);
+    };
+    const change=24+random(10);
+    for(let i=0;i<60;i++){
+      if(i===change)frames.clear();
+      frame.gameTime=i<=limit?i*.5:random(200)/10;
+      stats.blue.gold=random(6)?random(50000):null;
+      stats.red.gold=random(6)?random(50000):null;
+      for(const p of frame.players)p.goldSource='memory';
+      if(random(2))frame.players[random(frame.players.length)].goldSource='ocr';
+      frames.set(Math.floor(frame.gameTime*2),structuredClone(frame));
+      if(frames.size>limit)frames.delete(frames.keys().next().value!);
+      history.record(i<change?'a':'b',frame);
+      const time=random(200)/10;
+      assert.deepEqual(history.economy(time),reference(time));
+      assert.deepEqual(history.economy(Infinity),reference(Infinity));
+    }
+  }
+});
+
+test('4800 half-second samples retain only scalar economy data and snapshot the source',()=>{
+  const s=createFixture(),history=new ReplaySampleHistory();
+  s.stats.blue.gold=10;s.stats.red.gold=20;
+  for(const p of s.players)p.goldSource='memory';
+  for(let i=0;i<4800;i++){s.gameTime=i/2;history.record('game',s);}
+  s.players[0].goldSource='api';s.stats.blue.gold=99;
+  const frames=history['frames'];
+  assert.equal(frames.size,4800);
+  for(const [bucket,sample] of frames)assert.deepEqual(sample,{time:bucket/2,blue:10,red:20,source:'memory'});
+  const curve=history.economy(2);
+  curve[0].blue=0;
+  assert.deepEqual(history.economy(2),[{time:2,blue:10,red:20,source:'memory'}]);
 });
 
 function harness(){
