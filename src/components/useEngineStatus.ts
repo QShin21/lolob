@@ -19,4 +19,4 @@ function subscribe(listener: () => void) {
 }
 /** A hidden page keeps the last status and reads the current one when it is shown again. */
 const rest = () => () => {};
-export const useEngineStatus = () => useSyncExternalStore(usePageVisible() ? subscribe : rest, () => status);
+export const useEngineStatus = () => useSyncExternalStore(usePageVisible() ? subscribe : rest, () => status, () => status);

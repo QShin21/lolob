@@ -7,7 +7,7 @@ import { telemetryFresh, activeBuffs } from '../../shared/player-telemetry';
 import { summonerSpellImage } from '../../shared/player-assets';
 import { bottomPlayers } from '../../server/bottom-scoreboard';
 import { championFor } from '../lib';
-import { useGameClock } from './GameTime';
+import { useClockValue, useGameClock, useLiveClock, type LiveClock } from './GameTime';
 import { useUltimateIcons } from './useUltimateIcons';
 import { Icon, Meter } from './LiveBottom';
 import './hud.css';
@@ -20,19 +20,22 @@ function ObjectiveIcon({kind,element}:{kind:NeutralKind;element?:string}){
  return <svg viewBox="0 0 32 32" aria-hidden="true"><path d={path} fill="currentColor"/><path d="M10 16 14 18 12 21ZM22 16 18 18 20 21Z" fill="#101820"/>{kind==='dragon'&&element&&<path d="M16 12 18 17 16 21 14 17Z" fill="#101820"/>}</svg>;
 }
 function useWallClock(){const [now,setNow]=useState(Date.now);useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(timer);},[]);return now;}
+type NeutralObjective=NonNullable<BroadcastState['neutralObjectives']>['objectives'][number];
+function NeutralTimer({state,objective:o,clock}:{state:BroadcastState;objective:NeutralObjective;clock:LiveClock}){
+ const sample=state.neutralObjectives;
+ const fresh=useClockValue(clock,time=>!!sample&&telemetryFresh({...sample,source:'api'},time)&&state.connections.live.status==='connected'&&!state.gameClock?.awaitingLiveSample);
+ const remaining=useClockValue(clock,time=>fresh&&o.dueAt!==undefined?Math.max(0,Math.ceil(o.dueAt-time)):undefined);
+ const status=!fresh||o.state==='unknown'?'unknown':remaining!==undefined&&remaining>0?'countdown':'alive';
+ const label=o.kind==='dragon'&&o.element?`${elements[o.element]??''}亚龙`:labels[o.kind];
+ return <div className={`neutral-objective ${o.kind} element-${o.element??'unknown'} ${status}`} data-kind={o.kind} data-state={status} title={`${label} · ${status==='alive'?'已刷新':status==='unknown'?'等待数据':'刷新倒计时'}`}>
+   <span className="neutral-icon"><ObjectiveIcon kind={o.kind} element={o.element}/></span>
+   {status!=='alive'&&<b>{status==='unknown'?'—':`${Math.floor(remaining!/60)}:${String(remaining!%60).padStart(2,'0')}`}</b>}
+ </div>;
+}
 export function NeutralTimers({state}:{state:BroadcastState}){
- const time=useGameClock(state,true),now=useWallClock(),sample=state.neutralObjectives;
- const fresh=sample&&telemetryFresh({...sample,source:'api'},time,now)&&state.connections.live.status==='connected'&&!state.gameClock?.awaitingLiveSample;
- const objectives=sample?.objectives??[{kind:'baron' as const,state:'unknown' as const},{kind:'dragon' as const,state:'unknown' as const}];
- return <section className="neutral-timers hud" aria-label="中立资源状态与倒计时">{objectives.map(o=>{
-   const remaining=fresh&&o.dueAt!==undefined?Math.max(0,Math.ceil(o.dueAt-time)):undefined;
-   const status=!fresh||o.state==='unknown'?'unknown':remaining!==undefined&&remaining>0?'countdown':'alive';
-   const label=o.kind==='dragon'&&o.element?`${elements[o.element]??''}亚龙`:labels[o.kind];
-   return <div key={o.kind} className={`neutral-objective ${o.kind} element-${o.element??'unknown'} ${status}`} data-kind={o.kind} data-state={status} title={`${label} · ${status==='alive'?'已刷新':status==='unknown'?'等待数据':'刷新倒计时'}`}>
-     <span className="neutral-icon"><ObjectiveIcon kind={o.kind} element={o.element}/></span>
-     {status!=='alive'&&<b>{status==='unknown'?'—':`${Math.floor(remaining!/60)}:${String(remaining!%60).padStart(2,'0')}`}</b>}
-   </div>;
- })}</section>;
+ const clock=useLiveClock(state);
+ const objectives:NeutralObjective[]=state.neutralObjectives?.objectives??[{kind:'baron',state:'unknown'},{kind:'dragon',state:'unknown'}];
+ return <section className="neutral-timers hud" aria-label="中立资源状态与倒计时">{objectives.map(o=><NeutralTimer key={o.kind} state={state} objective={o} clock={clock}/>)}</section>;
 }
 export function TeamfightOverlay({state,champions,version}:{state:BroadcastState;champions:Champion[];version:string}){
  const time=useGameClock(state,true),now=useWallClock();
