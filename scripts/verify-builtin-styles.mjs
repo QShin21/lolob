@@ -41,7 +41,7 @@ try {
   assert.deepEqual(initial.gameResults, legacy.gameResults);
   assert.equal((await fetch(base + '/api/style-packs/jianlou/builtin-v1')).status, 404);
   const list = await (await fetch(base + '/api/style-packs')).json();
-  assert.equal(list.packs.length, 6); assert.ok(list.packs.every(p => p.builtin)); assert.deepEqual(list.warnings, []);
+  assert.equal(list.packs.length, BUILTIN_RUNTIME_STYLES.length); assert.ok(list.packs.every(p => p.builtin)); assert.deepEqual(list.warnings, []);
   checks.push('legacy retired references migrate on both buses and undo; archived game data unchanged; retired API returns 404');
   for (const record of BUILTIN_STYLE_RECORDS) {
     const pack = await (await fetch(`${base}/api/style-packs/${record.manifest.id}/${record.revision}`)).json();
@@ -57,9 +57,9 @@ try {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }); await nativeRequestGuard(blocked).attach(context);
   page = await context.newPage(); page.on('pageerror', e => errors.push(e.message)); await page.goto(base);
   await page.getByRole('button', { name: '风格包', exact: true }).click({ timeout: 30000 });
-  const dialog = page.getByRole('dialog'); await dialog.locator('.style-pack-choice').nth(5).waitFor();
-  assert.equal(await dialog.locator('.style-pack-choice').count(), 6); assert.doesNotMatch(await dialog.innerText(), /简陋包/);
-  assert.match(await dialog.locator('.style-pack-choice').filter({ hasText: '青花瓷 · 云山雅韵' }).innerText(), /默认/);
+  const dialog = page.getByRole('dialog'); await dialog.locator('.style-pack-choice').nth(BUILTIN_RUNTIME_STYLES.length - 1).waitFor();
+  assert.equal(await dialog.locator('.style-pack-choice').count(), BUILTIN_RUNTIME_STYLES.length); assert.doesNotMatch(await dialog.innerText(), /简陋包/);
+  assert.match(await dialog.locator('.style-pack-choice').filter({ hasText: BUILTIN_STYLE_REF.name }).innerText(), /默认/);
   for (const pack of BUILTIN_RUNTIME_STYLES.filter(pack => pack.id !== BUILTIN_STYLE_REF.id)) {
     await dialog.locator('.style-pack-choice').filter({ hasText: pack.name }).click();
     await dialog.locator(`[data-style-pack="${pack.id}"][data-style-status=ready]`).waitFor();
@@ -69,7 +69,7 @@ try {
   }
   await page.screenshot({ path: path.join(dir, 'builtin-manager.png') });
   const staged = (await state()).overlay.stylePack;
-  checks.push('six builtins visible without import; Qinghua marked default; all other builtin choices stage independently of program');
+  checks.push('all builtins visible without import; the default is marked; all other builtin choices stage independently of program');
   const fixture = createSeed(); fixture.paused = true; fixture.overlay.ticker = true;
   await writeFile(path.join(dir, 'index.html'), '<div id="root"></div><script type="module" src="./entry.tsx"></script>');
   await writeFile(path.join(dir, 'entry.tsx'), `
@@ -117,13 +117,13 @@ createRoot(document.getElementById('root')).render(<BroadcastCanvas state={state
   }
   await browser.close(); browser = undefined; await vite.close(); vite = undefined; await stop(); await start();
   const restored = await state(); assert.deepEqual(restored.overlay.stylePack, staged); assert.deepEqual(restored.production.program.overlay.stylePack, BUILTIN_STYLE_REF);
-  assert.equal((await (await fetch(base + '/api/style-packs')).json()).packs.length, 6);
-  checks.push('service restart retains staged builtin independently from Qinghua program, with no imported copies');
+  assert.equal((await (await fetch(base + '/api/style-packs')).json()).packs.length, BUILTIN_RUNTIME_STYLES.length);
+  checks.push('service restart retains staged builtin independently from the default program, with no imported copies');
   await stop(); await rm(path.join(data, 'state.json')); await start();
   const fresh = await state(); assert.deepEqual(fresh.overlay.stylePack, BUILTIN_STYLE_REF); assert.deepEqual(fresh.production.program.overlay.stylePack, BUILTIN_STYLE_REF);
-  checks.push('fresh installation uses Qinghua Celestial on both buses');
+  checks.push('fresh installation uses the default pack on both buses');
   assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
-  assert.equal(renders, 78);
+  assert.equal(renders, BUILTIN_RUNTIME_STYLES.length * 13);
   await writeFile(path.join(dir, 'report.json'), JSON.stringify({ status: 'passed', version, renders, checks, errors, blocked, fixtures: 'synthetic; no live game, OBS outputs or platform streaming' }, null, 2));
 } catch(error) { await page?.screenshot({path:path.join(dir,'failure.png')}).catch(()=>{}); await writeFile(path.join(dir,'report.json'),JSON.stringify({status:'failed',version,checks,errors:[...errors,String(error)],blocked,log},null,2));throw error; }
 finally { await browser?.close(); await vite?.close(); await stop(); await rm(sandbox,{recursive:true,force:true,maxRetries:5,retryDelay:500}); }

@@ -63,11 +63,11 @@ try{
    await page.screenshot({path:path.join(dir,`${pack.id}-postgame${edge?'-edge':''}.png`)});checks.push(`${pack.id}/postgame${edge?'-edge':''}: exact pairwise gold shares, fixed gap and center labels, missing/zero handling`);
   }
   await page.goto(`${origin}?pack=${pack.id}&scene=live`);await page.locator('[data-style-status=ready]').waitFor();
-  const box=await page.locator('.lb-scoreboard').boundingBox();assert.ok(Math.abs(box.height-300.72)<1);assert.ok(Math.abs(box.width-928)<1);
+  const box=await page.locator('.lb-scoreboard').boundingBox();assert.ok(Math.abs(box.height-300.72)<1);assert.ok(Math.abs(box.width-1264)<1);
   assert.equal(await page.locator('.lb-player-row').count(),10);assert.equal(await page.locator('.lb-items .lb-item-slot').count(),60);
-  const feed=await page.locator('.lb-feed').first().boundingBox();if(feed)assert.ok(Math.abs(feed.y-box.y)<1&&Math.abs(feed.height-box.height)<1);
+  for(const feed of await page.locator('.lb-feed').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return{y:r.y,height:r.height};})))assert.ok(Math.abs(feed.y-box.y)<1&&Math.abs(feed.height-box.height)<1);
   assert.equal(await page.locator('.lb-player-row').evaluateAll(nodes=>nodes.every(n=>{const row=n.getBoundingClientRect();return [...n.querySelectorAll('.lb-identity,.lb-player-name>span,.lb-spells,.lb-runes,.lb-champion,.lb-items')].every(e=>{const r=e.getBoundingClientRect();return r.top>=row.top-1&&r.bottom<=row.bottom+1;});})),true,'row content must fit');
-  await page.screenshot({path:path.join(dir,`${pack.id}-live.png`)});checks.push(`${pack.id}/live: 20% taller scoreboard, 10 players, 60 item slots and camera alignment`);
+  await page.screenshot({path:path.join(dir,`${pack.id}-live.png`)});checks.push(`${pack.id}/live: full-width scoreboard, 10 players, 60 item slots and camera alignment`);
  }
  for(const width of [1280,960]){await page.setViewportSize({width,height:width*9/16});await page.goto(`${origin}?pack=qinghua-celestial&game=5&unlocked=1`);await page.locator('[data-style-status=ready]').waitFor();assert.equal(await page.locator('.cast-draft-timer').count(),1);assert.equal(await page.locator('.cast-history-game').count(),10);await page.screenshot({path:path.join(dir,`qinghua-game5-${width}.png`)});checks.push(`Qinghua ${width}px: GAME5 stack and active countdown`);}
  assert.deepEqual(errors,[]);await writeFile(path.join(dir,'report.json'),JSON.stringify({status:'passed',version,checks,errors,scope:'Synthetic browser fixtures; no live game or OBS streaming'},null,2));console.log(`Passed ${checks.length} BP and scoreboard layout cases`);

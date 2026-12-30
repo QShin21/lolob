@@ -22,12 +22,14 @@ try{
  await page.route('**/api/**',async route=>{const parts=new URL(route.request().url()).pathname.split('/');if(parts[2]==='style-packs'){const record=BUILTIN_STYLE_RECORDS.find(p=>p.manifest.id===parts[3]);if(record){if(parts[5]==='assets')return route.fulfill({contentType:'image/png',body:await readFile(path.join('public/style-packs',parts[3],parts[4],record.manifest.assets[parts[6]]))});return route.fulfill({json:BUILTIN_RUNTIME_STYLES.find(p=>p.id===parts[3])});}}return route.fulfill({json:{}});});
  const origin=`http://127.0.0.1:${vite.httpServer.address().port}/verification-output/release-${version}/draft-focus/index.html`;
  const patch=async value=>{await page.evaluate(p=>window.draftFixture.setDraft(p),value);await page.waitForTimeout(330);};
+ let textured=true;
  const geometry=async()=>{
   const rows=await page.locator('.cast-draft-team').evaluateAll(teams=>teams.map(t=>{const r=t.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,cards:[...t.querySelectorAll('.cast-draft-card')].map(c=>{const b=c.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height,active:c.classList.contains('active-slot'),texture:getComputedStyle(c).backgroundImage};})};}));
-  for(const row of rows){for(let i=0;i<5;i++){const c=row.cards[i];assert(c.left>=row.left-1&&c.right<=row.right+1&&c.top>=row.top-1&&c.bottom<=row.bottom+1);if(i)assert(c.left>=row.cards[i-1].right-.5);assert(c.texture!=='none','Each card retains the theme texture');}const a=row.cards.find(c=>c.active);if(a)for(const c of row.cards.filter(c=>!c.active)){assert(a.width>c.width*2.1&&a.width<c.width*2.3);assert(a.height>c.height+10);}}
+  for(const row of rows){for(let i=0;i<5;i++){const c=row.cards[i];assert(c.left>=row.left-1&&c.right<=row.right+1&&c.top>=row.top-1&&c.bottom<=row.bottom+1);if(i)assert(c.left>=row.cards[i-1].right-.5);assert.equal(c.texture!=='none',textured,'Cards keep the theme texture when the style has one');}const a=row.cards.find(c=>c.active);if(a)for(const c of row.cards.filter(c=>!c.active)){assert(a.width>c.width*2.1&&a.width<c.width*2.3);assert(a.height>c.height+10);}}
   return rows;
  };
  for(const pack of BUILTIN_RUNTIME_STYLES){
+  textured=!!pack.textures.cardBlue;
   await page.goto(`${origin}?pack=${pack.id}`);await page.locator('[data-style-status=ready]').waitFor();await page.evaluate(()=>document.fonts.ready);await page.waitForFunction(()=>[...document.querySelectorAll('.cast-draft-card img')].every(i=>i.complete&&i.naturalWidth>0));
   assert.equal(await page.locator('.draft-lock-reveal').count(),0,'Opening a snapshot does not replay old locks');
   assert.equal(await page.locator('.active-slot').count(),1);assert.match(await page.locator('.active-slot img').getAttribute('src'),/Camille-draftExpanded.webp$/);await geometry();

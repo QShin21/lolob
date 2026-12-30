@@ -14,7 +14,7 @@ import { isolatedNativeEnvironment, nativeRequestGuard } from './verify-native-s
 import { reportFixture } from './report-093-fixture.mjs';
 import { stylePackFixture } from './style-pack-fixture.mjs';
 const { chromium } = await import(process.env.RIFTCAST_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.RIFTCAST_PLAYWRIGHT_MODULE).href : 'playwright');
-const { STYLE_SCENES, BUILTIN_STYLE_REF } = await tsImport('../shared/style-packs.ts', import.meta.url);
+const { STYLE_SCENES, BUILTIN_STYLE_REF, BUILTIN_RUNTIME_STYLES } = await tsImport('../shared/style-packs.ts', import.meta.url);
 const { bundledChampions } = await tsImport('../shared/champion-art.ts', import.meta.url);
 const version = JSON.parse(await readFile('package.json','utf8')).version;
 const dir = path.resolve('verification-output', `release-${version}`, 'styles');
@@ -56,7 +56,7 @@ try {
   await page.screenshot({path:path.join(dir,'manager-imported.png')});
   checks.push('real scene-library ZIP import and stage preserve program, archived match data and custom scenes; state carries only immutable reference');
   const preview=await context.newPage();await preview.goto(base+'/overlay?preview=1');await preview.locator('[data-style-pack=verification-cup][data-style-status=ready]').waitFor();
-  const program=await context.newPage();await program.goto(base+'/overlay');await program.locator('[data-style-pack=qinghua-celestial]').waitFor();
+  const program=await context.newPage();await program.goto(base+'/overlay');await program.locator(`[data-style-pack=${BUILTIN_STYLE_REF.id}]`).waitFor();
   checks.push('independent browser preview loads imported art while on-air browser retains builtin art until TAKE');
   await preview.close();await program.close();
   const exported=await fetch(`${base}/api/style-packs/${ref.id}/${ref.revision}/export`);assert.equal(exported.status,200);assert.match(exported.headers.get('content-type'),/zip/);
@@ -115,7 +115,7 @@ try {
   }
   await browser.close();browser=undefined;await vite.close();vite=undefined;
   await stop();await start();const restored=await state();assert.deepEqual(restored.overlay.stylePack,ref);assert.equal(restored.production.program.overlay.stylePack.id,BUILTIN_STYLE_REF.id);
-  assert.equal((await(await fetch(base+'/api/style-packs')).json()).packs.length,7);
+  assert.equal((await(await fetch(base+'/api/style-packs')).json()).packs.length,BUILTIN_RUNTIME_STYLES.length+1);
   checks.push('real service restart restores both immutable style versions and separate preview/program selection');
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   await writeFile(path.join(dir,'report.json'),JSON.stringify({status:'passed',version,checks,errors,blocked},null,2));console.log(checks.join('\n'));

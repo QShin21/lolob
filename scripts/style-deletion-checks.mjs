@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { stylePackFixture } from './style-pack-fixture.mjs';
+
+const { defaultId, entries } = JSON.parse(readFileSync(new URL('../shared/style-pack-catalog.json', import.meta.url), 'utf8'));
+const defaultName = entries.find(entry => entry.manifest.id === defaultId).manifest.name;
 
 /** Exercise the same real manager and HTTP routes in browser and packaged Electron. */
 export async function checkStyleDeletion({ page, base, dir, checks }) {
@@ -13,8 +17,8 @@ export async function checkStyleDeletion({ page, base, dir, checks }) {
   await page.reload();
   await page.getByRole('button', { name: '风格包', exact: true }).click({ timeout: 30000 });
   const dialog = page.getByRole('dialog'), remove = dialog.getByRole('button', { name: '删除风格包', exact: true });
-  await dialog.locator('.style-pack-choice').nth(5).waitFor();
-  await dialog.locator('.style-pack-choice').filter({ hasText: '青花瓷 · 云山雅韵' }).click();
+  await dialog.locator('.style-pack-choice').nth(entries.length - 1).waitFor();
+  await dialog.locator('.style-pack-choice').filter({ hasText: defaultName }).click();
   assert.equal(await remove.isDisabled(), true);
   const input = await stylePackFixture();
   await dialog.locator('input[type=file]').setInputFiles({ name: 'deletion.zip', mimeType: 'application/zip', buffer: input });
@@ -29,7 +33,7 @@ export async function checkStyleDeletion({ page, base, dir, checks }) {
   await page.waitForFunction(() => document.querySelector('.style-pack-delete')?.textContent.includes('待播配置正在使用'));
   assert.equal(await remove.isDisabled(), true);
   assert.equal((await fetch(endpoint, { method: 'DELETE', headers: { 'x-seat-token': seat.token } })).status, 409);
-  await dialog.locator('.style-pack-choice').filter({ hasText: '青花瓷 · 云山雅韵' }).click();
+  await dialog.locator('.style-pack-choice').filter({ hasText: defaultName }).click();
   await stage.click();
   await imported.click();
   await remove.click();
@@ -65,7 +69,7 @@ export async function checkStyleDeletion({ page, base, dir, checks }) {
 }
 
 export async function checkDeletedAfterRestart(base, removed, checks, page) {
-  const list = await (await fetch(base + '/api/style-packs')).json(); assert.equal(list.packs.length, 5);
+  const list = await (await fetch(base + '/api/style-packs')).json(); assert.equal(list.packs.length, entries.length - 1);
   for (const ref of [removed.ref, removed.builtin]) {
     assert.equal(list.packs.some(p => p.id === ref.id && p.revision === ref.revision), false);
     assert.equal((await fetch(`${base}/api/style-packs/${ref.id}/${ref.revision}`, { cache: 'no-store' })).status, 404);
@@ -77,6 +81,6 @@ export async function checkDeletedAfterRestart(base, removed, checks, page) {
   const body = new FormData(); body.append('file', new Blob([removed.archive]), 'restore-builtin.zip');
   const response = await fetch(base + '/api/style-packs/import', { method: 'POST', headers: { 'x-seat-token': seat.token }, body });
   assert.equal(response.status, 201); assert.equal((await response.json()).revision, removed.builtin.revision);
-  assert.equal((await (await fetch(base + '/api/style-packs')).json()).packs.length, 6);
+  assert.equal((await (await fetch(base + '/api/style-packs')).json()).packs.length, entries.length);
   checks.push('process restart keeps both custom and builtin deleted; original built-in ZIP restores availability');
 }

@@ -8,9 +8,9 @@ const { BUILTIN_STYLE_RECORDS, BUILTIN_STYLE_REF, STYLE_SCENES } = await tsImpor
 const { validateStyleManifest } = await tsImport('../server/style-packs.ts', import.meta.url);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 assert.deepEqual(BUILTIN_STYLE_RECORDS.map(({ manifest }) => manifest.id), [
-  'glacier-aurora', 'regalia', 'neon-pulse', 'vermilion-ink', 'porcelain-racing', 'qinghua-celestial',
+  'summit', 'crimson', 'polar', 'obsidian', 'glacier-aurora', 'regalia', 'neon-pulse', 'vermilion-ink', 'porcelain-racing', 'qinghua-celestial',
 ]);
-assert.equal(BUILTIN_STYLE_REF.id, 'qinghua-celestial');
+assert.equal(BUILTIN_STYLE_REF.id, 'summit');
 const checks=[];
 for (const record of BUILTIN_STYLE_RECORDS) {
   const manifest = validateStyleManifest(record.manifest), hashes = {};
@@ -24,11 +24,12 @@ for (const record of BUILTIN_STYLE_RECORDS) {
     pixels += meta.width * meta.height; bytes += input.length;
   }
   assert.equal(hash(JSON.stringify({manifest,hashes})), record.revision);
-  assert.equal(Object.keys(hashes).length,23); assert.ok(pixels <= 64*1024*1024); assert.ok(bytes <= 40*1024*1024);
+  // The broadcast packs draw every panel from the palette and ship only their four backgrounds.
+  assert.equal(Object.keys(hashes).length, manifest.trim ? 4 : 23); assert.ok(pixels <= 64*1024*1024); assert.ok(bytes <= 40*1024*1024);
   assert.deepEqual((await readdir(path.join(dir,'assets'))).sort(),Object.values(manifest.assets).map(p=>path.basename(p)).sort());
   checks.push({id:manifest.id,name:manifest.name,revision:record.revision,assets:Object.keys(hashes).length,bytes,pixels,originalArchiveSha256:record.archiveSha256});
 }
 assert.deepEqual((await readdir('public/style-packs')).sort(),checks.map(p=>p.id).sort());
 await mkdir('verification-output/release-1.0.0',{recursive:true});
 await writeFile('verification-output/release-1.0.0/builtin-assets.json',JSON.stringify({status:'passed',default:BUILTIN_STYLE_REF,packs:checks},null,2));
-console.log('Verified six packs, 138 PNGs, immutable revisions and default Qinghua Celestial.');
+console.log(`Verified ${checks.length} packs, ${checks.reduce((sum, pack) => sum + pack.assets, 0)} PNGs, immutable revisions and default ${BUILTIN_STYLE_REF.name}.`);
