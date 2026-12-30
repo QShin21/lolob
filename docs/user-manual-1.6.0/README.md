@@ -10,6 +10,8 @@
 4. 用 `node scripts/publish-user-manual.mjs <版本号> <已检查的PDF路径>` 添加到对应正式 Release。脚本保留同名不同内容，校验 GitHub 的大小和 SHA-256，重新下载并核验。
 5. 在 Release 说明加入手册下载链接及沿用版本说明（如适用），检查原有安装包仍在。将手册源和本次修订提交并推送现有 `new` 分支。
 
+安装包的构建、上传和云盘同步见 [发布流程](../发布流程.md)。
+
 ## 重新生成 1.6.0
 
 安装依赖并构建应用后，配置 `RIFTCAST_PLAYWRIGHT_MODULE` 指向 Playwright 的 `index.mjs`；运行 `node scripts/capture-user-manual-160.mjs` 可在隔离服务内重新截取工作台。更新弹窗截图使用打包版及隔离用户目录。节目示例沿用旧版素材并已标注。

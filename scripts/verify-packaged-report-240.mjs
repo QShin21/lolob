@@ -14,8 +14,8 @@ import { checkDeletedAfterRestart, checkStyleDeletion } from './style-deletion-c
 import { reportFixture, amounts, counts } from './report-093-fixture.mjs';
 
 const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-assert.ok(['2.4.0','2.4.1','2.4.2'].includes(version));
-const defaultPack = 'qinghua-celestial';
+const catalog = JSON.parse(await readFile(new URL('../shared/style-pack-catalog.json', import.meta.url), 'utf8'));
+const defaultPack = catalog.defaultId;
 const damage = [12400, 7600, 16900, 14000, 4300, 29600, 16000, 15200, 24700, 5000];
 const damageTypes = [6400, 5000, 1000];
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -87,8 +87,7 @@ async function verifyFrozenReports({ page, base, state, restored, dir }) {
 export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   const state = async () => (await fetch(base + '/api/state')).json();
   const packs = async () => (await fetch(base + '/api/style-packs')).json();
-  const builtins = JSON.parse(await readFile('shared/style-pack-catalog.json', 'utf8')).entries.map(entry => entry.manifest);
-  assert.equal(builtins.length, 6);
+  const builtins = catalog.entries.map(entry => entry.manifest);
   assert.equal(builtins.find(pack => pack.id === 'glacier-aurora')?.name, '冰川极光');
 
   let page = await start();
@@ -101,7 +100,7 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   assert.equal(await page.locator('.demo-workspace').count(), 0);
   await page.screenshot({ path: path.join(dir, 'packaged-live-only-start.png') });
   await stop();
-  check('Fresh start is live-only with empty telemetry, a 500 ms interval and the Qinghua default.');
+  check('Fresh start is live-only with empty telemetry, a 500 ms interval and the default style.');
 
   const fixture = reportFixture();
   fixture.gameResults[0].snapshot.players.forEach((player, i) => { player.damageDealt = damage[i]; });
@@ -140,8 +139,8 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   await page.goto(base);
   await page.getByRole('button', { name: '风格包', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.locator('.style-pack-choice').nth(5).waitFor();
-  assert.equal(await dialog.locator('.style-pack-choice').count(), 6);
+  await dialog.locator('.style-pack-choice').nth(builtins.length - 1).waitFor();
+  assert.equal(await dialog.locator('.style-pack-choice').count(), builtins.length);
   assert.doesNotMatch(await dialog.innerText(), /简陋包/);
   assert.deepEqual((await packs()).packs.map(pack => pack.id).sort(), builtins.map(pack => pack.id).sort());
   for (const { id, name } of builtins) {
@@ -154,7 +153,7 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   await page.waitForFunction(() => document.querySelector('.style-pack-buses')?.textContent.includes('新风格待 TAKE'));
   assert.equal((await state()).overlay.stylePack.id, 'glacier-aurora');
   assert.equal((await state()).production.program.overlay.stylePack.id, defaultPack);
-  check('All six built-ins are visible and load. 冰川极光 stages independently of the programme.');
+  check('All built-ins are visible and load. 冰川极光 stages independently of the programme.');
 
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'fixture.riftstyle.zip', mimeType: 'application/zip', buffer: await stylePackFixture(),
@@ -180,7 +179,7 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   const restart = await state();
   assert.deepEqual(restart.overlay.stylePack, ref);
   assert.equal(restart.production.program.overlay.stylePack.id, defaultPack);
-  assert.equal((await packs()).packs.length, 7);
+  assert.equal((await packs()).packs.length, builtins.length + 1);
   await page.goto(base + '/overlay?preview=1');
   await page.locator(readyStyle(ref.id)).waitFor();
   check('The imported ZIP round-trips through the style API. Its assets return after restart and PVW stays independent of PGM.');

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { build as bundle } from 'esbuild';
 import sharp from 'sharp';
 import { tsImport } from 'tsx/esm/api';
+import { manualName, manualSource } from './release-info.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -83,13 +84,10 @@ const { BUILTIN_RUNTIME_STYLES } = await tsImport('../shared/style-packs.ts', im
 for (const pack of BUILTIN_RUNTIME_STYLES) await writeFile(path.join(output, `GuanLan-${pkg.version}-${pack.id}.riftstyle.zip`), builtinStyleArchive(pack));
 run(path.join(root,'scripts/export-draft-art.mjs'),[output]);
 await (await import('./build-relay.mjs')).buildRelay(output, pkg.version);
-const manualAsset = `GuanLan-${pkg.version}-User-Manual.pdf`;
-// Reader-only updates reuse the reviewed PDF byte for byte.
-const manualVersion = pkg.version === '2.1.1' ? '2.1.0' : ['2.4.1', '2.4.2'].includes(pkg.version) ? '2.4.0' : pkg.version;
-await copyFile(path.join(root, 'docs', `user-manual-${manualVersion}`, `观澜-${manualVersion}-用户使用手册.pdf`), path.join(output, manualAsset));
+await copyFile(path.join(root, manualSource), path.join(output, manualName));
 const artifacts = [];
 for (const name of (await readdir(output)).sort()) {
-  if (name !== manualAsset && !/\.(exe|zip|blockmap)$/.test(name)) continue;
+  if (name !== manualName && !/\.(exe|zip|blockmap)$/.test(name)) continue;
   const file = path.join(output, name);
   artifacts.push({ name, bytes: (await stat(file)).size, sha256: await digest(file) });
 }
