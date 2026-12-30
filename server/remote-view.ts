@@ -61,7 +61,7 @@ const schedule = list(fields('id title blueTeamId redTeamId scheduledAt format s
   tournament: fields('tournamentId stage round order group state label customLabel venue winnerTeamId walkoverTeamId'),
 }));
 const feed = sides(fields('mode label focusX focusY', { imageUrl: image }));
-const overlay = fields('preset scoreboard players objectives ticker goldDiff sponsor tickerText accent scale countdownEnd nativeHud autoPatch patchVersion bottomTitle analysisMode killFeed announcer inhibitorTimers fullScoreboard postgamePage combatReviewMode combatMomentId lFrame championTabs draftLayout', {
+const overlay = fields('preset scoreboard players objectives ticker goldDiff sponsor tickerText accent scale countdownEnd nativeHud autoPatch patchVersion bottomTitle analysisMode killFeed announcer inhibitorTimers fullScoreboard playerFeedsEnabled postgamePage combatReviewMode combatMomentId lFrame championTabs draftLayout', {
   sponsorLogo: image, stylePack: fields('id revision name'), draftStatistics: fields('source tournamentId'),
   playerFeeds: feed, playerFeedPairs: list(feed), playerFeedControl: fields('mode activeIndex nextSwitchAt'),
   scheduleView: fields('page filter day tournamentId'), interview: fields('name team role topic dock'),

@@ -571,6 +571,14 @@
         }
       }
     },
+    "trim": {
+      "description": "Edge treatment of the in-game panels. Optional; rule is used when it is absent.",
+      "enum": [
+        "rule",
+        "chamfer",
+        "bar"
+      ]
+    },
     "fonts": {
       "type": "object",
       "additionalProperties": false,

@@ -59,8 +59,9 @@ try {
   await page.evaluate(() => { const m = document.querySelector('main'); m.style.width = '1280px'; m.style.height = '720px'; m.style.transform = 'none'; window.fixture.refresh(); });
   const adaptive = await page.locator('.broadcast-analysis').boundingBox();
   assert(adaptive.width > 800 && adaptive.x >= 0 && adaptive.x + adaptive.width <= 1280 && adaptive.y + adaptive.height <= 720);
-  const board = await page.locator('.ba-global-scoreboard').boundingBox(), clock = await page.locator('.ba-global-scoreboard>time').boundingBox();
-  const teamEnd = await page.locator('.ba-global-team.blue').boundingBox();
+  const board = await page.locator('.ba-global-scoreboard').boundingBox(), clock = await page.locator('.ba-global-center').boundingBox();
+  // The team plates run under the clock; their last figure must stay clear of it.
+  const teamEnd = await page.locator('.ba-global-team.blue > b').boundingBox();
   assert(teamEnd.x + teamEnd.width < clock.x + 3 && clock.x + clock.width < board.x + board.width);
   checks.push('analysis and scoreboard adapt to a real 1280px container without an outer scale');
   await page.evaluate(() => { window.fixture.mode('off'); window.fixture.lframe(); });

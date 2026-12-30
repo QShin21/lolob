@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { BUILTIN_STYLE_RECORDS, BUILTIN_RUNTIME_STYLES, BUILTIN_STYLE_REF, builtinStyle, BUILTIN_STYLE_PACK, FULL_STYLE_SCENES, STYLE_SCENES, STYLE_SURFACES, styleSummary, validStyleRef } from '../shared/style-packs';
-import type { RuntimeStylePack, StylePack, StylePackRef, StylePackSummary, StyleSurface } from '../shared/style-packs';
+import { BUILTIN_STYLE_RECORDS, BUILTIN_RUNTIME_STYLES, BUILTIN_STYLE_REF, builtinStyle, STYLE_PALETTE_BASE, STYLE_TRIMS, FULL_STYLE_SCENES, STYLE_SCENES, STYLE_SURFACES, styleSummary, validStyleRef } from '../shared/style-packs';
+import type { RuntimeStylePack, StylePack, StylePackRef, StylePackSummary, StyleSurface, StyleTrim } from '../shared/style-packs';
 import { readStyleZip, writeStyleZip } from './style-pack-zip';
 import { writeDurableState } from './durable-state';
 
@@ -41,13 +41,13 @@ function validateAppearance(value: unknown): StyleAppearance {
 /** Whitelist data only. No CSS, JavaScript, HTML, URLs, fonts or filesystem paths from a pack are executed. */
 export function validateStyleManifest(input: unknown): StylePack {
   const m = object(input);
-  keys(m, ['format', 'schemaVersion', 'id', 'name', 'version', 'author', 'description', 'canvas', 'palette', 'fonts', 'textures', 'scenes', 'assets', 'appearance']);
+  keys(m, ['format', 'schemaVersion', 'id', 'name', 'version', 'author', 'description', 'canvas', 'palette', 'fonts', 'textures', 'scenes', 'assets', 'appearance', 'trim']);
   if (m.format !== 'riftcast-style-pack' || m.schemaVersion !== 1) throw new Error('仅支持 riftcast-style-pack 格式第 1 版');
   if (typeof m.id !== 'string' || !identifier.test(m.id)) throw new Error('风格包 id 需为小写英文、数字或连字符，以字母开头，最多 48 字符');
   const version = text(m.version, 40); if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('风格包版本需为 x.y.z');
   const canvas = object(m.canvas); keys(canvas, ['width', 'height']);
   if (canvas.width !== 1920 || canvas.height !== 1080) throw new Error('风格包画布须为 1920 × 1080');
-  const p = object(m.palette), palette = { ...BUILTIN_STYLE_PACK.palette }; keys(p, Object.keys(palette));
+  const p = object(m.palette), palette = { ...STYLE_PALETTE_BASE }; keys(p, Object.keys(palette));
   for (const [key, value] of Object.entries(p)) { if (typeof value !== 'string' || !/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) throw new Error(`配色 ${key} 需使用十六进制颜色`); palette[key] = value.toLowerCase(); }
   const fonts = object(m.fonts); keys(fonts, ['body', 'display']);
   for (const key of ['body', 'display']) if (!['default', 'modern', 'serif'].includes(String(fonts[key]))) throw new Error('字体仅支持 default、modern、serif');
@@ -77,7 +77,8 @@ export function validateStyleManifest(input: unknown): StylePack {
     if (scene === 'teamfight' && (frame !== null || Object.values(textures).some(v => v !== null))) throw new Error('团战视图的整幅贴图必须为空，以保留游戏区域');
     result[scene] = { background, frame, textures, ...(Object.hasOwn(value, 'appearance') ? {appearance: validateAppearance(value.appearance)} : {}) };
   }
-  return { format: 'riftcast-style-pack', schemaVersion: 1, id: m.id, name: text(m.name, 80), version, author: text(m.author, 80, true), description: text(m.description, 500, true), canvas: { width: 1920, height: 1080 }, palette, fonts: fonts as StylePack['fonts'], textures: surfaces(m.textures, true), scenes: result, assets, ...(Object.hasOwn(m, 'appearance') ? {appearance: validateAppearance(m.appearance)} : {}) };
+  if (m.trim !== undefined && !STYLE_TRIMS.includes(m.trim as StyleTrim)) throw new Error('trim 只能是 rule、chamfer 或 bar');
+  return { format: 'riftcast-style-pack', schemaVersion: 1, id: m.id, name: text(m.name, 80), version, author: text(m.author, 80, true), description: text(m.description, 500, true), canvas: { width: 1920, height: 1080 }, palette, fonts: fonts as StylePack['fonts'], ...(m.trim === undefined ? {} : { trim: m.trim as StyleTrim }), textures: surfaces(m.textures, true), scenes: result, assets, ...(Object.hasOwn(m, 'appearance') ? {appearance: validateAppearance(m.appearance)} : {}) };
 }
 
 const applicationRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

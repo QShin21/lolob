@@ -1,8 +1,9 @@
 import { createFixture as createSeed, emptyFixture } from './test-support/fixture';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyAction, normalizeSavedState } from './state';
-import { activePlayerFeedPair, playerFeedControl, playerFeedHoldReason, playerFeedPairs, resolvedPlayerFeed, tickPlayerFeeds } from '../shared/player-feeds';
+import { applyAction, createSeed as freshState, normalizeSavedState } from './state';
+import { pendingContent } from '../shared/presentation';
+import { activePlayerFeedPair, hasPlayerFeeds, pairHasPicture, playerFeedControl, playerFeedHoldReason, playerFeedPairs, resolvedPlayerFeed, tickPlayerFeeds } from '../shared/player-feeds';
 
 test('legacy two-person settings migrate into the jungle pair and retain the saved sources', () => {
   const old = createSeed();
@@ -126,4 +127,49 @@ test('preview and programme stop rotating hidden feeds independently during anal
   assert.equal(playerFeedHoldReason(s,'preview'),'');
   s.overlay.lFrame=true;
   assert.ok(playerFeedHoldReason(s,'preview'));
+});
+
+test('the feed column starts off, and states saved before the switch existed stay off on every bus', () => {
+  assert.equal(freshState().overlay.playerFeedsEnabled, false);
+  const old = normalizeSavedState(createSeed());
+  old.previewScene = 'live';
+  const taken = applyAction(old, { type: 'take' });
+  for (const overlay of [taken.overlay, taken.production!.program!.overlay, taken.production!.previousProgram!.content.overlay]) delete overlay.playerFeedsEnabled;
+  const state = normalizeSavedState(JSON.parse(JSON.stringify(taken)));
+  assert.equal(state.overlay.playerFeedsEnabled, false);
+  assert.equal(state.production!.program!.overlay.playerFeedsEnabled, false);
+  assert.equal(state.production!.previousProgram!.content.overlay.playerFeedsEnabled, false);
+  assert.equal(pendingContent(state).includes('选手画面'), false);
+  assert.match(playerFeedHoldReason(state, 'preview'), /已关闭/);
+});
+test('the switch is staged, rejects other values and leaves all five material pairs alone', () => {
+  let state = createSeed(); state.overlay.playerFeedsEnabled = false; state.previewScene = 'live';
+  const pairs = playerFeedPairs(state.overlay); pairs[1].blue.imageUrl = '/uploads/player.png';
+  state = applyAction(applyAction(state, { type: 'set-overlay', patch: { playerFeedPairs: pairs } }), { type: 'take' });
+  assert.throws(() => applyAction(state, { type: 'set-overlay', patch: { playerFeedsEnabled: 'yes' } }));
+  state = applyAction(state, { type: 'set-overlay', patch: { playerFeedsEnabled: true } });
+  assert.equal(state.production!.program!.overlay.playerFeedsEnabled, false);
+  assert.ok(pendingContent(state).includes('选手画面')); assert.equal(hasPlayerFeeds(state), true);
+  state = applyAction(state, { type: 'take' });
+  state = applyAction(state, { type: 'production', command: { op: 'immediate', action: 'feeds-off' } });
+  assert.equal(state.production!.program!.overlay.playerFeedsEnabled, false);
+  assert.deepEqual(state.production!.program!.overlay.playerFeedPairs, pairs);
+  assert.equal(state.overlay.playerFeedsEnabled, true);
+});
+test('a pair without pictures hides the column, and rotation skips it', () => {
+  let state = createSeed(); state.previewScene = 'live';
+  assert.equal(hasPlayerFeeds(state), false);
+  const pairs = playerFeedPairs(state.overlay);
+  pairs[0].blue.imageUrl = '/uploads/top.png';
+  pairs[3].red = { mode: 'camera', imageUrl: '', cameraDeviceId: 'camera', label: '' };
+  pairs[4].blue = { ...pairs[4].blue, mode: 'off', imageUrl: '/uploads/hidden.png' };
+  state = applyAction(state, { type: 'set-overlay', patch: { playerFeedPairs: pairs } });
+  assert.deepEqual([0, 1, 2, 3, 4].map(index => pairHasPicture(state, index)), [true, false, false, true, false]);
+  state = applyAction(applyAction(state, { type: 'set-player-feed-control', mode: 'auto', activeIndex: 0 }), { type: 'take' });
+  const at = state.overlay.playerFeedControl!.nextSwitchAt!;
+  tickPlayerFeeds(state, at);
+  assert.equal(playerFeedControl(state.overlay).activeIndex, 3);
+  assert.equal(state.production!.program!.overlay.playerFeedControl!.activeIndex, 3);
+  tickPlayerFeeds(state, at + 5000);
+  assert.equal(playerFeedControl(state.overlay).activeIndex, 0);
 });

@@ -4,13 +4,15 @@ import {FitName} from './FitName';
 import { useEffect, useState } from 'react';
 import type { BroadcastState, Champion, Player, Side } from '../../shared/types';
 import { runeImage, summonerSpellImage } from '../../shared/player-assets';
-import { resolvedPlayerFeed, playerFeedControl } from '../../shared/player-feeds';
+import { hasPlayerFeeds, resolvedPlayerFeed, playerFeedControl } from '../../shared/player-feeds';
 import { bottomGoldDifference, bottomEquipment, bottomItemSlots, bottomPlayers } from '../../server/bottom-scoreboard';
-import { championFor, playerCs, playerKda, playerVision, playerGoldText } from '../lib';
+import { championFor, getTeam, playerCs, playerKda, playerVision, playerGoldText } from '../lib';
 import { dataDragonItemImage, type ItemAssets } from './useItemCatalog';
 import { useUltimateIcons } from './useUltimateIcons';
 import { useGameClock } from './GameTime';
 import { activeBuffs, cooldownView, telemetryFresh, type Cooldown } from '../../shared/player-telemetry';
+import { TeamMark } from './program/ProgramPrimitives';
+import './hud.css';
 import './live-bottom.css';
 
 export function Icon({src,label,missing='',className='',cooldown,time=0,fresh=true}:{src?:string;label:string;missing?:string;className?:string;cooldown?:Cooldown;time?:number;fresh?:boolean}) {
@@ -105,16 +107,18 @@ function PlayerRow({player,champions,items,version,side,ultimateIcon,time,now,av
     <div className="lb-stat-column"><FitName className="lb-cs">{String(playerCs(player))}</FitName><FitName className="lb-kda">{playerKda(player,true)}</FitName></div>
   </div>;
 }
+const gameLabel=(state:BroadcastState)=>/^BO1$/i.test(state.match.format)?state.match.format:`${state.match.format} · 第 ${state.match.game} 局`;
 export function PlayerFeed({state,side,layout=gameLayout(state.gameCaptureSize)}:{state:BroadcastState;side:Side;layout?:ReturnType<typeof gameLayout>}) {
-  const feed=resolvedPlayerFeed(state,side);
-  if(feed?.mode==='off')return null;
-  const label=feed.label;
-  return <div style={relativeRect(layout[side],layout.strip)} className={`lb-feed ${side} ${feed?.mode==='camera'?'is-camera':feed?.imageUrl?'is-image':'is-empty'}`} data-feed-index={playerFeedControl(state.overlay).activeIndex} aria-label={`${side==='blue'?'蓝':'红'}方选手画面`}>
-    {feed?.mode==='image'&&feed.imageUrl&&<img src={feed.imageUrl} style={{objectPosition:`${feed.focusX??50}% ${feed.focusY??35}%`}} alt={label||'选手图片'} onError={e=>{e.currentTarget.style.visibility='hidden';e.currentTarget.parentElement?.classList.add('is-empty');}}/>}{label&&<div className="lb-nameplate"><FitName className="hud-centered">{label}</FitName></div>}
+  const feed=resolvedPlayerFeed(state,side),[failedUrl,setFailedUrl]=useState('');
+  const picture=feed.mode==='image'&&feed.imageUrl!==failedUrl?feed.imageUrl:'';
+  return <div style={relativeRect(layout[side],layout.strip)} className={`lb-feed ${side} ${feed.mode==='camera'?'is-camera':picture?'is-image':'is-empty'}`} data-feed-index={playerFeedControl(state.overlay).activeIndex} aria-label={`${side==='blue'?'蓝':'红'}方选手画面`}>
+    {picture&&<img src={picture} style={{objectPosition:`${feed.focusX??50}% ${feed.focusY??35}%`}} alt={feed.label||'选手图片'} onError={()=>setFailedUrl(picture)}/>}
+    {feed.mode!=='camera'&&!picture&&<TeamMark team={getTeam(state,side)}/>}
+    {feed.label&&<div className="lb-nameplate"><FitName className="hud-centered">{feed.label}</FitName></div>}
   </div>;
 }
-export function LiveBottom({state,champions,items,version,layout=gameLayout(state.gameCaptureSize)}:{state:BroadcastState;champions:Champion[];items:ItemAssets;version:string;layout?:ReturnType<typeof gameLayout>}) {
-  const patch=displayPatch(state);
+export function LiveBottom({state,champions,items,version,layout=gameLayout(state.gameCaptureSize,hasPlayerFeeds(state))}:{state:BroadcastState;champions:Champion[];items:ItemAssets;version:string;layout?:ReturnType<typeof gameLayout>}) {
+  const patch=displayPatch(state),feeds=hasPlayerFeeds(state);
   const time=useGameClock(state,true);
   const available=state.connections.live.status==='connected'&&!state.gameClock?.awaitingLiveSample;
   const [now,setNow]=useState(Date.now);
@@ -122,11 +126,14 @@ export function LiveBottom({state,champions,items,version,layout=gameLayout(stat
   const blue=bottomPlayers(state,'blue'),red=bottomPlayers(state,'red');
   const ultimateIcons=useUltimateIcons(version,state.players.map(player=>championFor(champions,player.championId)?.id||player.championId));
   const ultimateFor=(player?:Player)=>{const champion=championFor(champions,player?.championId||'');return champion?ultimateIcons[champion.id]:undefined;};
-  return <div className="live-bottom" aria-label="局内底部转播包装">
-    <div className="lb-patch" style={relativeRect(layout.patch,layout.game)} aria-label={`游戏版本 ${patch}`}><div><strong>游戏版本</strong><span>GAME PATCH</span></div><b><FitName className="hud-centered" textTarget="patchText">{patch}</FitName></b></div>
+  return <div className="live-bottom hud" aria-label="局内底部转播包装">
+    <div className="lb-patch" style={relativeRect(layout.patch,layout.game)} aria-label={patch?`赛事与游戏版本 ${patch}`:'赛事与局号'}>
+      <strong className="lb-event">{state.overlay.bottomTitle?.trim()||state.match.title||'GUANLAN'}</strong>
+      <p>{patch&&<span className="lb-patch-version"><small>PATCH</small><b><FitName textTarget="patchText">{patch}</FitName></b></span>}<em>{gameLabel(state)}</em></p>
+    </div>
     <div className="lb-strip" style={relativeRect(layout.strip,layout.game)}>
-    <PlayerFeed state={state} side="blue" layout={layout}/>
-    {state.overlay.players&&<section className="lb-scoreboard" style={relativeRect(layout.roster,layout.strip)} aria-label="底部十人计分板">
+    {feeds&&<PlayerFeed state={state} side="blue" layout={layout}/>}
+    {state.overlay.players&&<section className={`lb-scoreboard ${layout.wide?'is-wide':'is-compact'}`} style={relativeRect(layout.roster,layout.strip)} aria-label="底部十人计分板">
       <div className="lb-scoreboard-rows">{Array.from({length:5},(_,i)=>{
         const delta=state.overlay.goldDiff?bottomGoldDifference(state.mode,blue[i],red[i]):null;
         return <div className="lb-pair" key={i}>
@@ -138,7 +145,7 @@ export function LiveBottom({state,champions,items,version,layout=gameLayout(stat
         </div>;
       })}</div>
     </section>}
-    <PlayerFeed state={state} side="red" layout={layout}/>
+    {feeds&&<PlayerFeed state={state} side="red" layout={layout}/>}
     </div>
   </div>;
 }

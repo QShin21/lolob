@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { ListChecks, Siren, Zap } from 'lucide-react';
 import '../broadcast-base.css';
 import { applicationLabel, pendingContent, sceneLabel } from '../../shared/presentation';
+import { feedsStillStaged } from '../../shared/player-feeds';
 import type { RemoteCapability } from '../../shared/remote';
 import type { BroadcastState, Champion, ControlSeat, Notice, NoticeKind, Scene, StateContext } from '../../shared/types';
 import { BroadcastCanvas } from '../components/BroadcastCanvas';
@@ -60,7 +61,7 @@ function TakeBar({ ctx }: { ctx: PanelContext }) {
       <button className="button" disabled={!!busy || !ctx.connected} onClick={() => void run('live', () => control({ action: 'return-live' }))}>回到比赛</button>
       <button className="button danger" disabled={!!busy || !ctx.connected} onClick={() => void run('emergency', () => control({ action: 'emergency', reason: '远端导播切到备用画面' }))}>切到备用画面</button>
       <button className="button" disabled={!!busy || !ctx.connected} onClick={() => void run('analysis', () => immediate('analysis-off'))}>关闭节目分析</button>
-      <button className="button" disabled={!!busy || !ctx.connected} onClick={() => void run('feeds', () => immediate('feeds-off'))}>关闭选手画面</button>
+      <button className="button" disabled={!!busy || !ctx.connected} onClick={() => void run('feeds', async () => { await immediate('feeds-off'); if (state.overlay.playerFeedsEnabled) ctx.notify(feedsStillStaged, 'warning'); })}>关闭选手画面</button>
       <button className="button" disabled={!!busy || !ctx.connected} onClick={() => void run('undo', () => immediate('undo'))}>撤回上次切换</button>
     </div>
   </section>;

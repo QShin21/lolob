@@ -18,13 +18,14 @@
   container-type: inline-size;
 }
 [data-game-hud] .neutral-timers {
-  max-width: 14%;
+  max-width: calc((48.4% - .323 * var(--native-width, 100%)) / var(--hud-zoom));
   scale: var(--hud-zoom);
   transform-origin: top left;
   flex-wrap: wrap;
 }
 [data-game-hud="narrow"] .neutral-timers {
   top: 9%;
+  max-width: 24%;
 }
 .cast-canvas .fit-name.hud-centered {
   height: 1.15em;
@@ -61,10 +62,6 @@
 }
 [data-game-hud] .ct-team.red { transform-origin: top right; }
 [data-game-hud="narrow"] .ct-team { top: 18%; }
-.cast-canvas .ba-global-team .fit-name { flex: 0 1 8cqw; min-width: 0; }
-[data-game-hud] .cast-canvas:has(> .ba-global-scoreboard) .neutral-timers {
-  max-width: 11%;
-}
 [data-game-hud] .cast-canvas.cast-scene-live:has(> .broadcast-analysis, > .combat-review-overlay) > .cast-ticker {
   bottom: 0;
 }

@@ -1,6 +1,8 @@
 /* Fixed 1920 x 1080 compositions, scaled by canvas, never by phone viewport. */
 .arena-opener { position:absolute; inset:24% 4% 15%; display:grid; grid-template-columns:30% minmax(0,1fr); gap:4cqw; }
 .arena-start { background:var(--cast-paper); color:var(--cast-ink); padding:2.6cqw; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; }
+.cast-container:not([data-pack-textures~=paper]) .arena-start { color:var(--cast-paper); background:linear-gradient(160deg,color-mix(in srgb,var(--cast-accent) 16%,var(--cast-panel)),var(--cast-panel) 46%,var(--cast-ink)); border-top:.26cqw solid var(--cast-accent); }
+.cast-container:not([data-pack-textures~=paper]) .arena-start > div { border-color:var(--cast-line); }
 .arena-start > span { font-size:1.35cqw; }
 .arena-start > strong { margin:1.3cqw 0 2cqw; line-height:1.05; }
 .arena-countdown-number { font-size:5.2cqw; letter-spacing:-.22cqw; }

@@ -1,11 +1,10 @@
-import { showsPlayerStrip } from '../../shared/player-feeds';
+import { hasPlayerFeeds, showsPlayerStrip } from '../../shared/player-feeds';
 import { gameLayout, relativeRect } from '../../shared/game-layout';
 import { DraftStatisticsOverlay } from './DraftStatistics';
 import { CombatReviewOverlay } from './CombatReview';
 import { FullHeightDraft, ChampionTabs } from './ProgramLayouts';
-import { BroadcastAnalysis, BroadcastEventLayer, GlobalScoreboard, LiveLFrame } from './BroadcastAnalysis';
+import { BroadcastAnalysis, BroadcastEventLayer, LiveLFrame, TopScoreboard } from './BroadcastAnalysis';
 import { NeutralTimers, TeamfightOverlay } from './CombatOverlay';
-import './style-pack-elements.css';
 import { useStylePack, stylePackAppearance } from './useStylePack';
 import { mergeAppearance } from '../../shared/style-appearance';
 import { StyleText, StyleTextProvider } from './StyleText';
@@ -17,7 +16,6 @@ import { GoldRankingOverlay } from './GoldRanking';
 import { PlayerBuild } from './PlayerBuild';
 import { NativeHudLayer } from './ObserverGraphics';
 import { LiveBottom } from './LiveBottom';
-import { LiveTop } from './LiveTop';
 import { useItemCatalog } from './useItemCatalog';
 import { Standby, DraftOverlay, Lineup } from './program/PrematchScenes';
 import { EconomyOverlay, Performance, Schedule, Postgame } from './program/DataScenes';
@@ -45,23 +43,25 @@ export function BroadcastCanvas({state:sourceState,champions,scene,output=false,
  // Only game graphics follow the captured texture. Other scenes and the
  // separate L-frame composition keep the complete programme canvas.
  const gameHud=liveScene&&!(scene==='live'&&state.overlay.lFrame);
- const layout=gameLayout(gameHud?state.gameCaptureSize:undefined);
- const {game,blue,native}=layout;
+ const feeds=hasPlayerFeeds(state);
+ const layout=gameLayout(gameHud?state.gameCaptureSize:undefined,feeds);
+ const {game,roster,native}=layout,tickerLeft=feeds?layout.blue.x:roster.x;
  const canvasStyle={
    '--hud-scale':state.overlay.scale,
    ...(gameHud?{
      ...relativeRect(game),
-     '--hud-side':(blue.x-game.x)/game.width*100+'%',
+     '--hud-side':layout.reserve/game.width*100+'%',
+     '--live-ticker-side':(tickerLeft-game.x)/game.width*100+'%',
      '--hud-zoom':Math.min(1,1920*native/game.width),
      '--panel-side':Math.max(.16,layout.reserve/game.width)*100+'%',
-     '--hud-bottom':blue.height/game.height*100+'%',
+     '--hud-bottom':roster.height/game.height*100+'%',
      '--native-width':Math.min(1.56,1920*native/game.width)*100+'%',
    }:{}),
  } as CSSProperties;
  const overlayScene=['draft','live','teamfight','gold-ranking','economy','ranking','interview'].includes(scene),selected=state.players.some(p=>p.id===state.selectedPlayerId);
  const feed=scene==='draft'||scene==='lineup'?state.connections.lcu:state.connections.live;
  const sourceIssue=!frozenResult&&state.mode==='live'&&['live','teamfight','gold-ranking','draft','lineup','economy','ranking'].includes(scene)&&feed.status!=='connected';
- return <StyleTextProvider value={{state,appearance:mergeAppearance(look.pack.appearance,look.pack.scenes[scene as BuiltinScene].appearance)}}><div className={`broadcast-container cast-container skin-arena ${output?'is-output':''}`} data-game-hud={gameHud?(game.width/game.height<1.55?'narrow':'fit'):undefined} data-style-pack={look.pack.id} data-style-revision={look.pack.revision} data-style-status={look.error?'error':look.loading?'loading':'ready'} data-pack-background={appearance.background} data-pack-textures={appearance.textures} data-pack-elements={appearance.elements} data-pack-body={look.pack.fonts.body} data-pack-display={look.pack.fonts.display} style={appearance.style}><div className={`broadcast-canvas cast-canvas cast-scene-${scene} ${state.overlay.ticker?'has-ticker':''} ${overlayScene&&output?'transparent cast-transparent':''}`} style={canvasStyle}>
+ return <StyleTextProvider value={{state,appearance:mergeAppearance(look.pack.appearance,look.pack.scenes[scene as BuiltinScene].appearance)}}><div className={`broadcast-container cast-container skin-arena ${output?'is-output':''}`} data-game-hud={gameHud?(game.width/game.height<1.55?'narrow':'fit'):undefined} data-style-pack={look.pack.id} data-style-revision={look.pack.revision} data-style-status={look.error?'error':look.loading?'loading':'ready'} data-pack-background={appearance.background} data-pack-textures={appearance.textures} data-pack-elements={appearance.elements} data-hud-trim={look.pack.trim??'rule'} data-pack-body={look.pack.fonts.body} data-pack-display={look.pack.fonts.display} style={appearance.style}><div className={`broadcast-canvas cast-canvas cast-scene-${scene} ${state.overlay.ticker?'has-ticker':''} ${overlayScene&&output?'transparent cast-transparent':''}`} style={canvasStyle}>
  {overlayScene&&!output&&<CapturePreview scene={scene}/>}
  {liveScene&&<NativeHudLayer state={state}/>}
  {liveScene&&telemetryReady&&<NeutralTimers state={state}/>}
@@ -71,7 +71,7 @@ export function BroadcastCanvas({state:sourceState,champions,scene,output=false,
  {scene==='draft'&&(state.overlay.draftLayout==='full-height'?<FullHeightDraft state={state} champions={champions}/>:<DraftOverlay state={state} champions={champions}/>)}
  {scene==='draft'&&<DraftStatisticsOverlay state={state} champions={champions}/>}
  {scene==='lineup'&&<Lineup state={state} champions={champions}/>}
- {liveScene&&telemetryReady&&!state.overlay.lFrame&&state.overlay.scoreboard&&(state.overlay.fullScoreboard?<GlobalScoreboard state={state}/>:<LiveTop state={state}/>)}
+ {liveScene&&telemetryReady&&!state.overlay.lFrame&&state.overlay.scoreboard&&<TopScoreboard state={state}/>}
  {scene==='live'&&telemetryReady&&state.overlay.lFrame&&<LiveLFrame state={state} champions={champions}/>}
  {scene==='live'&&telemetryReady&&state.overlay.championTabs&&!state.overlay.lFrame&&<ChampionTabs state={state} champions={champions} version={version} items={items}/>}
  {scene==='live'&&telemetryReady&&<CombatReviewOverlay state={state} champions={champions}/>}

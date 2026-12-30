@@ -138,7 +138,7 @@ export function applyProduction(s: BroadcastState, raw: unknown, actor = '主机
     case 'immediate': {
       if (!p.program) p.program = captureProgram(s);
       if (c.action === 'live' || c.action === 'analysis-off') returnToGame(s);
-      else if (c.action === 'feeds-off') { p.program.overlay.playerFeedPairs = Array.from({ length: 5 }, () => ({ blue: { mode: 'off', imageUrl: '', cameraDeviceId: '', label: '' }, red: { mode: 'off', imageUrl: '', cameraDeviceId: '', label: '' } })); p.feedHold = true; }
+      else if (c.action === 'feeds-off') { p.program.overlay.playerFeedsEnabled = false; p.feedHold = true; }
       else if (c.action === 'ticker') { p.program.overlay.ticker = !!c.text?.trim(); p.program.overlay.tickerText = str(c.text ?? '', 500); }
       else if (c.action === 'undo') { if (!p.previousProgram) throw new ValidationError('没有可撤回的人工切换'); const previous = p.previousProgram; p.previousProgram = previousProgram(s); p.program = previous.content; p.programDraftHold = previous.draftHold ?? structuredClone(previous.content.draft); p.programRosterHold = structuredClone(previous.rosterHold ?? previous.content.telemetry.players); s.programScene = previous.scene; delete p.playingClipId; }
       else throw new ValidationError('应急操作无效');

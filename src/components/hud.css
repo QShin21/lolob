@@ -1,0 +1,28 @@
+/* Shared base of every in-game graphic. A style pack sets the colours and one
+   `trim`; geometry stays the same, so a change of pack never moves information.
+   Sizes are 1920-wide canvas pixels multiplied by --u. */
+.hud {
+  --u: calc(100cqw / 1920);
+  /* These keys are dark in every pack, including those with light report pages. */
+  --hud-ink: var(--art-c000, #070d18);
+  --hud-raise: var(--art-c242b29, #13213a);
+  --hud-paper: var(--art-cf4f8fa, #f5f1e6);
+  --hud-blue: var(--art-c36c8ff, #3fa9ff);
+  --hud-red: var(--art-cff555b, #ff5560);
+  --hud-accent: var(--art-ce2c58c, #d9b46a);
+  --hud-dim: color-mix(in srgb, var(--hud-paper) 66%, var(--hud-ink));
+  --hud-hair: color-mix(in srgb, var(--hud-paper) 15%, transparent);
+  --hud-gold: #f0cf86;
+  --hud-font: 'IBM Plex Sans Condensed', 'Noto Sans SC Variable', 'Microsoft YaHei', sans-serif;
+  color: var(--hud-paper);
+  font-family: var(--hud-font);
+  font-variant-numeric: tabular-nums;
+}
+.cast-canvas .hud :is(b, strong, em, small, span, time) { font-family: inherit; font-style: normal; }
+.hud .blue { --side: var(--hud-blue); }
+.hud .red { --side: var(--hud-red); }
+
+/* Trim. `rule`: hairline; `chamfer`: cut corners and a slab; `bar`: lit outer edges. */
+.hud { --hud-cut: 0px; --hud-edge: 3; }
+[data-hud-trim=chamfer] .hud { --hud-cut: 18; --hud-edge: 5; }
+[data-hud-trim=bar] .hud { --hud-edge: 2; }

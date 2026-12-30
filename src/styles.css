@@ -1,4 +1,5 @@
 /* Single stylesheet entry for component harnesses and tools: broadcast defaults, then the console system.
    The application itself imports the two parts separately in src/main.tsx to control their order. */
+@import './fonts.css';
 @import './broadcast-base.css';
 @import './ui/index.css';

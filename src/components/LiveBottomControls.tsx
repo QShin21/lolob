@@ -24,7 +24,7 @@ function bottomDraft(overlay: OverlaySettings): BottomDraft {
   return {
     autoPatch: followsGame(overlay),
     patchVersion: followsGame(overlay) ? '' : overlay.patchVersion ?? '',
-    bottomTitle: overlay.bottomTitle ?? '2026 DEMACIA CUP GLOBAL INVITATIONAL',
+    bottomTitle: overlay.bottomTitle ?? '',
     playerFeedPairs: playerFeedPairs(overlay),
   };
 }
@@ -181,21 +181,24 @@ export function LiveBottomControls({ state, champions, send, notify }: StateCont
   }
 
   return <section className="panel live-bottom-controls tpanel">
-    <div className="panel-head tpanel-head"><div className="tpanel-heading"><h2 className="tpanel-title">局内底部包装</h2><p className="muted tpanel-note">五行计分板使用全不透明黑色背景；选手属性区域与小地图保留游戏原生画面。</p></div><span className={`badge gl-tag ${dirty ? 'live-bottom-unsaved' : ''}`} data-tone={dirty ? 'warn' : undefined}>{dirty ? '本地未保存' : '已保存到待播'}</span></div>
+    <div className="panel-head tpanel-head"><div className="tpanel-heading"><h2 className="tpanel-title">局内底部包装</h2><p className="muted tpanel-note">左下角面板会盖住游戏的导播控制面板，画面上始终保留；右下角小地图保留游戏原生画面。</p></div><span className={`badge gl-tag ${dirty ? 'live-bottom-unsaved' : ''}`} data-tone={dirty ? 'warn' : undefined}>{dirty ? '本地未保存' : '已保存到待播'}</span></div>
     <div className="live-bottom-controls-body">
       <div className="live-bottom-text-fields">
-        <p className="muted tpanel-note">五路对位使用五行完整画幅，中央显示经济差；两侧展示选手状态、技能、符文与装备。</p>
+        <p className="muted tpanel-note">五路对位从上到下排列，中央显示对位经济差；选手画面栏关闭时，计分板会占用两侧空出的位置。</p>
+        <label className="field"><span>左下角赛事名称</span>
+          <input maxLength={150} value={draft.bottomTitle} disabled={busy} placeholder="留空时使用比赛标题"
+            onChange={event => setDraft(current => ({ ...current, bottomTitle: event.target.value }))} /></label>
         <div className="field">
           <label htmlFor="bottom-patch">左下角游戏版本</label>
           <input id="bottom-patch" className="tpanel-mono" maxLength={20} value={draft.autoPatch ? detectedPatch(state) : draft.patchVersion}
             disabled={busy} onChange={event => setDraft(current => ({ ...current, autoPatch:false, patchVersion:event.target.value }))}
-            placeholder={draft.autoPatch ? '等待识别游戏版本' : '留空隐藏'} />
+            placeholder={draft.autoPatch ? '等待识别游戏版本' : '留空时只显示赛事名称'} />
           <label><input type="checkbox" checked={draft.autoPatch} disabled={busy} onChange={event => setDraft(current => ({
             ...current, autoPatch:event.target.checked, patchVersion:event.target.checked ? '' : detectedPatch(state)
           }))} /> 自动跟随游戏版本</label>
         </div>
       </div>
-      <PlayerFeedSwitcher {...{state,champions,send,notify}}/>
+      <PlayerFeedSwitcher {...{state,champions,send,notify}} unsaved={dirty}/>
       <section className="live-bottom-materials">
         <div className="live-bottom-camera-heading tpanel-head"><div className="tpanel-heading"><strong className="tpanel-subtitle">两侧选手画面</strong><p className="muted tpanel-note">五组对位各自保存蓝、红双方画面。留空图片时自动使用赛事阵容中的定妆照。</p></div><button type="button" className="button small" disabled={cameraLoading} onClick={() => void refreshCameras()}><RefreshCw size={14} className={cameraLoading ? 'spinning' : ''} />{cameraLoading ? '正在读取…' : '刷新摄像头'}</button></div>
         {(cameraError || cameraDetail) && <p className={`live-bottom-camera-detail ${cameraError ? 'request-error gl-callout' : 'muted tpanel-hint'}`} data-tone={cameraError ? 'error' : undefined} role={cameraError ? 'status' : undefined}>{cameraError || cameraDetail}</p>}
@@ -211,11 +214,11 @@ export function LiveBottomControls({ state, champions, send, notify }: StateCont
             <div className="live-bottom-feed-title"><i /><h3>{sideName[side]} · {playerFeedRoles[editIndex]}</h3></div>
             <div className="live-bottom-feed-layout">
               <div className="live-bottom-feed-preview tpanel-media" aria-label={`${sideName[side]}选手画面预览`}>
-                {feed.mode === 'image' && previewUrl && !imageFailed ? <img src={previewUrl} style={{objectPosition:`${feed.focusX??50}% ${feed.focusY??35}%`}} alt={`${sideName[side]}选手图片`} onError={() => setFailedImages(current => ({ ...current, [`${editIndex}-${side}`]: previewUrl }))} /> : <div className="live-bottom-feed-placeholder">{feed.mode === 'camera' ? <Camera size={22} /> : <Image size={22} />}<span>{feed.mode === 'camera' ? '摄像头画面在 OBS 视频预览中显示' : feed.mode === 'off' ? '选手画面已隐藏' : imageFailed ? '图片加载失败，请重新上传或选择素材' : '选择或上传选手图片'}</span></div>}
+                {feed.mode === 'image' && previewUrl && !imageFailed ? <img src={previewUrl} style={{objectPosition:`${feed.focusX??50}% ${feed.focusY??35}%`}} alt={`${sideName[side]}选手图片`} onError={() => setFailedImages(current => ({ ...current, [`${editIndex}-${side}`]: previewUrl }))} /> : <div className="live-bottom-feed-placeholder">{feed.mode === 'camera' ? <Camera size={22} /> : <Image size={22} />}<span>{feed.mode === 'camera' ? '摄像头画面在 OBS 视频预览中显示' : feed.mode === 'off' ? '当前侧不显示照片或摄像头，节目显示队标占位' : imageFailed ? '图片加载失败，请重新上传或选择素材' : '选择或上传选手图片'}</span></div>}
                 {feed.mode !== 'off' && automatic.label && <div className="live-bottom-feed-nameplate">{automatic.label}</div>}
               </div>
               <div className="live-bottom-feed-fields">
-                <label className="field"><span>展示来源</span><select aria-label={`${sideName[side]}展示来源`} value={feed.mode} disabled={busy} onChange={event => updateFeed(side, { mode: event.target.value as PlayerFeedSettings['mode'] })}><option value="image">自定义图片</option><option value="camera">摄像头源</option><option value="off">隐藏选手画面</option></select></label>
+                <label className="field"><span>展示来源</span><select aria-label={`${sideName[side]}展示来源`} value={feed.mode} disabled={busy} onChange={event => updateFeed(side, { mode: event.target.value as PlayerFeedSettings['mode'] })}><option value="image">自定义图片</option><option value="camera">摄像头源</option><option value="off">仅队标占位（不显示画面）</option></select></label>
                 {feed.mode === 'image' && <><label className="field"><span>图片素材</span><select aria-label={`${sideName[side]}图片素材`} value={feed.imageUrl} disabled={busy} onChange={event => updateFeed(side, { imageUrl: event.target.value })}><option value="">使用阵容定妆照</option>{missingAsset && <option value={feed.imageUrl}>当前已保存图片</option>}{assets.map(asset => <option key={asset.id} value={asset.url}>{asset.name}</option>)}</select></label>{(['focusX','focusY'] as const).map((key,i)=><label className="field" key={key}><span>{i===0?'水平焦点':'垂直焦点'} · {feed[key]??(i===0?50:35)}%</span><input type="range" min="0" max="100" value={feed[key]??(i===0?50:35)} onChange={e=>updateFeed(side,{[key]:Number(e.target.value)})}/></label>)}<div className="live-bottom-upload-row"><label className={`button small live-bottom-upload ${busy ? 'disabled' : ''}`}><Upload size={14} />{pending === side ? '正在上传…' : '上传选手图片'}<input type="file" aria-label={`${sideName[side]}上传选手图片`} accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void uploadImage(side, file); }} /></label><small className="muted live-bottom-upload-note">PNG / JPG / WebP / GIF，最大 8 MB</small></div></>}
                 {feed.mode === 'camera' && <label className="field live-bottom-wide-field"><span>摄像头设备</span><select aria-label={`${sideName[side]}摄像头设备`} value={feed.cameraDeviceId} disabled={busy || cameraLoading} onChange={event => updateFeed(side, { cameraDeviceId: event.target.value })}><option value="">{devices.length ? '请选择摄像头' : '等待摄像头列表'}</option>{missingCamera && <option value={feed.cameraDeviceId}>已保存设备 · 当前未发现</option>}{devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}</select><small className="muted">保存到待播并切入后由 OBS 采集；请在 OBS 视频预览中确认画面。</small></label>}
                 <label className="field live-bottom-wide-field"><span>选手名称</span><input maxLength={80} aria-label={`${sideName[side]}选手名称`} value={feed.label} disabled={busy} onChange={event => updateFeed(side, { label: event.target.value })} placeholder={automatic.label || `${playerFeedRoles[editIndex]}选手名称`} /><small className="muted">留空时使用当前对位选手名称。</small></label>

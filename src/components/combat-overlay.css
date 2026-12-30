@@ -1,19 +1,28 @@
-.neutral-timers{position:absolute;top:.55%;left:.5%;display:flex;align-items:center;gap:.3cqw;z-index:9;pointer-events:none}
-.neutral-objective{display:flex;align-items:center;gap:.35cqw;background:#091311ed;border:1px solid #72817a80;padding:.2cqw;color:#eee;min-height:2.6cqw}
-.neutral-icon{display:grid;place-items:center;width:2.1cqw;height:2.1cqw;background:#251d3c;color:#ac83ef;border:1px solid #8874a375}.neutral-icon svg{width:85%;height:85%}
-.neutral-objective.alive{padding:.12cqw;min-height:2.2cqw}.neutral-objective.alive .neutral-icon{width:1.9cqw;height:1.9cqw}
-.neutral-objective.dragon .neutral-icon{color:#dbc18b;background:#3f3223}.neutral-objective.elder .neutral-icon{color:#72e1db;background:#0d393e}
-.neutral-objective.element-fire .neutral-icon{color:#ec7751}.neutral-objective.element-water .neutral-icon{color:#65bbc9}.neutral-objective.element-air .neutral-icon{color:#d4e4dd}.neutral-objective.element-earth .neutral-icon{color:#d6a675}.neutral-objective.element-hextech .neutral-icon{color:#6eb1f0}.neutral-objective.element-chemtech .neutral-icon{color:#a3ca68}
-.cast-canvas .neutral-objective>b{min-width:3.25cqw;font:800 1.5cqw/1 Arial,sans-serif;text-align:center;font-variant-numeric:tabular-nums}.neutral-objective.unknown{opacity:.6}
+/* Objective timers. The colour names the resource, so packs do not change it. */
+.neutral-timers { position: absolute; z-index: 9; top: 1.3%; left: .75%; display: flex; align-items: center; gap: calc(6 * var(--u)); pointer-events: none; }
+.neutral-objective { --objective: #ad83f2; display: flex; align-items: center; height: calc(42 * var(--u)); box-sizing: border-box; background: var(--hud-ink); border-bottom: calc(3 * var(--u)) solid var(--objective); }
+.neutral-objective.dragon { --objective: #dbc18b; }
+.neutral-objective.elder, .neutral-objective.element-water { --objective: #72e1db; }
+.neutral-objective.element-fire { --objective: #ec7751; }
+.neutral-objective.element-air { --objective: #d4e4dd; }
+.neutral-objective.element-earth { --objective: #d6a675; }
+.neutral-objective.element-hextech { --objective: #6eb1f0; }
+.neutral-objective.element-chemtech { --objective: #a3ca68; }
+.neutral-icon { display: grid; place-items: center; width: calc(42 * var(--u)); height: 100%; color: var(--objective); background: color-mix(in srgb, var(--objective) 20%, transparent); }
+.neutral-icon svg { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.cast-canvas .neutral-objective > b { min-width: calc(70 * var(--u)); text-align: center; font-size: calc(25 * var(--u)); font-weight: 700; line-height: 1; color: var(--hud-paper); }
+.neutral-objective.unknown { opacity: .65; }
+
+/* Teamfight board. */
 .teamfight-overlay{position:absolute;inset:0;z-index:4;pointer-events:none}
-.tf-panel{position:absolute;bottom:0;left:25.83333%;width:48.33333%;padding:.4cqw .3cqw .3cqw;background:linear-gradient(0deg,var(--art-panel,#101c25) 0%,#071018ef 82%,#071018b8);border-bottom:.16cqw solid var(--art-accent,#55b5dd);color:var(--art-paper,#f4f6f9)}
+.tf-panel{position:absolute;bottom:0;left:25.83333%;width:48.33333%;padding:.4cqw .3cqw .3cqw;background:linear-gradient(0deg,var(--hud-ink) 0 88%,transparent);border-bottom:.16cqw solid var(--hud-accent);color:var(--hud-paper)}
 .tf-roster{display:flex;gap:1.2cqw}.tf-team{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5cqw;flex:1;min-width:0}.tf-player{min-width:0;display:flex;flex-direction:column;align-items:center;gap:.18cqw}
-.tf-ultimate{width:2.3cqw;height:2.3cqw;border:1px solid #ddd;border-radius:50%;overflow:hidden;background:#071018}.tf-ultimate .lb-icon{border-radius:50%}
+.tf-ultimate{width:2.3cqw;height:2.3cqw;border:1px solid var(--hud-hair);border-radius:50%;overflow:hidden;background:var(--hud-raise)}.tf-ultimate .lb-icon{border-radius:50%}
 .tf-spells{display:flex;width:2.8cqw;height:1.3cqw;gap:.2cqw}.tf-spells .lb-icon{width:1.3cqw}
-.tf-portrait{position:relative;width:3.15cqw;height:3.15cqw;border:1px solid #778a9d;background:#071018}.tf-portrait>img{width:100%;height:100%;object-fit:cover}.tf-player.is-dead .tf-portrait>img{filter:grayscale(1);opacity:.6}
+.tf-portrait{position:relative;width:3.15cqw;height:3.15cqw;border:1px solid var(--hud-hair);background:var(--hud-raise)}.tf-portrait>img{width:100%;height:100%;object-fit:cover}.tf-player.is-dead .tf-portrait>img{filter:grayscale(1);opacity:.6}
 .tf-portrait.has-baron{border:2px solid #bd60f0}.tf-portrait.has-elder{box-shadow:0 0 0 2px #e0e5ed}
-.cast-canvas .tf-level{position:absolute;left:0;bottom:0;background:#071018d9;padding:.08cqw .13cqw;color:white;font:700 .72cqw/1 Arial}.cast-canvas .tf-respawn{position:absolute;inset:0;display:grid;place-items:center;color:white;text-shadow:1px 2px #000;font:800 1.4cqw/1 Arial}
+.cast-canvas .tf-level{position:absolute;left:0;bottom:0;background:#071018d9;padding:.08cqw .13cqw;color:white;font-size:.72cqw;font-weight:700;line-height:1}.cast-canvas .tf-respawn{position:absolute;inset:0;display:grid;place-items:center;color:white;text-shadow:1px 2px #000;font-size:1.4cqw;font-weight:700;line-height:1}
 .tf-vitals{width:3.15cqw;display:grid;grid-template-rows:.14cqw .24cqw .18cqw;gap:.09cqw}.tf-vitals .lb-meter{width:100%;height:100%}
-.tf-damage{margin-top:.22cqw;width:100%;height:2.4cqw;display:grid;place-items:center;border:1px solid var(--art-line,#718699);background:var(--art-panel,#101c25);overflow:hidden}.cast-canvas .tf-damage>b{font:800 1.05cqw/1 Arial,sans-serif;letter-spacing:-.025cqw;color:var(--art-paper,#f4f6f9);font-variant-numeric:tabular-nums}.tf-damage[data-available=false]{opacity:.55}
-.tf-team.blue .tf-damage{border-bottom:2px solid var(--art-blue,#51c9ef)}.tf-team.red .tf-damage{border-bottom:2px solid var(--art-red,#ed797b)}
+.tf-damage{margin-top:.22cqw;width:100%;height:2.4cqw;display:grid;place-items:center;border:1px solid var(--hud-hair);background:var(--hud-raise);overflow:hidden}.cast-canvas .tf-damage>b{font-size:1.05cqw;font-weight:700;line-height:1;letter-spacing:-.025cqw;color:var(--hud-paper);font-variant-numeric:tabular-nums}.tf-damage[data-available=false]{opacity:.55}
+.tf-team.blue .tf-damage{border-bottom:2px solid var(--hud-blue)}.tf-team.red .tf-damage{border-bottom:2px solid var(--hud-red)}
 .cast-scene-teamfight>.cast-ticker{bottom:12cqw;left:25.83333%;width:48.33333%}.cast-scene-teamfight>.cast-source-status{bottom:auto;top:12%}.cast-scene-teamfight>.cast-sponsor{display:none}

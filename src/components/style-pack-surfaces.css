@@ -8,7 +8,7 @@
 .broadcast-container.cast-container[data-style-pack][data-pack-textures~=scoreboard] .lb-scoreboard{background-image:var(--pack-scoreboard);background-size:100% 100%}
 .broadcast-container.cast-container[data-style-pack][data-pack-textures~=rowBlue] .lb-player-row.blue{background-image:var(--pack-rowBlue);background-size:100% 100%}
 .broadcast-container.cast-container[data-style-pack][data-pack-textures~=rowRed] .lb-player-row.red{background-image:var(--pack-rowRed);background-size:100% 100%}
-.broadcast-container.cast-container[data-style-pack][data-pack-textures~=nameplate] :is(.lb-nameplate,.cast-interview-name,.lt-native-team){background-image:var(--pack-nameplate);background-size:100% 100%}
+.broadcast-container.cast-container[data-style-pack][data-pack-textures~=nameplate] :is(.lb-nameplate,.cast-interview-name){background-image:var(--pack-nameplate);background-size:100% 100%}
 .broadcast-container.cast-container[data-style-pack][data-pack-textures~=ticker] .cast-ticker{background-image:var(--pack-ticker);background-size:100% 100%}
 .broadcast-container.cast-container[data-style-pack][data-pack-textures~=paper] .arena-start{background-image:var(--pack-paper);background-size:100% 100%}
 .broadcast-container.cast-container[data-style-pack][data-pack-textures~=draftCenter] .cast-draft-center{background-image:var(--pack-draftCenter);background-size:100% 100%}

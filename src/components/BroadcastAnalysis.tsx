@@ -1,6 +1,6 @@
 import { StyleText } from './StyleText';
 import { SkinDisplay } from './SkinDisplay';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BroadcastState, Champion, GameEvent, Side } from '../../shared/types';
 import { analysisLabels, analysisModes, analysisRows, bestPartners, announcementEvent, inhibitorTimers, killFeedEvents, liveAnalysisReady, teamfightTimeline, type BroadcastAnalysisMode } from '../../shared/broadcast-analysis';
 import { rankingGold } from '../../shared/gold-ranking';
@@ -8,10 +8,14 @@ import { powerPlayRows } from '../../shared/power-play';
 import { championFor, getTeam, time } from '../lib';
 import { useGameClock } from './GameTime';
 import { FitName } from './FitName';
+import { LiveTop, seriesWinsNeeded } from './LiveTop';
+import { TeamMark } from './program/ProgramPrimitives';
+import './hud.css';
 import './broadcast-analysis.css';
 import './task-panels.css';
 import './broadcast-analysis-controls.css';
 
+const topBarLostMs = 3000, topBarBackMs = 5000;
 function useNow() {
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 250); return () => clearInterval(timer); }, []);
@@ -80,15 +84,56 @@ export function BroadcastEventLayer({ state, champions: _champions, killFeed = f
     {!!timers.length && <aside className="ba-inhibitors" aria-label="水晶复活倒计时">{timers.map(t => <div className={t.side} key={t.key}><span><StyleText target="inhibitorLabel" context={{player:undefined,team:getTeam(state,t.side),lane:{top:'上路',mid:'中路',bottom:'下路'}[t.lane],timer:time(t.remaining)}}>{getTeam(state, t.side)?.tag} · {{ top: '上路', mid: '中路', bottom: '下路' }[t.lane]}水晶</StyleText></span><b><StyleText target="inhibitorTime" context={{player:undefined,team:getTeam(state,t.side),lane:{top:'上路',mid:'中路',bottom:'下路'}[t.lane],timer:time(t.remaining)}}>{time(t.remaining)}</StyleText></b></div>)}</aside>}
   </>;
 }
+const objectiveIcons = {
+  barons: ['男爵', 'M12 1l2.6 4.4L20 2l-1.4 7L22 13l-5 1.2L15.500 22 12 18.500 8.500 22 7 14.200 2 13l3.400-4L4 2l5.400 3.400zM12 7l-1.500 2.200L12 11.400l1.500-2.200zM8 10.500l.6 2.300 2-.6zM16 10.500l-.6 2.300-2-.6z'],
+  dragons: ['小龙', 'M12 4l1.300 3.200C15.500 4.500 18.500 3 23 3c-1.600 2.600-2 5-1.600 8-2-.9-3.700-.7-4.700.8-.9 3.400-2.200 6-4.700 9.200-2.500-3.200-3.800-5.800-4.700-9.200-1-1.500-2.700-1.700-4.700-.8C3 8 2.600 5.600 1 3c4.500 0 7.500 1.500 9.700 4.200z'],
+  voidgrubs: ['巢虫', 'M12 3c4 0 7 3 7 7 0 3-2 4-2 6l-2 4-1-4h-4l-1 4-2-4c0-2-2-3-2-6 0-4 3-7 7-7zM9 10a1.4 1.4 0 1 0 .1 0zM15 10a1.4 1.4 0 1 0 .1 0z'],
+  towers: ['防御塔', 'M7 2h2v2h2V2h2v2h2V2h2v6l-2 2v8l2 4H7l2-4v-8L7 8z'],
+} as const;
+function teamTotals(state: BroadcastState, side: Side, now: number) {
+  const ready = liveAnalysisReady(state, now), roster = state.players.filter(p => p.team === side), stats = state.stats[side];
+  const values = roster.map(p => rankingGold(state, p, now)), full = ready && roster.length === 5;
+  return {
+    gold: full && values.every(v => v !== null) ? values.reduce<number>((sum, v) => sum + v!, 0) : null,
+    kills: full && roster.every(p => p.statsAvailable !== false) ? roster.reduce((sum, p) => sum + p.kills, 0) : null,
+    objectives: ready && stats.objectivesAvailable === true && (!stats.objectivesExpiresAt || Date.parse(stats.objectivesExpiresAt) > now),
+  };
+}
 export function GlobalScoreboard({ state }: { state: BroadcastState }) {
-  const now = useNow(), gameTime = useGameClock(state), ready = liveAnalysisReady(state, now);
-  const powerPlays = powerPlayRows(state, now);
-  return <section className="ba-global-scoreboard" aria-label="完整顶部计分板">{(['blue', 'red'] as Side[]).map(side => {
-    const roster = state.players.filter(p => p.team === side), values = roster.map(p => rankingGold(state, p, now));
-    const gold = ready && roster.length === 5 && values.every(v => v !== null) ? values.reduce<number>((sum, v) => sum + v!, 0) : null;
-    const stats = state.stats[side], objectives = ready && stats.objectivesAvailable === true && (!stats.objectivesExpiresAt || Date.parse(stats.objectivesExpiresAt) > now);
-    return <div className={`ba-global-team ${side}`} key={side}><FitName className="hud-centered">{getTeam(state, side)?.tag ?? side}</FitName><span>胜 {state.match[`${side}Score`]}</span><b>{ready && roster.length === 5 && roster.every(p => p.statsAvailable !== false) ? roster.reduce((sum, p) => sum + p.kills, 0) : '—'}</b><span>经济 <em>{gold === null ? '—' : `${(gold / 1000).toFixed(1)}k`}</em></span><span>塔 {objectives ? stats.towers : '—'}</span><span>龙 {objectives ? stats.dragons : '—'}</span></div>;
-  })}<time>{time(gameTime)}</time>{powerPlays.length > 0 && <div className="ba-power-plays" aria-label="资源增益经济收益">{powerPlays.map(row => <div className={row.side} key={row.id} title={row.reason || `收益 = 本队金币增长 − 对方金币增长；起点采样 ${time(row.baseline!.time)}`}><strong>{getTeam(state,row.side)?.tag} · {row.kind === 'baron' ? '男爵' : '远古龙'} POWER PLAY</strong><b>{row.value === null ? '—' : `${row.value >= 0 ? '+' : '−'}${Math.round(Math.abs(row.value)).toLocaleString('en-US')}`}</b><span>{row.value === null ? '采样不完整' : '净经济收益'}{row.expiresAt ? ` · ${time(Math.max(0,row.expiresAt-gameTime))}` : ''}</span></div>)}</div>}</section>;
+  const now = useNow(), gameTime = useGameClock(state);
+  const powerPlays = powerPlayRows(state, now), wins = seriesWinsNeeded(state.match.format);
+  const totals = { blue: teamTotals(state, 'blue', now), red: teamTotals(state, 'red', now) };
+  // A short gap keeps the last reading; the bar steps aside once the gap lasts.
+  const last = useRef({ blue: totals.blue, red: totals.red });
+  for (const side of ['blue', 'red'] as Side[]) {
+    totals[side].gold ??= last.current[side].gold; totals[side].kills ??= last.current[side].kills;
+  }
+  last.current = totals;
+  const lead = totals.blue.gold === null || totals.red.gold === null ? null : totals.blue.gold - totals.red.gold;
+  return <section className="ba-global-scoreboard hud" aria-label="完整顶部计分板">{(['blue', 'red'] as Side[]).map(side => {
+    const team = getTeam(state, side), { gold, kills, objectives } = totals[side], score = state.match[`${side}Score`];
+    return <div className={`ba-global-team ${side}`} key={side}>
+      {team?.logo && <TeamMark team={team}/>}
+      <FitName className="hud-centered">{team?.tag ?? side}</FitName>
+      <span className="ba-global-series" aria-label={`系列赛 ${score} 胜`}>{Array.from({ length: wins }, (_, i) => <i key={i} className={i < score ? 'won' : ''}/>)}</span>
+      <div className="ba-global-objectives">{(Object.keys(objectiveIcons) as Array<keyof typeof objectiveIcons>).map(key => {
+        const value = objectives ? state.stats[side][key] : undefined;
+        return <span key={key} title={objectiveIcons[key][0]} aria-label={`${objectiveIcons[key][0]} ${value ?? '未提供'}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={objectiveIcons[key][1]} fill="currentColor" fillRule="evenodd"/></svg>{value ?? '—'}</span>;
+      })}</div>
+      <em>{gold === null ? '—' : `${(gold / 1000).toFixed(1)}K`}</em>
+      <b>{kills ?? '—'}</b>
+    </div>;
+  })}<div className="ba-global-center">{state.overlay.goldDiff !== false ? <><small aria-hidden="true">经济差</small><span className={lead ? lead > 0 ? 'blue' : 'red' : ''} aria-label="经济差">{lead === null ? '—' : Math.abs(lead) < 50 ? '持平' : lead > 0 ? `◀ +${(lead / 1000).toFixed(1)}K` : `+${(-lead / 1000).toFixed(1)}K ▶`}</span></> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h4l9 9 2-2 2 2-3 3 4 4-2 2-4-4-3 3-2-2 2-2-9-9z" fill="currentColor"/></svg>}</div>{powerPlays.length > 0 && <div className="ba-power-plays" aria-label="资源增益经济收益">{powerPlays.map(row => <div className={row.side} key={row.id} title={row.reason || `收益 = 本队金币增长 − 对方金币增长；起点采样 ${time(row.baseline!.time)}`}><strong>{getTeam(state,row.side)?.tag} · {row.kind === 'baron' ? '男爵' : '远古龙'} POWER PLAY</strong><b>{row.value === null ? '—' : `${row.value >= 0 ? '+' : '−'}${Math.round(Math.abs(row.value)).toLocaleString('en-US')}`}</b><span>{row.value === null ? '采样不完整' : '净经济收益'}{row.expiresAt ? ` · ${time(Math.max(0,row.expiresAt-gameTime))}` : ''}</span></div>)}</div>}</section>;
+}
+export const topScoreboardReady = (state: BroadcastState, now = Date.now()) => (['blue', 'red'] as Side[])
+  .every(side => { const { gold, kills } = teamTotals(state, side, now); return gold !== null && kills !== null; });
+/** The complete bar covers the native one, so it needs both kill and gold totals.
+ * It gives way after three seconds without them and returns after five steady seconds. */
+export function TopScoreboard({ state }: { state: BroadcastState }) {
+  const usable = topScoreboardReady(state, useNow());
+  const [shown, setShown] = useState(usable);
+  useEffect(() => { if (usable === shown) return; const timer = setTimeout(() => setShown(usable), usable ? topBarBackMs : topBarLostMs); return () => clearTimeout(timer); }, [usable, shown]);
+  return state.overlay.fullScoreboard !== false && shown ? <GlobalScoreboard state={state}/> : <LiveTop state={state}/>;
 }
 export function LiveLFrame({ state, champions }: { state: BroadcastState; champions: Champion[] }) {
   const now = useNow(), gameTime = useGameClock(state), ready = liveAnalysisReady(state, now);

@@ -10,6 +10,7 @@ import { championFor } from '../lib';
 import { useGameClock } from './GameTime';
 import { useUltimateIcons } from './useUltimateIcons';
 import { Icon, Meter } from './LiveBottom';
+import './hud.css';
 import './combat-overlay.css';
 
 const labels:Record<NeutralKind,string>={grubs:'虚空巢虫',herald:'峡谷先锋',baron:'纳什男爵',dragon:'元素亚龙',elder:'远古巨龙'};
@@ -23,7 +24,7 @@ export function NeutralTimers({state}:{state:BroadcastState}){
  const time=useGameClock(state,true),now=useWallClock(),sample=state.neutralObjectives;
  const fresh=sample&&telemetryFresh({...sample,source:'api'},time,now)&&state.connections.live.status==='connected'&&!state.gameClock?.awaitingLiveSample;
  const objectives=sample?.objectives??[{kind:'baron' as const,state:'unknown' as const},{kind:'dragon' as const,state:'unknown' as const}];
- return <section className="neutral-timers" aria-label="中立资源状态与倒计时">{objectives.map(o=>{
+ return <section className="neutral-timers hud" aria-label="中立资源状态与倒计时">{objectives.map(o=>{
    const remaining=fresh&&o.dueAt!==undefined?Math.max(0,Math.ceil(o.dueAt-time)):undefined;
    const status=!fresh||o.state==='unknown'?'unknown':remaining!==undefined&&remaining>0?'countdown':'alive';
    const label=o.kind==='dragon'&&o.element?`${elements[o.element]??''}亚龙`:labels[o.kind];
@@ -54,7 +55,7 @@ export function TeamfightOverlay({state,champions,version}:{state:BroadcastState
    <div className="tf-damage" aria-label={`${player?.name??'选手'} 本段对英雄伤害`} data-available={damage!==undefined}><b>{damage===undefined?'—':damage.toLocaleString('en-US')}</b></div>
   </article>;
  };
- return <div className="teamfight-overlay">
+ return <div className="teamfight-overlay hud">
   <section className="tf-panel" aria-label="团战十人状态与本段伤害">
    <div className="tf-roster">{(['blue','red'] as const).map(side=><div className={`tf-team ${side}`} key={side}>{Array.from({length:5},(_,i)=>render(bottomPlayers(state,side)[side==='blue'?4-i:i],i))}</div>)}</div>
   </section>

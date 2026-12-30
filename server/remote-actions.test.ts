@@ -44,7 +44,7 @@ test('permission matrix covers every action, production op and OBS control', () 
   }
 });
 test('field restrictions apply even with every capability', () => {
-  for (const key of 'preset scoreboard players objectives goldDiff bottomTitle scheduleView interview postgamePage analysisMode draftLayout championTabs lFrame killFeed inhibitorTimers fullScoreboard countdownEnd accent scale'.split(' ')) check(action('set-overlay',{patch:{[key]:1}}),'preview');
+  for (const key of 'preset scoreboard players objectives goldDiff bottomTitle scheduleView interview postgamePage analysisMode draftLayout championTabs lFrame killFeed inhibitorTimers fullScoreboard playerFeedsEnabled countdownEnd accent scale'.split(' ')) check(action('set-overlay',{patch:{[key]:1}}),'preview');
   for (const key of ['ticker','tickerText']) check(action('set-overlay',{patch:{[key]:1}}),'ticker','preview');
   for (const key of ['title','subtitle','blueScore','redScore']) check(action('set-match',{patch:{[key]:1}}),'match');
   for (const key of ['monitor','syncOffset','device']) check(control('audio',{name:'a',muted:true,[key]:1}));

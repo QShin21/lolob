@@ -1,8 +1,50 @@
-.lt-native-extension{position:absolute;inset:0;z-index:3;pointer-events:none;background:transparent}
-/* Native 16:9 spectator bar spans x=19.8..80.2%; reserve its empty end caps. */
-.lt-native-team{position:absolute;top:.45%;left:20.5%;width:3.8%;height:4.65%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3cqw;overflow:hidden;color:var(--art-cf4f8fa, #f4f8fa);text-shadow:0 1px 3px var(--art-c000, #000)}
-.lt-native-team.red{left:auto;right:20.5%}
-.cast-canvas .lt-native-team strong{max-width:100%;font:800 1.15cqw/1.15 'Bahnschrift','Microsoft YaHei',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lt-native-team>span{display:flex;justify-content:center;gap:.18cqw}
-.lt-native-team i{width:.38cqw;height:.38cqw;border:1px solid var(--art-cc5d3d6, #c5d3d6);background:transparent;box-sizing:border-box}
-.lt-native-team.blue .won{background:var(--art-c36c8ff, #36c8ff);border-color:var(--art-c36c8ff, #36c8ff)}.lt-native-team.red .won{background:var(--art-cff555b, #ff555b);border-color:var(--art-cff555b, #ff555b)}
+/* Complete top bar. It covers the native one, whose ends sit at 19.8% and 80.2%. */
+.ba-global-scoreboard { position: absolute; z-index: 5; top: 0; left: 50%; translate: -50% 0; width: var(--native-width, 100%); height: 0; container-type: inline-size; pointer-events: none; }
+.ba-global-team { position: absolute; top: 0; right: 50%; display: flex; align-items: center; box-sizing: border-box; width: calc(620 * var(--u)); height: calc(62 * var(--u)); padding: 0 calc(98 * var(--u)) 0 calc(24 * var(--u));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--side) 24%, var(--hud-ink)), var(--hud-ink) 52%); }
+.ba-global-team.red { left: 50%; right: auto; flex-direction: row-reverse; padding: 0 calc(24 * var(--u)) 0 calc(98 * var(--u)); background: linear-gradient(270deg, color-mix(in srgb, var(--side) 24%, var(--hud-ink)), var(--hud-ink) 52%); }
+.ba-global-team::after { content: ''; position: absolute; inset: auto 0 0; height: calc(3 * var(--u)); background: linear-gradient(90deg, var(--side), var(--hud-accent)); }
+.ba-global-team.red::after { background: linear-gradient(270deg, var(--side), var(--hud-accent)); }
+.cast-canvas .ba-global-team > .fit-name { flex: none; width: calc(112 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 700; color: var(--hud-paper); }
+.ba-global-team > .cast-team-mark { flex: none; width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.ba-global-team > .cast-team-mark img { width: 100%; height: 100%; object-fit: contain; }
+.ba-global-series { display: flex; flex-direction: column; gap: calc(4 * var(--u)); margin: 0 calc(11 * var(--u)); }
+.ba-global-series i { width: calc(17 * var(--u)); height: calc(7 * var(--u)); background: color-mix(in srgb, var(--hud-paper) 22%, transparent); }
+.ba-global-series i.won { background: var(--side); }
+.ba-global-objectives { flex: 1; display: flex; align-items: center; justify-content: space-around; }
+.ba-global-team.red .ba-global-objectives { flex-direction: row-reverse; }
+.ba-global-objectives > span { display: flex; align-items: center; gap: calc(4 * var(--u)); font-size: calc(21 * var(--u)); font-weight: 600; line-height: 1; }
+.ba-global-objectives svg { width: calc(21 * var(--u)); height: calc(21 * var(--u)); color: var(--hud-dim); }
+.cast-canvas .ba-global-team > em { flex: none; width: calc(78 * var(--u)); text-align: center; font-size: calc(23 * var(--u)); font-weight: 600; line-height: 1; color: var(--hud-gold); }
+.cast-canvas .ba-global-team > b { flex: none; width: calc(62 * var(--u)); text-align: center; font-size: calc(42 * var(--u)); font-weight: 700; line-height: 1; color: var(--hud-paper); }
+/* The native frame ends 74 px down, 178 px wide and 3 px right of centre; the game prints its own clock right below, which stays visible. */
+.ba-global-center { position: absolute; top: 0; left: 50%; translate: calc(-50% + 3 * var(--u)) 0; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; width: calc(178 * var(--u)); height: calc(75 * var(--u)); gap: calc(6 * var(--u));
+  background: linear-gradient(var(--hud-raise), var(--hud-ink)); border-bottom: calc(3 * var(--u)) solid var(--hud-accent); }
+.cast-canvas .ba-global-center > small { font-size: calc(16 * var(--u)); font-weight: 600; line-height: 1; color: var(--hud-dim); }
+.cast-canvas .ba-global-center > span { font-size: calc(30 * var(--u)); font-weight: 700; line-height: 1; white-space: nowrap; color: var(--side, var(--hud-dim)); }
+.ba-global-center > svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); color: var(--hud-gold); }
+
+.ba-power-plays { position: absolute; top: calc(68 * var(--u)); left: 50%; translate: -50% 0; display: flex; justify-content: space-between; width: calc(1240 * var(--u)); }
+.ba-power-plays > div { display: flex; align-items: center; gap: calc(12 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(14 * var(--u)); background: var(--hud-ink); border-bottom: calc(2 * var(--u)) solid var(--side); }
+.ba-power-plays > .red { margin-left: auto; }
+.cast-canvas .ba-power-plays strong { font-size: calc(15 * var(--u)); font-weight: 600; line-height: 1; color: var(--hud-dim); }
+.cast-canvas .ba-power-plays b { font-size: calc(21 * var(--u)); font-weight: 700; line-height: 1; color: var(--hud-gold); }
+.ba-power-plays span { font-size: calc(14 * var(--u)); line-height: 1; color: var(--hud-dim); }
+
+[data-hud-trim=chamfer] .ba-global-team { clip-path: polygon(0 0, 100% 0, 100% 100%, calc(30 * var(--u)) 100%); }
+[data-hud-trim=chamfer] .ba-global-team.red { clip-path: polygon(0 0, 100% 0, calc(100% - 30 * var(--u)) 100%, 0 100%); }
+[data-hud-trim=chamfer] .ba-global-center { border: 0; background: linear-gradient(var(--hud-accent), var(--hud-accent)) bottom / 100% calc(4 * var(--u)) no-repeat, linear-gradient(var(--hud-raise), var(--hud-ink)); }
+[data-hud-trim=chamfer] .ba-global-series i { transform: skewX(-24deg); }
+[data-hud-trim=chamfer] .ba-global-team > .fit-name { margin-left: calc(10 * var(--u)); }
+[data-hud-trim=chamfer] .ba-global-team.red > .fit-name { margin: 0 calc(10 * var(--u)) 0 0; }
+[data-hud-trim=bar] .ba-global-team::before { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(6 * var(--u)); background: var(--side); }
+[data-hud-trim=bar] .ba-global-team.red::before { inset: 0 0 0 auto; }
+
+/* Fallback: only the empty ends of the native bar are used. */
+.lt-native-extension { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.lt-native-team { position: absolute; top: .45%; left: 20.5%; width: 3.8%; height: 4.65%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(6 * var(--u)); overflow: hidden; text-shadow: 0 1px 3px #000; }
+.lt-native-team.red { left: auto; right: 20.5%; }
+.cast-canvas .lt-native-team strong { max-width: 100%; font-size: calc(23 * var(--u)); font-weight: 700; color: var(--hud-paper); }
+.lt-native-team > span { display: flex; justify-content: center; gap: calc(4 * var(--u)); }
+.lt-native-team i { width: calc(9 * var(--u)); height: calc(6 * var(--u)); background: color-mix(in srgb, var(--hud-paper) 30%, transparent); }
+.lt-native-team .won { background: var(--side); }

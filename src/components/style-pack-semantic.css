@@ -473,3 +473,37 @@
 .pr-champion-text{font-size:.7cqw;color:inherit;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .ag-hero .ag-fearless-champion{top:100%;bottom:auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag-hero .ag-fearless-lane{color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pr-card>.pr-champion-text{position:absolute;left:4%;top:30%;width:92%;text-align:left;z-index:1;color:#fff}.pr-card.red>.pr-champion-text{text-align:right}.ag-hero:has(>.ag-fearless-champion:not(:empty)){overflow:visible}
+
+/* The body and display font rules reach every descendant, so an element font has to as well. */
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupName-font"] .cast-canvas .rl-info > .fit-name *{font-family:var(--element-lineupName-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupCardBlue-font"] .cast-canvas .rl-card.blue *{font-family:var(--element-lineupCardBlue-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupCardRed-font"] .cast-canvas .rl-card.red *{font-family:var(--element-lineupCardRed-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupTeam-font"] .cast-canvas .rl-tag *{font-family:var(--element-lineupTeam-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupScoreBlue-font"] .cast-canvas .rl-score.blue *{font-family:var(--element-lineupScoreBlue-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupScoreRed-font"] .cast-canvas .rl-score.red *{font-family:var(--element-lineupScoreRed-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupGame-font"] .cast-canvas .rl-game *{font-family:var(--element-lineupGame-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupCaption-font"] .cast-canvas .rl-caption *{font-family:var(--element-lineupCaption-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="lineupFooter-font"] .cast-canvas .rune-lineup footer *{font-family:var(--element-lineupFooter-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="draftName-font"] .cast-canvas .cast-draft-player *{font-family:var(--element-draftName-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="draftTeam-font"] .cast-canvas .arena-draft-center-team *{font-family:var(--element-draftTeam-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="draftTimer-font"] .cast-canvas .cast-draft-timer *{font-family:var(--element-draftTimer-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="liveName-font"] .cast-canvas .lb-player-name *{font-family:var(--element-liveName-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="liveNameplate-font"] .cast-canvas .lb-nameplate *{font-family:var(--element-liveNameplate-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="liveScoreboard-font"] .cast-canvas .lb-scoreboard *{font-family:var(--element-liveScoreboard-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportName-font"] .cast-canvas .pr-card > .fit-name *{font-family:var(--element-reportName-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportKda-font"] .cast-canvas .pr-kda *{font-family:var(--element-reportKda-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportHeadingBlue-font"] .cast-canvas .pr-table-heading:not(.red) *{font-family:var(--element-reportHeadingBlue-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportHeadingRed-font"] .cast-canvas .pr-table-heading.red *{font-family:var(--element-reportHeadingRed-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportTeam-font"] .cast-canvas .pr-header > strong *{font-family:var(--element-reportTeam-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportGame-font"] .cast-canvas .pr-header small *{font-family:var(--element-reportGame-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportCaption-font"] .cast-canvas .pr-caption *{font-family:var(--element-reportCaption-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportMetric-font"] .cast-canvas .pr-metrics *{font-family:var(--element-reportMetric-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="reportGoldLabel-font"] .cast-canvas .pr-gold-label *{font-family:var(--element-reportGoldLabel-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="scheduleTeam-font"] .cast-canvas .arena-schedule-team *{font-family:var(--element-scheduleTeam-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="scheduleScore-font"] .cast-canvas .arena-schedule-score *{font-family:var(--element-scheduleScore-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="scheduleTime-font"] .cast-canvas .arena-schedule-time *{font-family:var(--element-scheduleTime-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="countdownNumber-font"] .cast-canvas .arena-countdown-number *{font-family:var(--element-countdownNumber-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="countdownMessage-font"] .cast-canvas .arena-countdown-message *{font-family:var(--element-countdownMessage-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="interviewName-font"] .cast-canvas .cast-interview-name *{font-family:var(--element-interviewName-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="ticker-font"] .cast-canvas .cast-ticker *{font-family:var(--element-ticker-font)}
+.broadcast-container.cast-container[data-style-pack][data-pack-elements~="analysisHeading-font"] .cast-canvas .arena-analysis-heading *{font-family:var(--element-analysisHeading-font)}

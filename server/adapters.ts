@@ -30,7 +30,7 @@ import type { TransitionConfig } from '../shared/broadcast-transitions';
 import { ObsEngine, engineScene, enginePreviewScene, type ObsEngineOptions } from './obs-engine';
 import { LocalApiError, diagnoseReplay, enableReplayApi, currentGameProcess, findReplayConfig, validPlayback, type ReplayDiagnostics } from './replay';
 import { EconomyBridge } from './economy';
-import { activePlayerFeedPair, playerFeedPairs, playerFeedControl, resolvedPlayerFeed, showsPlayerStrip } from '../shared/player-feeds';
+import { activePlayerFeedPair, playerFeedPairs, playerFeedControl, resolvedPlayerFeed, showsPlayerFeeds } from '../shared/player-feeds';
 import { normalizePlayerDetails } from './player-details';
 import { absorbTerminalGameSample, acceptNextGameSample, explicitWinner, finalizeGame, lcuWinner, matchingTerminalGameSample, sourceGameId } from './game-results';
 import { currentGameResult } from '../shared/game-results';
@@ -330,8 +330,8 @@ export class Adapters {
     const program=programState(state);
     const live=state.programScene==='live'&&!state.production?.playingClipId, preview=state.previewScene==='live';
     const programLFrame=live&&program.overlay.lFrame===true, previewLFrame=preview&&state.overlay.lFrame===true;
-    const programVisible=live&&showsPlayerStrip(program.overlay)&&!program.gameClock?.awaitingLiveSample;
-    const previewVisible=preview&&showsPlayerStrip(state.overlay)&&!state.gameClock?.awaitingLiveSample;
+    const programVisible=live&&showsPlayerFeeds(program.overlay)&&!program.gameClock?.awaitingLiveSample;
+    const previewVisible=preview&&showsPlayerFeeds(state.overlay)&&!state.gameClock?.awaitingLiveSample;
     const activeFeeds=activePlayerFeedPair(program.overlay),previewFeeds=activePlayerFeedPair(state.overlay);
     const signature=JSON.stringify({gameCaptureSize:state.gameCaptureSize,feeds:(['blue','red']as const).map(side=>({side,mode:activeFeeds[side].mode,device:activeFeeds[side].cameraDeviceId})),previewFeeds,program:programVisible,preview:previewVisible,programLFrame,previewLFrame});
     if(signature===this.playerFeedsSignature)return {applied:true};
@@ -396,7 +396,7 @@ export class Adapters {
   private lastCameraHealthAt=0;
   async productionStatus(){
     const view=programState(this.get()), feeds=activePlayerFeedPair(view.overlay);
-    if(this.get().programScene==='live'&&showsPlayerStrip(view.overlay)&&Object.values(feeds).some(f=>f.mode==='camera')&&Date.now()-this.lastCameraHealthAt>10000){
+    if(this.get().programScene==='live'&&showsPlayerFeeds(view.overlay)&&Object.values(feeds).some(f=>f.mode==='camera')&&Date.now()-this.lastCameraHealthAt>10000){
       this.lastCameraHealthAt=Date.now();
       const available=await this.obsCameraDevices().catch(()=>undefined);
       if(available){const missing=(['blue','red']as const).filter(side=>feeds[side].mode==='camera'&&!available.devices.some(d=>d.id===feeds[side].cameraDeviceId));

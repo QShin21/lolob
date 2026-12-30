@@ -9,6 +9,7 @@ import {
   sceneLabel,
 } from "../../shared/presentation";
 import { PlayerFeedSwitcher } from "./PlayerFeedSwitcher";
+import { feedsStillStaged } from "../../shared/player-feeds";
 import { GraphicControls } from "./GraphicControls";
 import type { GameResult, Side } from "../../shared/types";
 import type { ReplayClip } from "../../shared/production-types";
@@ -113,7 +114,7 @@ export function ProductionBar(ctx: StateContext) {
       <p>{pending.join('、')||'与节目内容一致；同局实时采样持续同步'}</p>
       <button className="button" disabled={!allowed||busy||p?.application?.status!=='applied'} onClick={()=>run({op:'confirm-picture'})}>确认本版节目画面与声音</button>
       <button className="button" disabled={!allowed||busy} onClick={()=>run({op:'immediate',action:'analysis-off'})}>关闭节目分析</button>
-      <button className="button" disabled={!allowed||busy} onClick={()=>run({op:'immediate',action:'feeds-off'})}>关闭选手画面</button>
+      <button className="button" disabled={!allowed||busy} onClick={()=>void act(async()=>{await send({type:'production',command:{op:'immediate',action:'feeds-off'}});if(state.overlay.playerFeedsEnabled)notify(feedsStillStaged,'warning');})}>关闭选手画面</button>
       <button className="button" disabled={!allowed||busy||!p?.previousProgram} onClick={()=>run({op:'immediate',action:'undo'})}>撤回上次切换</button>
       <small>OBS 应用与人工核对分别记录；平台接收仍需在平台核对。</small>
     </div>

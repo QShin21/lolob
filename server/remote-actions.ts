@@ -14,7 +14,7 @@ export interface ActionHost {
   runControl: (command: Body, actor: string) => Promise<void>;
 }
 
-const overlayKeys = 'preset scoreboard players objectives ticker goldDiff tickerText bottomTitle scheduleView interview postgamePage analysisMode draftLayout championTabs lFrame killFeed inhibitorTimers fullScoreboard countdownEnd accent scale';
+const overlayKeys = 'preset scoreboard players objectives ticker goldDiff tickerText bottomTitle scheduleView interview postgamePage analysisMode draftLayout championTabs lFrame killFeed inhibitorTimers fullScoreboard playerFeedsEnabled countdownEnd accent scale';
 const only = (body: Body, keys: string) => Object.keys(body).every(k => keys.split(' ').includes(k));
 const actions: Record<string, [RemoteCapability, string, string]> = {
   'preview-scene': ['preview', '选择预监', 'scene'],

@@ -9,7 +9,7 @@ import { GlobalShortcutControls } from '../components/GlobalShortcutControls';
 import { TwitchAudienceWorkspace } from '../components/TwitchAudienceWorkspace';
 import { IntegrationWorkspace } from '../components/IntegrationWorkspace';
 import { CinematicWorkspace } from '../components/CinematicWorkspace';
-import { BroadcastAnalysisControls } from '../components/BroadcastAnalysis';
+import { BroadcastAnalysisControls, topScoreboardReady } from '../components/BroadcastAnalysis';
 import { CLIENT_POLL_MIN, CLIENT_POLL_MAX, normalizeClientPollInterval } from '../../shared/client-poll';
 import {ProductionDesk} from '../components/ProductionDesk';
 import {TaskTabs} from '../components/ConsoleUI';
@@ -25,6 +25,7 @@ import { EconomySourcePanel } from '../components/EconomySourcePanel';
 import { EmbeddedObs, type ObsEngineStatus } from '../components/EmbeddedObs';
 import { NativeHudControls } from '../components/ObserverGraphics';
 import { LiveBottomControls } from '../components/LiveBottomControls';
+import { programState } from '../../shared/production';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import './settings.css';
 import { RemoteWorkspace } from '../components/RemoteWorkspace';
@@ -318,7 +319,7 @@ export function Settings({ state, send, notify, champions, seat, connected, onOp
         {section === 'integrations' && <div className="settings-task-pane"><IntegrationWorkspace disabled={seat?.role!=='director'||state.production?.control?.owner!==seat.id}/></div>}
         <div className="settings-task-pane" hidden={section !== 'graphics'}>
           <section className="settings-block" hidden={graphicsTask!=='identity'}><header><h2>BP 与选手布局</h2></header><label className="field"><span>BP 构图</span><select aria-label="BP 构图" value={overlay.draftLayout??'bottom'} onChange={e=>setOverlay({...overlay,draftLayout:e.target.value as 'bottom'|'full-height'})}><option value="bottom">底部横排</option><option value="full-height">全高双队</option></select></label><label className="settings-toggle"><span>双侧英雄状态栏<small>英雄、等级、生命资源、技能冷却、计分与复活倒计时</small></span><input type="checkbox" checked={!!overlay.championTabs} onChange={e=>setOverlay({...overlay,championTabs:e.target.checked})}/></label></section>
-          <section className="settings-block settings-analysis-block" hidden={graphicsTask!=='analysis'}><header><h2>局内分析与事件图层</h2><p>保存到待播后，在导播台预监局内计分板并 TAKE。</p></header><BroadcastAnalysisControls mode={overlay.analysisMode??'off'} onModeChange={analysisMode=>setOverlay({...overlay,analysisMode})} killFeed={!!overlay.killFeed} onKillFeedChange={killFeed=>setOverlay({...overlay,killFeed})} announcer={!!overlay.announcer} onAnnouncerChange={announcer=>setOverlay({...overlay,announcer})} inhibitors={!!overlay.inhibitorTimers} onInhibitorsChange={inhibitorTimers=>setOverlay({...overlay,inhibitorTimers})}/><label className="settings-toggle"><span>L 形品牌框<small>内置 OBS 游戏画面等比缩放，左侧选手与底部品牌</small></span><input type="checkbox" checked={!!overlay.lFrame} onChange={e=>setOverlay({...overlay,lFrame:e.target.checked})}/></label><label className="settings-toggle"><span>完整顶部计分板<small>显示击杀、双方经济、资源与比赛时钟</small></span><input type="checkbox" checked={!!overlay.fullScoreboard} onChange={e=>setOverlay({...overlay,fullScoreboard:e.target.checked})}/></label></section>
+          <section className="settings-block settings-analysis-block" hidden={graphicsTask!=='analysis'}><header><h2>局内分析与事件图层</h2><p>保存到待播后，在导播台预监局内计分板并 TAKE。</p></header><BroadcastAnalysisControls mode={overlay.analysisMode??'off'} onModeChange={analysisMode=>setOverlay({...overlay,analysisMode})} killFeed={!!overlay.killFeed} onKillFeedChange={killFeed=>setOverlay({...overlay,killFeed})} announcer={!!overlay.announcer} onAnnouncerChange={announcer=>setOverlay({...overlay,announcer})} inhibitors={!!overlay.inhibitorTimers} onInhibitorsChange={inhibitorTimers=>setOverlay({...overlay,inhibitorTimers})}/><label className="settings-toggle"><span>L 形品牌框<small>内置 OBS 游戏画面等比缩放，左侧选手与底部品牌</small></span><input type="checkbox" checked={!!overlay.lFrame} onChange={e=>setOverlay({...overlay,lFrame:e.target.checked})}/></label><label className="settings-toggle"><span>完整顶部计分板<small>盖住游戏原生比分条；缺少击杀或经济时自动退回两端队名{overlay.fullScoreboard!==false&&state.programScene==='live'&&!topScoreboardReady(programState(state))?'。缺少击杀或经济数据，顶栏已自动退回两端队名':''}</small></span><input type="checkbox" checked={overlay.fullScoreboard!==false} onChange={e=>setOverlay({...overlay,fullScoreboard:e.target.checked})}/></label></section>
           <section className="settings-block" hidden={graphicsTask!=='identity'}>
             <header><h2>ARENA 节目身份</h2><p>基础包装草稿保存后进入待播；在预监核对，再由主导播切入正式节目。</p></header>
             <div className="settings-look"><BroadcastLook {...{ state, champions, send, notify }} overlay={overlay} onOverlayChange={patch=>setOverlay(current=>({...current,...patch}))} /></div>

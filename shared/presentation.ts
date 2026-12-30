@@ -20,6 +20,7 @@ export function pendingContent(state: BroadcastState): string[] {
     playerFeedControl,
     playerFeedPairs,
     playerFeeds,
+    playerFeedsEnabled,
     ...look
   } = state.overlay;
   const {
@@ -28,6 +29,7 @@ export function pendingContent(state: BroadcastState): string[] {
     playerFeedControl: oldControl,
     playerFeedPairs: oldPairs,
     playerFeeds: oldFeeds,
+    playerFeedsEnabled: oldEnabled,
     ...oldLook
   } = onAir.overlay;
   if (ticker !== oldTicker || tickerText !== oldText) items.push("字幕");
@@ -38,8 +40,8 @@ export function pendingContent(state: BroadcastState): string[] {
   });
   if (
     !same(
-      [feed(playerFeedControl), playerFeedPairs, playerFeeds],
-      [feed(oldControl), oldPairs, oldFeeds],
+      [!!playerFeedsEnabled, feed(playerFeedControl), playerFeedPairs, playerFeeds],
+      [!!oldEnabled, feed(oldControl), oldPairs, oldFeeds],
     )
   )
     items.push("选手画面");
