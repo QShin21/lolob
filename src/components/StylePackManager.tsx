@@ -68,7 +68,7 @@ export function StylePackManager({ state, champions, send, notify, seat, connect
   }, []);
   useEffect(() => {
     let alive = true; setReady(false); setError('');
-    void loadStylePack(selected).then(() => { if (alive) setReady(true); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : '贴图加载失败'); });
+    void loadStylePack(selected, 'all').then(() => { if (alive) setReady(true); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : '贴图加载失败'); });
     return () => { alive = false; };
   }, [selected.id, selected.revision]);
   useEffect(() => { setConfirmDelete(false); }, [selected.id, selected.revision]);
@@ -98,7 +98,7 @@ export function StylePackManager({ state, champions, send, notify, seat, connect
     if (!canEdit || !ready || working.current) return;
     working.current = true; setBusy(true); setError('');
     try {
-      await loadStylePack(selected);
+      await loadStylePack(selected, 'all');
       await send({ type: 'set-style-pack', id: selected.id, revision: selected.revision });
       notify(`已将 ${selected.name} 准备到预监；核对后 TAKE 生效`, 'success');
     } catch (e) { setError(e instanceof Error ? e.message : '切换未完成'); }

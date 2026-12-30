@@ -41,6 +41,17 @@ try {
   }
   assert.ok(shots[0].equals(shots[1])); check('变化消息与完整状态得到逐像素相同的画面，且单次发送更小');
 
+  {
+    const view = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    await view.addInitScript(() => { window.decoded = new Set(); const decode = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = function () { window.decoded.add(new URL(this.src).pathname); return decode.call(this); }; });
+    await view.goto(`${services[0].base}/overlay`, { waitUntil: 'load' }); await view.waitForFunction(() => window.decoded.size > 0); await wait(1200);
+    const state = await (await fetch(`${services[0].base}/api/state`)).json(), ref = state.overlay.stylePack ?? { id: await view.locator('[data-style-pack]').getAttribute('data-style-pack'), revision: await view.locator('[data-style-pack]').getAttribute('data-style-revision') };
+    const pack = await (await fetch(`${services[0].base}/api/style-packs/${ref.id}/${ref.revision}`)).json(), needed = new Set();
+    for (const scene of [state.programScene, state.previewScene]) for (const id of [pack.scenes[scene]?.background, pack.scenes[scene]?.frame, ...Object.values({ ...pack.textures, ...pack.scenes[scene]?.textures })]) if (id) needed.add(pack.assets[id]);
+    const decoded = (await view.evaluate(() => [...window.decoded])).filter(url => url.startsWith('/api/style-packs/'));
+    assert.deepEqual(decoded.sort(), [...needed].sort()); assert.ok(decoded.length < Object.keys(pack.assets).length, `${decoded.length}/${Object.keys(pack.assets).length}`);
+    check(`只解码正在播和待播场景的贴图（${decoded.length}/${Object.keys(pack.assets).length} 张）`); await view.close();
+  }
   const current = services[0], page = await browser.newPage({ viewport: { width: 1600, height: 1000 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto(`${current.base}/#manage`, { waitUntil: 'load' }); await page.waitForSelector('.control-main:not([inert])', { timeout: 15000 });
   await page.waitForSelector('.control-page input[type="text"], .control-page input:not([type])', { state: 'visible', timeout: 15000 }).catch(() => {});

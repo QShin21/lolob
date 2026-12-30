@@ -18,7 +18,7 @@ function Hero({ id, champions, label, context }: { id: string; champions: Champi
 }
 export interface ArchiveGraphicsProps { state: BroadcastState; champions: Champion[]; resultId: string; mode: ArchiveGraphicMode; timeline?: unknown; details?: unknown; page?: number }
 export function ArchiveGraphics({ state, champions, resultId, mode, timeline, details, page = 1 }: ArchiveGraphicsProps) {
-  const {pack} = useStylePack(state.overlay.stylePack), appearance = stylePackAppearance(pack,'postgame',state.overlay.accent);
+  const {pack} = useStylePack(state.overlay.stylePack,'postgame'), appearance = stylePackAppearance(pack,'postgame',state.overlay.accent);
   const result = graphicArchives(state).find(r => r.id === resultId);
   if (!result) return <section className="archive-graphic"><div className="ag-empty"><h1>等待有效比赛存档</h1><p>在工作台选择已保存的对局，生成此图形的浏览器来源链接。</p></div></section>;
   const series = archiveSeries(state, result), winning = archiveWinner(result), blue = team(result, result.blueTeamId), red = team(result, result.redTeamId);

@@ -72,7 +72,8 @@ export default function App() {
     return () => { document.body.classList.remove('overlay-body'); document.documentElement.classList.remove('overlay-document'); };
   }, [output]);
   // Warm the pending art in independent OBS browser sources before the director takes it.
-  useEffect(() => { if (output) void loadStylePack(state?.overlay.stylePack).catch(() => {}); }, [output, state?.overlay.stylePack?.id, state?.overlay.stylePack?.revision]);
+  // The next scene is decoded while it waits in preview, so a cut never has to.
+  useEffect(() => { if (output && state) void loadStylePack(state.overlay.stylePack, [state.programScene, state.previewScene]).catch(() => {}); }, [output, state?.overlay.stylePack?.id, state?.overlay.stylePack?.revision, state?.programScene, state?.previewScene]);
   useDirectorKeys({ ...broadcast, state: state ?? undefined }, page === 'studio', !output && !remote);
   // Before any snapshot exists, the browser source stays empty. Never expose
   // workstation branding or connection controls to the audience.

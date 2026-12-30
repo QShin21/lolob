@@ -11,14 +11,36 @@ const pending = new Map<string, Promise<RuntimeStylePack>>();
 const StylePackPreview = createContext<RuntimeStylePack | null>(null);
 export const StylePackPreviewProvider = StylePackPreview.Provider;
 const keyFor = (ref: StylePackRef) => `${ref.id}/${ref.revision}`;
-const imageReady = async (url: string) => {
-  const image = new Image(); image.src = url;
+const withTimeout = async (work: Promise<unknown>) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  try { await Promise.race([image.decode(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('贴图加载超时')), 15000); })]); }
+  try { await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('贴图加载超时')), 15000); })]); }
   finally { if (timer) clearTimeout(timer); }
 };
-/** Shared promise prevents every scene/monitor from downloading and decoding the same pack. */
-export async function loadStylePack(value?: StylePackRef): Promise<RuntimeStylePack> {
+/** Downloads and checks an image without expanding it in memory. */
+const imageReady = (url: string) => withTimeout(new Promise<void>((resolve, reject) => {
+  const image = new Image(); image.onload = () => resolve(); image.onerror = () => reject(new Error('贴图加载失败')); image.src = url;
+}));
+const imageDecoded = (url: string) => { const image = new Image(); image.src = url; return withTimeout(image.decode()); };
+type Scenes = readonly Scene[] | 'all';
+function sceneImages(pack: RuntimeStylePack, scenes: Scenes): string[] {
+  if (scenes === 'all') return Object.values(pack.assets);
+  const ids = scenes.flatMap(scene => {
+    const layout = scene.startsWith('custom:') ? undefined : pack.scenes[scene as keyof typeof pack.scenes];
+    return [layout?.background, layout?.frame, ...Object.values({ ...pack.textures, ...layout?.textures })];
+  });
+  return [...new Set(ids)].flatMap(id => id && pack.assets[id] ? [pack.assets[id]] : []);
+}
+/**
+ * Shared promise prevents every scene/monitor from downloading the same pack. A pack is usable only when all its
+ * images are present; only those of the given scenes (on air and next) are decoded ahead of being drawn.
+ * `all` also proves that every image decodes, before a pack is offered to the programme.
+ */
+export async function loadStylePack(value?: StylePackRef, scenes: Scenes = []): Promise<RuntimeStylePack> {
+  const shared = await loadPack(value, scenes);
+  await Promise.all(sceneImages(shared, scenes).map(imageDecoded));
+  return shared;
+}
+async function loadPack(value: StylePackRef | undefined, scenes: Scenes): Promise<RuntimeStylePack> {
   const ref = styleRef(value);
   const key = keyFor(ref), cached = ready.get(key); if (cached) return cached;
   const loading = pending.get(key); if (loading) return loading;
@@ -30,13 +52,14 @@ export async function loadStylePack(value?: StylePackRef): Promise<RuntimeStyleP
     // This URL boundary also prevents remote asset references even if a server response is damaged.
     for (const url of Object.values(pack.assets)) if (!url.startsWith(`/api/style-packs/${key}/assets/`) || !/^\/api\/style-packs\/[a-z][a-z0-9-]*\/[a-f0-9]{64}\/assets\/[a-z][a-z0-9-]*$/.test(url)) throw new Error('贴图地址无效');
     await Promise.all(Object.values(pack.assets).map(imageReady));
+    await Promise.all(sceneImages(pack, scenes).map(imageDecoded));
     if (ready.size >= 8) ready.delete(ready.keys().next().value!);
     ready.set(key, pack); return pack;
   })();
   pending.set(key, request);
   try { return await request; } finally { pending.delete(key); }
 }
-export function useStylePack(value?: StylePackRef) {
+export function useStylePack(value?: StylePackRef, scene?: Scene) {
   const preview = useContext(StylePackPreview);
   const ref = styleRef(value), key = keyFor(ref);
   const [loaded, setLoaded] = useState<RuntimeStylePack>(() => ready.get(key) ?? builtinStyle(ref) ?? BUILTIN_RUNTIME_STYLE);
@@ -44,9 +67,9 @@ export function useStylePack(value?: StylePackRef) {
   const [loadedKey, setLoadedKey] = useState(() => ready.has(key) ? key : '');
   useEffect(() => {
     let live = true; setError('');
-    void loadStylePack(ref).then(pack => { if (live) { setLoaded(pack); setLoadedKey(key); } }).catch(e => { if (live) setError(e instanceof Error ? e.message : '风格包加载失败'); });
+    void loadStylePack(ref, scene ? [scene] : []).then(pack => { if (live) { setLoaded(pack); setLoadedKey(key); } }).catch(e => { if (live) setError(e instanceof Error ? e.message : '风格包加载失败'); });
     return () => { live = false; };
-  }, [key]);
+  }, [key, scene]);
   // Keep the complete previous style while all new images load; never display half a package.
   const pack = ready.get(key) ?? loaded;
   return preview ? { pack: preview, error: '', loading: false } : { pack, error, loading: !error && ((!ready.has(key) && loadedKey !== key) || !sameStyle(pack, ref)) };

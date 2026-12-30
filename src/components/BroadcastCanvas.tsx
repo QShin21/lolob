@@ -34,7 +34,7 @@ function CapturePreview({ scene }: { scene: Scene }) {
 export function BroadcastCanvas({state:sourceState,champions,scene,output=false,bus='preview'}:{state:BroadcastState;champions:Champion[];scene:Scene;output?:boolean;bus?:'program'|'preview'}) {
  const frozenResult=bus!=='program'&&['ranking','postgame'].includes(scene)?currentGameResult(sourceState)||reportGameResult(sourceState):undefined;
  const state=frozenResult?frozenGameState(sourceState,frozenResult):sourceState;
- const look=useStylePack(state.overlay.stylePack),appearance=stylePackAppearance(look.pack,scene,state.overlay.accent);
+ const look=useStylePack(state.overlay.stylePack,scene),appearance=stylePackAppearance(look.pack,scene,state.overlay.accent);
  const [now,setNow]=useState(Date.now());const {version,items}=useItemCatalog(champions,state.production?.versions.resources);
  useEffect(()=>{if(scene!=='standby'&&scene!=='live')return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[scene]);
  if(scene.startsWith('custom:')){const custom=state.customScenes?.find(s=>s.id===scene);return <div className={`broadcast-container cast-container ${output?'is-output':''}`}><div className="broadcast-canvas cast-canvas">{custom&&<CustomSceneLayout scene={custom} state={state} placeholders={!output}/>}</div></div>;}
@@ -83,7 +83,7 @@ export function BroadcastCanvas({state:sourceState,champions,scene,output=false,
  {scene==='schedule'&&<Schedule state={state}/>}
  {scene==='postgame'&&<Postgame state={state} champions={champions} items={items} version={version}/>}
  {scene==='interview'&&<Interview state={state}/>}
- {appearance.frame&&<img className="style-pack-frame" src={appearance.frame} alt="" aria-hidden="true"/>}
+ {appearance.frame&&<img className="style-pack-frame" decoding="sync" src={appearance.frame} alt="" aria-hidden="true"/>}
  {!output&&(look.error||look.loading)&&<span className="style-pack-preview-status" role="status">{look.error?`${look.error}；保留 ${look.pack.name}`:'风格包贴图加载中'}</span>}
  {!(scene==='live'&&state.overlay.lFrame)&&(state.overlay.sponsor||state.overlay.sponsorLogo)&&<div className="cast-sponsor">{state.overlay.sponsorLogo?<img src={state.overlay.sponsorLogo} alt={state.overlay.sponsor||'赞助商标志'}/>:<span>{state.overlay.sponsor}</span>}</div>}
  {state.overlay.ticker&&<div className="cast-ticker"><b>{state.match.title}</b><span><StyleText target="ticker">{state.overlay.tickerText}</StyleText></span></div>}
