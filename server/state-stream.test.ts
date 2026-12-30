@@ -38,7 +38,7 @@ test('random edits, removals, whole-object swaps and late pages always reach the
     () => { delete h.state.economyFeed; }, () => { h.state.economyFeed = { status: 'fresh' } as any; },
     () => { h.state = structuredClone(h.state); }, () => { h.state.recordings = [{ id: String(random(9)) } as any, ...h.state.recordings].slice(0, 5); },
     () => { production().program = { scene: 'live', telemetry: { n: random(9) }, overlay: { a: random(9) } }; },
-    () => { delete production().program; }, () => { if (production().program) production().program.telemetry = { n: random(99) }; },
+    () => { delete production().program; }, () => { h.state.combatReview = { session: 's', gameTime: random(99), deaths: [random(3)], fights: [random(2)] } as any; }, () => { delete h.state.combatReview; }, () => { if (production().program) production().program.telemetry = { n: random(99) }; },
     () => { if (production().program) delete production().program.overlay; }, () => { production().previousProgram = { scene: random(9) }; },
     () => { delete (h.state as any).production; }, () => { (h.state as any).production ??= { configVersion: random(99), audit: [], program: { overlay: { a: 1 }, telemetry: { n: 1 } } }; },
     () => { if (production()) production().audit = [...(production().audit ?? []), random(9)].slice(-4); },
@@ -63,6 +63,9 @@ test('saves are urgent for decisions, relaxed for samples and skipped for connec
   const h = harness(); let since = h.stream.rev; const after = (work: () => void) => { since = h.stream.rev; work(); h.stream.collect(); return h.stream.changedSince(since); };
   assert.equal(after(() => { h.state.revision++; h.state.connections.live.updatedAt = 'now'; }), 'nothing');
   assert.equal(after(() => { h.state.gameTime++; h.state.revision++; }), 'samples');
+  assert.equal(after(() => { h.state.combatReview = { session: 's', deaths: [], fights: [] } as any; }), 'samples');
+  assert.equal(after(() => { h.state.combatReview = { ...h.state.combatReview, gameTime: 9 } as any; }), 'samples');
+  assert.deepEqual(JSON.parse(h.stream.patchMessage(since)!).ops, [[['combatReview', 'gameTime'], 9]]);
   assert.equal(after(() => { h.state.draft.locked = !h.state.draft.locked; }), 'decisions');
   assert.equal(after(() => { h.state.gameResults = [{ id: 'x' } as any]; }), 'decisions');
   assert.equal(after(() => { h.state.overlay.accent = '#123456'; h.state.gameTime++; }), 'decisions');

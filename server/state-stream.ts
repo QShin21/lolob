@@ -1,11 +1,13 @@
 import type { BroadcastState } from '../shared/types';
 
 /** These objects travel field by field, so one changing number never resends their large neighbours. */
-const SPLIT = new Set(['production', 'production.program']);
+const SPLIT = new Set(['production', 'production.program', 'production.program.telemetry', 'combatReview']);
 /** Finished-match history: large, and replaced rather than edited, except for a few archive details. */
 const HISTORY = new Set(['gameResults', 'recordings', 'production.audit', 'production.previousProgram']);
 /** Samples of the running match. They return by themselves after a restart, so they may be saved less often. */
 const SAMPLED = new Set(['revision', 'connections', 'players', 'stats', 'events', 'economy', 'economyFeed', 'gameTime', 'gameClock', 'observerTelemetry', 'neutralObjectives', 'combatReview', 'fightSegment', 'powerPlay', 'ocrMatch', 'gamePatch', 'gameCaptureSize', 'nativeHudStatus', 'production.persistence', 'production.alerts', 'production.program.telemetry']);
+
+const sampled = (path: string[]) => path.some((_, i) => SAMPLED.has(path.slice(0, i + 1).join('.')));
 
 type Part = { path: string[]; text: string | undefined; rev: number; ref?: unknown; length?: number; last?: unknown; at: number; cost: number };
 type Fields = Record<string, unknown>;
@@ -105,10 +107,10 @@ export class StateStream {
   changedSince(since: number): 'nothing' | 'samples' | 'decisions' {
     let found: 'nothing' | 'samples' = 'nothing';
     for (const [id, part] of this.parts) if (part.rev > since) {
-      if (!SAMPLED.has(id)) return 'decisions';
+      if (!sampled(part.path)) return 'decisions';
       if (!['revision', 'connections', 'gameCaptureSize', 'production.persistence'].includes(id)) found = 'samples';
     }
-    for (const rev of this.open.values()) if (rev > since) return 'decisions';
+    for (const [id, rev] of this.open) if (rev > since) { if (!sampled(id.split('.'))) return 'decisions'; found = 'samples'; }
     return found;
   }
 }
