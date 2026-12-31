@@ -1,12 +1,14 @@
-// Copies a published GitHub release to the download mirror used by the desktop updater,
-// then downloads every file again through the public link and checks its SHA-256.
+// Copies the installer of a release to the download mirror used by the desktop updater,
+// then downloads it again through the public link and checks its SHA-256.
+// Only the installer goes there: the updater needs nothing else. GitHub keeps the complete set of files.
 // usage: RELEASE_MIRROR_UPLOAD_URL=<share link with upload permission> node scripts/mirror-release.mjs <tag> [folder]
+// With a build folder it runs before the GitHub release exists; without one it copies the published release.
 // The upload link is a credential: keep it in the environment or a repository secret.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, openAsBlob } from 'node:fs';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -56,24 +58,30 @@ const page = await (await fetch(`${base}/d/${token}/`, { signal: AbortSignal.tim
 const directory = page.match(/dirPath: '([^'\\]+)'/)?.[1];
 assert.ok(/canUpload: true/.test(page) && directory, 'This share link does not allow uploads');
 
-const release = api(`${apiRoot}/releases/tags/${tag}`);
-assert.equal(release.draft, false);
-for (const asset of release.assets) assert.match(asset.digest ?? '', /^sha256:[\da-f]{64}$/, `Missing digest: ${asset.name}`);
-const source = given ? path.resolve(given) : await mkdtemp(path.join(tmpdir(), 'guanlan-mirror-'));
+const name = `RiftCast-${tag.slice(1)}-Setup-x64.exe`;
+let source = given && path.resolve(given), asset;
+if (source) {
+  const sums = await readFile(path.join(source, 'SHA256SUMS.txt'), 'utf8');
+  const sha256 = sums.split('\n').map(line => line.split('  ')).find(([, file]) => file === name)?.[0];
+  assert.match(sha256 ?? '', /^[\da-f]{64}$/, `SHA256SUMS.txt does not list ${name}`);
+  asset = { name, size: (await stat(path.join(source, name))).size, digest: `sha256:${sha256}` };
+} else {
+  const release = api(`${apiRoot}/releases/tags/${tag}`);
+  assert.equal(release.draft, false);
+  asset = release.assets.find(item => item.name === name);
+  assert.match(asset?.digest ?? '', /^sha256:[\da-f]{64}$/, `The release has no verified ${name}`);
+}
+const kept = (await listing(tag)).has(name);
 try {
-  if (!given) execFileSync('gh', ['release', 'download', tag, '--repo', repository, '--dir', source], { stdio: 'inherit', timeout: 60 * 60_000 });
-  const present = await listing(tag);
-  // The installer goes last: a client that finds it can rely on the rest of the folder.
-  const assets = [...release.assets].sort((a, b) => Number(/\.exe$/i.test(a.name)) - Number(/\.exe$/i.test(b.name)));
-  for (const asset of assets) {
-    if (!present.has(asset.name)) {
-      const file = path.join(source, asset.name);
-      assert.equal((await stat(file)).size, asset.size, asset.name);
-      assert.equal((await hashStream(createReadStream(file))).sha256, asset.digest.slice(7), `Local file differs: ${asset.name}`);
-      await upload({ token, directory }, tag, file, asset.name);
+  if (!kept) {
+    if (!source) {
+      source = await mkdtemp(path.join(tmpdir(), 'guanlan-mirror-'));
+      execFileSync('gh', ['release', 'download', tag, '--repo', repository, '--pattern', name, '--dir', source], { stdio: 'inherit', timeout: 60 * 60_000 });
     }
-    await verify(tag, asset);
-    console.log(`${present.has(asset.name) ? 'kept' : 'uploaded'} ${asset.name}`);
+    const file = path.join(source, name);
+    assert.deepEqual(await hashStream(createReadStream(file)), { bytes: asset.size, sha256: asset.digest.slice(7) }, `Local file differs: ${name}`);
+    await upload({ token, directory }, tag, file, name);
   }
-} finally { if (!given) await rm(source, { recursive: true, force: true }); }
-console.log(JSON.stringify({ status: 'passed', tag, assets: release.assets.length, folder: `${base}/d/${mirrorShare}/?p=/${tag}` }));
+  await verify(tag, asset);
+} finally { if (!given && source) await rm(source, { recursive: true, force: true }); }
+console.log(JSON.stringify({ status: 'passed', tag, installer: name, uploaded: !kept, folder: `${base}/d/${mirrorShare}/?p=/${tag}` }));
