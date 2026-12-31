@@ -25,6 +25,8 @@ export const enginePreviewScene = 'RiftCast 预监';
 const previewHudInput = 'RiftCast 预监 HUD';
 /** The preview page is unloaded after this long with nobody watching; the next viewer brings it back. */
 const PREVIEW_REST_MS = 30000;
+// The page loads at its own frame rate: at 1 FPS its graphics need three seconds to appear, at 5 FPS under one.
+const PREVIEW_PAGE_FPS = 5;
 const gameInput = 'RiftCast 游戏画面';
 const desktopInput = 'RiftCast 桌面音频';
 const micInput = 'RiftCast 解说麦克风';
@@ -59,7 +61,7 @@ export interface ObsEngineOptions {
 export class ObsEngine {
   recordingPath?:string;
   private ready=false;
-  private previewFps=1;
+  private previewFps=PREVIEW_PAGE_FPS;
   mode: Mode = process.env.RIFTCAST_OBS_MODE === 'external' ? 'external' : 'embedded';
   private child?: ChildProcess;
   private endpoint?: { url: string; password: string };
@@ -648,7 +650,8 @@ export class ObsEngine {
     await this.exclusive(() => this.configureSources(input));
     return this.status();
   }
-  async setPreviewCadence(fps:1|30) {
+  async setPreviewCadence(dynamic:boolean) {
+    const fps=dynamic?30:PREVIEW_PAGE_FPS;
     if(this.previewFps===fps)return;this.previewFps=fps;
     if(!this.connected)return;
     await this.exclusive(async()=>{const inputs=await this.call('GetInputList');if(inputs.inputs.some(i=>i.inputName===previewHudInput))await this.call('SetInputSettings',{inputName:previewHudInput,inputSettings:{fps,fps_custom:true},overlay:true});});
@@ -725,10 +728,12 @@ export class ObsEngine {
       this.previewRested = true; this.livePreviewPrepared = false;
       const { inputs } = await this.monitorCall(generation, 'GetInputList');
       if (!inputs.some(input => input.inputName === previewHudInput && input.inputKind === 'browser_source')) return;
-      // Hide first and wait until OBS has really hidden it (sources with audio follow one mix later).
-      // Changing the setting while the page still shows would load it again.
-      const { sceneItems } = await this.monitorCall(generation, 'GetSceneItemList', { sceneName: enginePreviewScene });
-      for (const item of sceneItems.filter(item => item.sourceName === previewHudInput)) await this.monitorCall(generation, 'SetSceneItemEnabled', { sceneName: enginePreviewScene, sceneItemId: Number(item.sceneItemId), sceneItemEnabled: false });
+      // Leave the preview bus first: hiding only the page does not work, since OBS hides sources with audio on
+      // the next audio mix and this scene is in no mix. Changing the setting while it still shows would load it again.
+      if ((await this.monitorCall(generation, 'GetStudioModeEnabled')).studioModeEnabled && (await this.monitorCall(generation, 'GetCurrentPreviewScene')).sceneName === enginePreviewScene) {
+        const { sceneName } = await this.monitorCall(generation, 'GetCurrentProgramScene');
+        await this.monitorCall(generation, 'SetCurrentPreviewScene', { sceneName });
+      }
       for (let attempt = 0; (await this.monitorCall(generation, 'GetSourceActive', { sourceName: previewHudInput })).videoShowing; attempt++) {
         if (attempt >= 40) throw new Error('预监 HUD 仍在显示');
         await new Promise(resolve => setTimeout(resolve, 50));

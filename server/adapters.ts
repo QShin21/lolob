@@ -486,7 +486,7 @@ export class Adapters {
     try{
       if(this.customPreviewSync)await this.customPreviewSync.catch(()=>{});
       if(this.playerFeedsSync)await this.playerFeedsSync.catch(()=>{});
-      await engine.setPreviewCadence(p.dynamicPreview?30:1);
+      await engine.setPreviewCadence(!!p.dynamicPreview);
       const receipt=await engine.exclusive(async()=>{
         const previous=(await this.obs.call('GetCurrentProgramScene')).sceneName;
         const result=await this.broadcastOutput.transition(config,this.transitionDataDir,{publish,prepare:async()=>{
@@ -514,7 +514,7 @@ export class Adapters {
   async productionApply(switchScene=true,source=this.get()){
     const engine=this.requireEngine(),p=source.production;if(!p)return;
     this.applyingProduction=true;
-    try{if(this.customPreviewSync)await this.customPreviewSync.catch(()=>{});await engine.setPreviewCadence(p.dynamicPreview?30:1);const result=await this.syncPlayerFeeds(true,source);if(!result.applied)throw new Error(result.detail??'摄像头来源尚未应用');if(switchScene&&!p.playingClipId)await engine.exclusive(async()=>{
+    try{if(this.customPreviewSync)await this.customPreviewSync.catch(()=>{});await engine.setPreviewCadence(!!p.dynamicPreview);const result=await this.syncPlayerFeeds(true,source);if(!result.applied)throw new Error(result.detail??'摄像头来源尚未应用');if(switchScene&&!p.playingClipId)await engine.exclusive(async()=>{
       const view=programState(source),custom=view.customScenes?.find(s=>s.id===source.programScene);
       if(source.programScene.startsWith('custom:')){
         if(!custom||!this.customScenes)throw new ValidationError('自定义场景不可用');

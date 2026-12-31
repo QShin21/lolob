@@ -465,7 +465,7 @@ test('live monitors capture new frames and create a visual-only preview without 
   assert.equal(shots.length, 3, 'continuous monitors never reuse the diagnostic snapshot cache');
   const previewHud = obs.requests.find(r => r.type === 'CreateInput' && r.data.inputName === 'RiftCast 预监 HUD');
   assert.equal(previewHud?.data.inputSettings.url, overlayUrl + '?preview=1'); assert.equal(previewHud?.data.inputSettings.reroute_audio, false);
-  assert.equal(previewHud?.data.inputSettings.fps, 1); assert.equal(previewHud?.data.inputSettings.fps_custom, true);
+  assert.equal(previewHud?.data.inputSettings.fps, 5); assert.equal(previewHud?.data.inputSettings.fps_custom, true);
   assert.equal(obs.requests.filter(r => r.type === 'CreateScene').length, 1);
   assert.ok(!obs.requests.some(r => /^(Start|Stop)(Stream|Record)$/.test(r.type) || r.type === 'SetCurrentProgramScene' || r.type === 'SetVideoSettings'));
   assert.ok(!obs.requests.some(r => r.type === 'CreateInput' && r.data.inputKind.includes('audio')));
@@ -488,7 +488,7 @@ test('reconnecting refreshes an existing preview HUD to 1 FPS while preserving t
   obs.screenshot = 'data:image/jpeg;base64,' + Buffer.from([0xff,0xd8,1,0xff,0xd9]).toString('base64');
   await engine.liveFrame('preview');
   const update = obs.requests.find(r => r.type === 'SetInputSettings' && r.data.inputName === 'RiftCast 预监 HUD')!;
-  assert.equal(update.data.inputSettings.fps, 1); assert.equal(update.data.inputSettings.fps_custom, true);
+  assert.equal(update.data.inputSettings.fps, 5); assert.equal(update.data.inputSettings.fps_custom, true);
   assert.equal(update.data.inputSettings.url, overlayUrl + '?preview=1');
   assert.ok(!obs.requests.some(r => r.type === 'SetInputSettings' && [hud, game].includes(r.data.inputName)));
   assert.ok(!obs.requests.some(r => r.type === 'CreateInput' || r.type === 'SetVideoSettings' || r.type === 'SetCurrentProgramScene' || /^(Start|Stop)(Stream|Record)$/.test(r.type)));
@@ -500,16 +500,24 @@ test('an unwatched preview page is unloaded after 30 seconds and returns for the
   await engine.setup({}); const previewHud = 'RiftCast 预监 HUD', later = (ms: number) => Date.now() + ms;
   obs.screenshot = 'data:image/jpeg;base64,' + Buffer.from([0xff,0xd8,1,0xff,0xd9]).toString('base64');
   await engine.liveFrame('preview'); const id = obs.sceneItems.find(i => i.sourceName === previewHud).sceneItemId;
-  let showing = 2; const plain = obs.call.bind(obs); obs.call = async (type, data) => { const result = await plain(type, data); return type === 'GetSourceActive' ? { videoActive: false, videoShowing: showing-- > 0 } : result; };
+  // As in OBS 32: the page shows for as long as its scene is on the preview bus, even when its item is disabled.
+  let bus = enginePreviewScene, lag = 0; const plain = obs.call.bind(obs);
+  obs.call = async (type, data) => {
+    const result = await plain(type, data);
+    if (type === 'SetCurrentPreviewScene') { bus = data.sceneName; lag = 2; }
+    if (type === 'GetCurrentPreviewScene') return { sceneName: bus };
+    return type === 'GetSourceActive' ? { videoActive: false, videoShowing: bus === enginePreviewScene || lag-- > 0 } : result;
+  };
   obs.requests = []; await engine.restPreview(later(29000)); assert.equal(obs.requests.length, 0, 'recently watched');
   await engine.restPreview(later(31000));
-  assert.deepEqual(obs.requests.map(r => r.type), ['GetInputList', 'GetSceneItemList', 'SetSceneItemEnabled', 'GetSourceActive', 'GetSourceActive', 'GetSourceActive', 'SetInputSettings'], 'waits until OBS stops showing the page');
-  assert.deepEqual(obs.requests[2].data, { sceneName: enginePreviewScene, sceneItemId: id, sceneItemEnabled: false });
-  assert.deepEqual(obs.requests[6].data, { inputName: previewHud, inputSettings: { shutdown: true }, overlay: true });
+  assert.deepEqual(obs.requests.map(r => r.type), ['GetInputList', 'GetStudioModeEnabled', 'GetCurrentPreviewScene', 'GetCurrentProgramScene', 'SetCurrentPreviewScene', 'GetSourceActive', 'GetSourceActive', 'GetSourceActive', 'SetInputSettings'], 'waits until OBS stops showing the page');
+  assert.deepEqual(obs.requests[4].data, { sceneName: engineScene });
+  assert.deepEqual(obs.requests[8].data, { inputName: previewHud, inputSettings: { shutdown: true }, overlay: true });
   obs.requests = []; await engine.restPreview(later(90000)); assert.equal(obs.requests.length, 0, 'rests once');
   await engine.liveFrame('preview');
   assert.equal(obs.requests.find(r => r.type === 'SetInputSettings' && r.data.inputName === previewHud)!.data.inputSettings.shutdown, false);
   assert.ok(obs.requests.some(r => r.type === 'SetSceneItemEnabled' && r.data.sceneItemId === id && r.data.sceneItemEnabled === true));
+  assert.equal(bus, enginePreviewScene);
   assert.ok(obs.requests.every(r => !r.data || ![hud].includes(r.data.inputName) && r.data.sceneName !== engineScene && !/^(Start|Stop)/.test(r.type)), 'programme stays untouched');
 
   // A native display holds the page until it is closed; a viewer arriving mid-way always wins.
@@ -518,9 +526,12 @@ test('an unwatched preview page is unloaded after 30 seconds and returns for the
   const resting = engine.restPreview(), frame = engine.liveFrame('preview'); await Promise.all([resting, frame]);
   assert.equal(internal.livePreviewPrepared, true); assert.equal(internal.previewRested, false);
   // A failed attempt retries later, a new connection starts over, and other OBS setups are left alone.
-  const call = obs.call.bind(obs); obs.call = async (type, data) => { if (type === 'SetSceneItemEnabled') throw new Error('busy'); return call(type, data); };
+  const call = obs.call.bind(obs); obs.call = async (type, data) => { if (type === 'SetCurrentPreviewScene') throw new Error('busy'); return call(type, data); };
   await engine.restPreview(later(31000)); assert.equal(internal.previewRested, false); obs.call = call;
   obs.requests = []; await engine.restPreview(later(40000)); assert.equal(obs.requests.length, 0); await engine.restPreview(later(70000)); assert.equal(internal.previewRested, true);
+  // A custom scene on the preview bus stays there.
+  bus = 'Custom preview'; lag = 0; internal.previewRested = false; internal.previewWatchedAt = Date.now(); obs.requests = []; await engine.restPreview(later(31000));
+  assert.equal(internal.previewRested, true); assert.equal(bus, 'Custom preview'); assert.ok(obs.requests.some(r => r.type === 'SetInputSettings'));
   obs.emit('ConnectionClosed'); obs.emit('Identified'); assert.equal(internal.previewRested, false);
   engine.mode = 'external'; obs.requests = []; await engine.restPreview(later(90000)); assert.equal(obs.requests.length, 0);
 });
