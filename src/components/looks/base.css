@@ -119,12 +119,14 @@
   & .arena-opponent .arena-team-name strong { font-size: calc(5.2cqw * var(--k-name-z)); letter-spacing: -.01em; }
   & .arena-opponent-score { font-size: calc(6cqw * var(--k-num-z)); }
   & .cast-team-mark > .cast-team-initial { font-family: var(--k-name), var(--k-cjk); font-weight: 900; border-width: .14cqw; }
-  & .rl-tag { font-size: calc(3cqw * var(--k-name-z)); white-space: nowrap; }
+  /* A tag may hold twelve characters: tagFit() scales it, and very long ones take two lines. */
+  & :is(.rl-tag, .pr-header > strong) { min-width: 0; line-height: 1.12; overflow-wrap: anywhere; }
+  & .rl-tag { font-size: calc(3cqw * var(--k-name-z) * var(--tag-fit, 1)); }
   & .rl-score { font-size: calc(6.4cqw * var(--k-num-z)); }
   & .rl-game { font-size: calc(1.7cqw * var(--k-num-z)); letter-spacing: .04em; }
   & .rl-info > strong { font-family: var(--k-name), var(--k-cjk); font-weight: 800; border-bottom: 0; }
   & .rl-caption { font-size: 1.05cqw; line-height: 1.35; }
-  & .pr-header > strong { font-size: calc(2.7cqw * var(--k-name-z)); white-space: nowrap; }
+  & .pr-header > strong { font-size: calc(2.7cqw * var(--k-name-z) * var(--tag-fit, 1)); }
   & .pr-header > b { font-size: calc(3.4cqw * var(--k-num-z)); white-space: nowrap; }
   & .pr-header > div { font-size: calc(5cqw * var(--k-num-z)); line-height: 1; }
   & .pr-header small { font: 700 .85cqw var(--cast-font); }

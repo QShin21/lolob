@@ -45,7 +45,6 @@
   & .blue .cast-draft-card:last-child { --r: 0cqw; }
   & .red .cast-draft-card { clip-path: polygon(0 0, calc(100% - var(--r)) 0, 100% 100%, var(--l) 100%); }
   & .red .cast-draft-card:first-child { --l: 0cqw; }
-  & .cast-draft-cards.has-active-pick > .cast-draft-card { height: 100%; }
   & .cast-draft-card > .champion-image::after { inset: auto 0 0; height: 2cqw; background: var(--cast-side); }
   & .arena-pick-identity { inset: auto .75cqw .3cqw; }
   & .cast-draft-player { color: #0f1012; font-size: 1.2cqw; text-align: center; }
