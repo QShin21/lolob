@@ -88,7 +88,7 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
   const state = async () => (await fetch(base + '/api/state')).json();
   const packs = async () => (await fetch(base + '/api/style-packs')).json();
   const builtins = catalog.entries.map(entry => entry.manifest);
-  assert.equal(builtins.find(pack => pack.id === 'glacier-aurora')?.name, '冰川极光');
+  assert.equal(builtins.find(pack => pack.id === 'worlds-2026')?.name, '全球总决赛 2026 风格');
 
   let page = await start();
   const fresh = await state();
@@ -147,13 +147,13 @@ export async function verifyRendererFlows({ base, dir, start, stop, check }) {
     await dialog.locator('.style-pack-choice').filter({ hasText: name }).click();
     await dialog.locator(readyStyle(id)).waitFor();
   }
-  await dialog.locator('.style-pack-choice').filter({ hasText: '冰川极光' }).click();
-  await dialog.locator(readyStyle('glacier-aurora')).waitFor();
+  await dialog.locator('.style-pack-choice').filter({ hasText: '全球总决赛 2026' }).click();
+  await dialog.locator(readyStyle('worlds-2026')).waitFor();
   await dialog.getByRole('button', { name: '准备到预监', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.style-pack-buses')?.textContent.includes('新风格待 TAKE'));
-  assert.equal((await state()).overlay.stylePack.id, 'glacier-aurora');
+  assert.equal((await state()).overlay.stylePack.id, 'worlds-2026');
   assert.equal((await state()).production.program.overlay.stylePack.id, defaultPack);
-  check('All built-ins are visible and load. 冰川极光 stages independently of the programme.');
+  check('All built-ins are visible and load. 全球总决赛 2026 stages independently of the programme.');
 
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'fixture.riftstyle.zip', mimeType: 'application/zip', buffer: await stylePackFixture(),
