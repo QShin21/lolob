@@ -104,6 +104,8 @@ try {
   for (const [name, preset] of [['解说甲', 'commentator'], ['解说乙', 'commentator'], ['副导播', 'director'], ['字幕员', 'subtitle']]) {
     await pane.getByLabel('名字').fill(name); await pane.getByLabel('席位').selectOption(preset); await pane.getByRole('button', { name: '生成链接' }).click();
     links[name] = await until(async () => (await person(name))?.url, `${name} 的链接`);
+    // The page clears the form when its own response arrives, which can trail the server state by a moment.
+    await until(async () => await pane.getByLabel('名字').inputValue() === '', `${name} 的表单清空`);
   }
   assert.ok(Object.values(links).every(url => url.startsWith(entry + '/r/#')) && new Set(Object.values(links)).size === 4);
   check('主控端添加中转、启动并生成一人一条的链接');
@@ -132,8 +134,10 @@ try {
   assert.ok(toSlot > 0.01 && toOther > 0.01 && toDirector > 0.01, `声音应当到达节目和其他人：${[toSlot, toOther, toDirector]}`);
   assert.ok(toSelf < 1e-4, `解说听到了自己：${toSelf}`); assert.ok(toWrongSlot < 1e-6, `声音进了别人的通道：${toWrongSlot}`);
   check('解说之间与导播能互相听到，本人听不到自己，声音只进自己的节目通道');
-  await pane.locator('.remote-person', { hasText: '解说甲' }).getByRole('button', { name: '禁麦', exact: true }).click(); await first.getByText('主控端已将你禁麦').waitFor(); await new Promise(done => setTimeout(done, 400));
-  assert.ok((await energy(slots[0], null, 1500)) < 1e-5, '禁麦后仍有声音');
+  await pane.locator('.remote-person', { hasText: '解说甲' }).getByRole('button', { name: '禁麦', exact: true }).click(); await first.getByText('主控端已将你禁麦').waitFor();
+  // Sound already on its way fades out within a second; after that the line must stay silent.
+  await new Promise(done => setTimeout(done, 1200));
+  assert.ok((await energy(slots[0], null, 1500)) < 1e-6, '禁麦后仍有声音');
   await pane.locator('.remote-person', { hasText: '解说甲' }).getByRole('button', { name: '解除禁麦' }).click(); await first.getByText('正在播出 · 进节目').waitFor();
   check('主控端可以单独禁麦和解除');
 

@@ -19,6 +19,9 @@ const { scenes } = await tsImport('../server/state.ts', import.meta.url);
 const { captureProgram } = await tsImport('../shared/production.ts', import.meta.url);
 const { defaultTransitionSettings } = await tsImport('../shared/broadcast-transitions.ts', import.meta.url);
 const seed = createSeed();
+const seededAt = Date.now();
+// Economy that stays valid for the whole run, so the two captures of a scene differ only by theme.
+for (const player of seed.players) Object.assign(player, { goldSource: 'ocr', goldExpiresAt: new Date(seededAt + 3600_000).toISOString() });
 seed.paused = true;
 seed.previewScene = seed.programScene = 'standby';
 seed.overlay.nativeHud = 'off';
@@ -156,6 +159,8 @@ try {
     const state = await response.json();
     if (state.connections.obs.status !== 'connected' || !state.connections.obs.detail.includes('SYNTHETIC')) throw Error('Expected labelled synthetic OBS connection');
   });
+  // Every other sample of the fixture expires within ten seconds; compare only after that.
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, seededAt + 12_000 - Date.now())));
   for (const scene of scenes) {
     await action({ type: 'preview-scene', scene });
     const accepted = await action({ type: 'take' });
