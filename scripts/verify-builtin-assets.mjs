@@ -8,9 +8,9 @@ const { BUILTIN_STYLE_RECORDS, BUILTIN_STYLE_REF, STYLE_SCENES } = await tsImpor
 const { validateStyleManifest } = await tsImport('../server/style-packs.ts', import.meta.url);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 assert.deepEqual(BUILTIN_STYLE_RECORDS.map(({ manifest }) => manifest.id), [
-  'summit', 'crimson', 'polar', 'obsidian', 'glacier-aurora', 'regalia', 'neon-pulse', 'vermilion-ink', 'porcelain-racing', 'qinghua-celestial',
+  'lpl-2026', 'worlds-2026', 'worlds-2024', 'msi-2025', 'first-stand-2026', 'lck-2026', 'kespa-2026', 'ewc-2025', 'lec-2026', 'lcs-2026',
 ]);
-assert.equal(BUILTIN_STYLE_REF.id, 'summit');
+assert.equal(BUILTIN_STYLE_REF.id, 'lpl-2026');
 const checks=[];
 for (const record of BUILTIN_STYLE_RECORDS) {
   const manifest = validateStyleManifest(record.manifest), hashes = {};
@@ -24,8 +24,8 @@ for (const record of BUILTIN_STYLE_RECORDS) {
     pixels += meta.width * meta.height; bytes += input.length;
   }
   assert.equal(hash(JSON.stringify({manifest,hashes})), record.revision);
-  // The broadcast packs draw every panel from the palette and ship only their four backgrounds.
-  assert.equal(Object.keys(hashes).length, manifest.trim ? 4 : 23); assert.ok(pixels <= 64*1024*1024); assert.ok(bytes <= 40*1024*1024);
+  // The tournament looks draw every panel from the palette and ship only their four backgrounds.
+  assert.equal(Object.keys(hashes).length, 4); assert.equal(manifest.look, manifest.id); assert.ok(pixels <= 64*1024*1024); assert.ok(bytes <= 40*1024*1024);
   assert.deepEqual((await readdir(path.join(dir,'assets'))).sort(),Object.values(manifest.assets).map(p=>path.basename(p)).sort());
   checks.push({id:manifest.id,name:manifest.name,revision:record.revision,assets:Object.keys(hashes).length,bytes,pixels,originalArchiveSha256:record.archiveSha256});
 }

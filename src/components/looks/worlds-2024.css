@@ -1,0 +1,55 @@
+/* Smoked glass, large white names, wins as short bars, fading champion pictures. */
+.cast-container[data-look=worlds-2024] .cast-canvas {
+  --k-name: 'Barlow Condensed'; --k-name-w: 800; --k-name-z: 1.22;
+  --k-num: 'Barlow Condensed'; --k-num-w: 700; --k-num-z: 1.1;
+  & .hud { --hud-lead: #0d1014; --hud-gold: #e3c48d; }
+  & .ba-global-team { background: linear-gradient(#1b2027, #11151a); }
+  & .ba-global-team > em { color: var(--side); }
+  & .ba-global-objectives svg { color: var(--hud-gold); }
+  & .ba-global-team > .fit-name { font-size: calc(38 * var(--u)); }
+  & .ba-global-series i { width: calc(30 * var(--u)); height: calc(4 * var(--u)); }
+  & .ba-global-center { background: linear-gradient(#262d36, #14181e); border-bottom: calc(2 * var(--u)) solid var(--hud-gold); }
+
+  & .lb-scoreboard { background: linear-gradient(90deg, #1a1f26, #0d1014 50%, #1a1f26); }
+  & .lb-scoreboard::before { height: calc(2 * var(--u)); background: linear-gradient(90deg, transparent, var(--hud-gold) 30% 70%, transparent); }
+  & .lb-player-row, & .lb-player-row.red { box-shadow: none; }
+  & .lb-items .lb-icon { background: #ffffff10; }
+  & .lb-lead { background: none; }
+  & .lb-lead > b { font-size: calc(21 * var(--u)); }
+  & .lb-lead.blue { background: linear-gradient(90deg, color-mix(in srgb, var(--side) 26%, transparent), transparent 60%); }
+  & .lb-lead.red { background: linear-gradient(270deg, color-mix(in srgb, var(--side) 26%, transparent), transparent 60%); }
+  & .lb-patch { background: radial-gradient(circle at 110% 120%, transparent 38%, #2a5f8f66 38.6% 39.6%, transparent 40% 52%, #2a5f8f44 52.6% 53.4%, transparent 54%), linear-gradient(#1b2027, #0f1318); }
+  & .lb-patch::before { height: calc(2 * 100cqh / 121); background: var(--hud-gold); }
+  & .lb-patch > .lb-event { font-size: calc(24 * var(--u)); font-weight: 700; }
+  & .neutral-objective { background: #14181e; }
+
+  & .cast-draft-center { background: linear-gradient(#262d36, #0f1318); border-top-color: var(--cast-accent); }
+  & .arena-draft-center-team > .fit-name { color: #fff; }
+  & .arena-draft-center-team > b { color: var(--cast-side); }
+  & .cast-draft-player { font-size: 1.5cqw; line-height: 1.05; height: 1.05em; text-shadow: 0 0 .4cqw #000; }
+  & .cast-draft-card > .champion-image::after { inset: 0; background: linear-gradient(90deg, #0b0e12d0, transparent 45%), linear-gradient(transparent 70%, #0b0e12c0); }
+
+  /* Teams on both sides, the clock between them. */
+  & .arena-opener { inset: 22% 4% 14%; grid-template-columns: 1fr 27cqw 1fr; gap: 2cqw; }
+  & .arena-opponents { display: contents; }
+  & .arena-start { order: 2; background: none; align-items: center; text-align: center; padding: 0; }
+  & .arena-start > strong { margin: auto 0; }
+  & .arena-countdown-number { font-size: 9.6cqw; }
+  & .arena-countdown-message { font-size: 4.2cqw; }
+  & .arena-start > div { justify-content: center; border-top-color: var(--cast-accent); margin-top: 1cqw; }
+  & .arena-start > div b { margin-left: 0; }
+  & .arena-opponent { display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 1cqw; border: 0; background: linear-gradient(#ffffff10, #ffffff03); border-bottom: .3cqw solid var(--cast-side); padding: 1.5cqw; }
+  & .arena-opponent.red { order: 3; }
+  & .arena-opponent > small { writing-mode: horizontal-tb; }
+  & .arena-opponent .cast-team-mark { width: 12cqw; height: 12cqw; }
+  & .arena-opponent .cast-team-mark > b { font-size: 6cqw; }
+  & .arena-opponent .arena-team-name { align-items: center; max-width: 100%; }
+  & .arena-opponent .arena-team-name strong { max-width: 100%; color: #fff; }
+  & .arena-opponent-score { text-align: center; }
+  & .arena-economy-summary { background: linear-gradient(#262d36, #14181e); border-right: 1px solid var(--cast-accent); }
+  & .cast-schedule-row.live { background: linear-gradient(90deg, color-mix(in srgb, var(--cast-accent) 24%, transparent), transparent); }
+  & .rl-card, & .rl-card.red { background: #1b2027; }
+  & .rl-score { color: #fff; }
+  & .rl-game { background: none; border-block: 1px solid var(--cast-accent); color: var(--cast-accent); }
+  & .pr-header small { background: none; border-top: 1px solid var(--cast-accent); color: var(--cast-accent); }
+}

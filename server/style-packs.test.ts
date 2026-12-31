@@ -4,12 +4,13 @@ import test from 'node:test';
 import { syntheticStyleArchive } from './style-pack-fixture';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { StylePackStore, builtinStyleArchive, validateStyleManifest } from './style-packs';
 import { readStyleZip, writeStyleZip } from './style-pack-zip';
-import { BUILTIN_STYLE_REF, BUILTIN_RUNTIME_STYLES, STYLE_SCENES, validStyleRef } from '../shared/style-packs';
+import { BUILTIN_STYLE_REF, BUILTIN_RUNTIME_STYLES, STYLE_LOOKS, STYLE_PALETTE_BASE, STYLE_SCENES, validStyleRef } from '../shared/style-packs';
 import { applyAction, normalizeSavedState } from './state';
 import { programState, takeProgram } from '../shared/production';
 import { ControlSeats } from './control-seats';
@@ -196,7 +197,7 @@ test('1.0.0 preserves custom revisions and canonicalizes built-in names independ
 });
 test('edited artwork with a shipped id becomes a separate immutable revision', async t => {
   const s = await store(t), files = Object.fromEntries(await readStyleZip(builtinStyleArchive()));
-  const manifest = JSON.parse(files['manifest.json'].toString()); manifest.name = '冰川派生';
+  const manifest = JSON.parse(files['manifest.json'].toString()); manifest.name = '派生风格';
   files['manifest.json'] = Buffer.from(JSON.stringify(manifest));
   const ref = await s.import(writeStyleZip(files));
   assert.equal(ref.builtin, false); assert.notEqual(ref.revision, BUILTIN_STYLE_REF.revision);
@@ -210,9 +211,32 @@ test('HUD trim is optional, checked and kept by exports and edited copies', asyn
   const ref = await s.import(await fixture(m => { m.trim = 'chamfer'; }));
   assert.equal(s.get(ref).trim, 'chamfer'); assert.notEqual(ref.revision, plain.revision);
   assert.equal((await s.import(await s.export(ref))).revision, ref.revision);
-  const source = BUILTIN_RUNTIME_STYLES.find(pack => pack.trim === 'bar')!;
-  assert.equal(s.get(await s.derive(source, { name: '自定义' })).trim, 'bar');
+  assert.equal(s.get(await s.derive(ref, { name: '自定义' })).trim, 'chamfer');
   await assert.rejects(s.import(await fixture(m => { m.trim = 'url(x)'; })));
+});
+
+test('a tournament look is optional, checked and kept by exports and edited copies', async t => {
+  const s = await store(t), plain = await s.import(await fixture(m => { delete m.look; }));
+  assert.equal('look' in s.get(plain), false, 'packs without a look keep their manifest and revision');
+  assert.deepEqual(BUILTIN_RUNTIME_STYLES.map(pack => pack.look), Object.keys(STYLE_LOOKS), 'every look has its built-in pack');
+  for (const source of BUILTIN_RUNTIME_STYLES) {
+    const copy = await s.derive(source, { name: `${source.name}副本` });
+    assert.equal(s.get(copy).look, source.look);
+    assert.equal(s.get(await s.import(await s.export(copy))).look, source.look);
+  }
+  for (const look of ['LPL-2026', 'toString', 'url(x)', '', null, ['lpl-2026']]) await assert.rejects(s.import(await fixture(m => { m.look = look; })), /look/);
+});
+test('colours that an import leaves out come from the frozen base, whatever the default pack is', () => {
+  // Changing this digest would give already imported packs another revision and mark them as damaged.
+  assert.equal(createHash('sha256').update(JSON.stringify(STYLE_PALETTE_BASE)).digest('hex'), '5c9a9333c065202be734d907d1616114fb50f710509701fa25d1ffb064136f51');
+});
+test('a saved reference to a built-in pack that no longer ships falls back to the default', async t => {
+  const s = await store(t);
+  for (const id of ['summit', 'crimson', 'polar', 'obsidian', 'glacier-aurora', 'regalia', 'neon-pulse', 'vermilion-ink', 'porcelain-racing', 'qinghua-celestial']) {
+    assert.equal(s.list().some(pack => pack.id === id), false);
+    assert.throws(() => s.get({ id, revision: 'a'.repeat(64), name: id }));
+    assert.equal((await s.import(await fixture(m => { m.id = id; }))).id, id, 'an exported copy can be imported again');
+  }
 });
 
 test('semantic appearance persists through ZIP export and restart without changing old revision identities', async t => {

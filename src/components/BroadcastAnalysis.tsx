@@ -109,7 +109,7 @@ export function GlobalScoreboard({ state }: { state: BroadcastState }) {
     totals[side].gold ??= last.current[side].gold; totals[side].kills ??= last.current[side].kills;
   }
   last.current = totals;
-  const lead = totals.blue.gold === null || totals.red.gold === null ? null : totals.blue.gold - totals.red.gold;
+  const lead = totals.blue.gold === null || totals.red.gold === null ? null : totals.blue.gold - totals.red.gold, level = lead === null || Math.abs(lead) < 50;
   return <section className="ba-global-scoreboard hud" aria-label="完整顶部计分板">{(['blue', 'red'] as Side[]).map(side => {
     const team = getTeam(state, side), { gold, kills, objectives } = totals[side], score = state.match[`${side}Score`];
     return <div className={`ba-global-team ${side}`} key={side}>
@@ -123,7 +123,7 @@ export function GlobalScoreboard({ state }: { state: BroadcastState }) {
       <em>{gold === null ? '—' : `${(gold / 1000).toFixed(1)}K`}</em>
       <b>{kills ?? '—'}</b>
     </div>;
-  })}<div className="ba-global-center">{state.overlay.goldDiff !== false ? <><small aria-hidden="true">经济差</small><span className={lead ? lead > 0 ? 'blue' : 'red' : ''} aria-label="经济差">{lead === null ? '—' : Math.abs(lead) < 50 ? '持平' : lead > 0 ? `◀ +${(lead / 1000).toFixed(1)}K` : `+${(-lead / 1000).toFixed(1)}K ▶`}</span></> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h4l9 9 2-2 2 2-3 3 4 4-2 2-4-4-3 3-2-2 2-2-9-9z" fill="currentColor"/></svg>}</div>{powerPlays.length > 0 && <div className="ba-power-plays" aria-label="资源增益经济收益">{powerPlays.map(row => <div className={row.side} key={row.id} title={row.reason || `收益 = 本队金币增长 − 对方金币增长；起点采样 ${time(row.baseline!.time)}`}><strong>{getTeam(state,row.side)?.tag} · {row.kind === 'baron' ? '男爵' : '远古龙'} POWER PLAY</strong><b>{row.value === null ? '—' : `${row.value >= 0 ? '+' : '−'}${Math.round(Math.abs(row.value)).toLocaleString('en-US')}`}</b><span>{row.value === null ? '采样不完整' : '净经济收益'}{row.expiresAt ? ` · ${time(Math.max(0,row.expiresAt-gameTime))}` : ''}</span></div>)}</div>}</section>;
+  })}<div className="ba-global-center">{state.overlay.goldDiff !== false ? <><small aria-hidden="true">经济差</small>{level ? <span aria-label={lead === null ? '经济差暂无数据' : '双方经济持平'}>{lead === null ? '—' : '持平'}</span> : <span className={`hud-lead ${lead > 0 ? 'blue' : 'red'}`} aria-label={`${lead > 0 ? '蓝方' : '红方'}经济领先 ${(Math.abs(lead) / 1000).toFixed(1)}K`}>+{(Math.abs(lead) / 1000).toFixed(1)}K</span>}</> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h4l9 9 2-2 2 2-3 3 4 4-2 2-4-4-3 3-2-2 2-2-9-9z" fill="currentColor"/></svg>}</div>{powerPlays.length > 0 && <div className="ba-power-plays" aria-label="资源增益经济收益">{powerPlays.map(row => <div className={row.side} key={row.id} title={row.reason || `收益 = 本队金币增长 − 对方金币增长；起点采样 ${time(row.baseline!.time)}`}><strong>{getTeam(state,row.side)?.tag} · {row.kind === 'baron' ? '男爵' : '远古龙'} POWER PLAY</strong><b>{row.value === null ? '—' : `${row.value >= 0 ? '+' : '−'}${Math.round(Math.abs(row.value)).toLocaleString('en-US')}`}</b><span>{row.value === null ? '采样不完整' : '净经济收益'}{row.expiresAt ? ` · ${time(Math.max(0,row.expiresAt-gameTime))}` : ''}</span></div>)}</div>}</section>;
 }
 export const topScoreboardReady = (state: BroadcastState, now = Date.now()) => (['blue', 'red'] as Side[])
   .every(side => { const { gold, kills } = teamTotals(state, side, now); return gold !== null && kills !== null; });

@@ -1,0 +1,79 @@
+/* The light one: white and pale lilac plates with navy letters. */
+.cast-container[data-look=kespa-2026] .cast-canvas {
+  --k-name: 'Outfit Variable'; --k-name-w: 800; --k-name-z: 1.02; --k-num: 'Outfit Variable'; --k-num-w: 700; --k-num-z: .96; --k-text: 'Outfit Variable'; --lilac: #c9c8f7; --navy: #12184a;
+  & .hud { --hud-lead: #e4e5fb; --hud-gold: #4b3fc0; --hud-dim: #525885; --hud-hair: #12184a26; }
+  & .ba-global-team { background: linear-gradient(90deg, #a9a6f0, #d9d8fb 26%, #fff 60%); clip-path: polygon(0 0, 100% 0, 100% 100%, calc(28 * var(--u)) 100%); padding-left: calc(28 * var(--u)); }
+  & .ba-global-team.red { background: linear-gradient(270deg, #a9a6f0, #d9d8fb 26%, #fff 60%); clip-path: polygon(0 0, 100% 0, calc(100% - 28 * var(--u)) 100%, 0 100%); padding: 0 calc(28 * var(--u)) 0 calc(100 * var(--u)); }
+  & .ba-global-series { left: calc(88 * var(--u)); }
+  & .red .ba-global-series { right: calc(88 * var(--u)); }
+  & .ba-global-series i { border-radius: calc(3 * var(--u)); }
+  & .ba-global-team:not(:has(> .cast-team-mark)) .ba-global-series { left: calc(40 * var(--u)); }
+  & .ba-global-team.red:not(:has(> .cast-team-mark)) .ba-global-series { left: auto; right: calc(40 * var(--u)); }
+  & .ba-global-team > b { color: var(--side); }
+  & .ba-global-objectives svg { color: #6c66cf; }
+  & .ba-global-center { background: linear-gradient(#fff, #e4e5fb); box-shadow: inset 0 calc(-4 * var(--u)) #8e86e6; }
+  & .ba-global-center > small { color: #5a5f8d; }
+
+  & .lb-scoreboard { background: linear-gradient(90deg, #d2d1fa, #fff 34% 66%, #d2d1fa); }
+  & .lb-scoreboard::before { background: linear-gradient(90deg, var(--hud-blue), #8e86e6 50%, var(--hud-red)); }
+  & .lb-items .lb-icon, & .lb-trinket .lb-icon { background: #12184a1c; }
+  & .lb-vision-score { color: #fff; background: var(--navy); }
+  & .lb-meter { background: #12184a24; }
+  & .lb-ultimate { border-color: #12184a40; }
+  & .lb-ultimate.ready { border-color: #1ca858; }
+  & .lb-meter.health > i { background: #28b25f; }
+  & .lb-quest { color: #189a4c; }
+  & .lb-quest.is-pending { color: #8a6500; }
+  & .lb-runes .lb-icon { background: var(--navy); border-radius: 50%; }
+  & .lb-icon-fallback { color: inherit; }
+  & .lb-runes .lb-icon { color: #fff; }
+  & .lb-player-name, & .lb-kda { font-weight: 800; }
+  & .lb-cs { color: #4b3fc0; }
+  & .lb-patch { background: linear-gradient(115deg, #fff 62%, #c9c8f7 62% 84%, #a9a6f0 84%); }
+  & .lb-patch::before { background: #8e86e6; }
+  & .lb-patch > p > em { color: #4b3fc0; }
+  & .neutral-objective { background: #fff; }
+  & .neutral-icon { background: var(--navy); }
+  & .tf-damage { background: #e4e5fb; }
+  & .tf-panel .lb-ultimate, & .tf-ultimate { background: var(--navy); }
+
+  & .cast-history-game { background: #f4f5fd; }
+  & .cast-draft-team { background: #dfe2fa; }
+  & .cast-draft-card { background-color: #dfe2fa; }
+  & .cast-draft-center { background: linear-gradient(#fff, #dcdcfb); border-top-color: #8e86e6; }
+  & .cast-draft-card > .champion-image::after { inset: auto 0 0; height: 2.1cqw; background: #fffffff2; }
+  & .arena-pick-identity { inset: auto .2cqw .35cqw; }
+  & .cast-draft-card:not(:has(img)) > .champion-image::after { content: none; }
+  & .cast-draft-player { color: var(--navy); }
+  & .champion-image { background: #dfe2fa; }
+
+  & .arena-start { background: linear-gradient(150deg, #564ec2, #3a5cc4); color: #fff; border-radius: 1.4cqw; }
+  & .arena-start > div { border-color: #ffffff60; }
+  & .arena-opponent { background: #ffffffc9; border: 0; border-radius: 1.4cqw; padding: 0 2.4cqw 0 1.4cqw; }
+  & .rl-card { background: #fffffff0; border-radius: .8cqw; }
+  & .rl-card.red { background: #fffffff0; }
+  & .rl-info { color: var(--navy); }
+  & .rl-runes > span { background: var(--navy); border-color: transparent; color: #fff; }
+  & .rl-runes > .rl-rune-unknown { background: #12184a66; }
+  & .rl-lane svg, & .pr-lane svg { fill: #6c66cf; }
+  & .rl-game { background: var(--navy); color: #fff; border-radius: 2cqw; }
+  & .pr-header small { background: var(--navy); color: #fff; }
+  & .cast-schedule-row { background: #ffffffc0; border: 0; border-radius: .8cqw; padding-inline: 1.2cqw; }
+  & .cast-schedule-list { gap: .7cqw; }
+  & .cast-schedule-row.live { margin-left: 0; padding-left: 1.2cqw; background: #fff; box-shadow: 0 0 0 .16cqw #8e86e6; border: 0; }
+  & .cast-gold-bar { background: #12184a1c; }
+  & .cast-equipment > span { background: #12184a1c; }
+  & .arena-economy-summary, & .arena-interview-identity { background: #dfe0fb; }
+  & .pr-card { color: #fff; }
+  & .pr-bar { background: #12184a1c; }
+  & .cast-source-status { color: #5b3a00; background: #fff1cc; }
+  & .postgame-report { --dmg-physical: #a3560c; --dmg-magic: #2461ad; --dmg-true: #5b5b66; }
+  /* Light plates: the damage colours of the analysis panel need more depth. */
+  & .ba-composition-bar i.physical { background: #a3560c; }
+  & .ba-composition-bar i.magic { background: #2461ad; }
+  & .ba-composition-bar i.true { background: #6d6d78; }
+  & .ba-composition-values .physical { color: #a3560c; }
+  & .ba-composition-values .magic { color: #2461ad; }
+  & .ba-composition-values .true { color: #5b5b66; }
+  & .ct-details > .lb-meter { background: #12184a24; }
+}

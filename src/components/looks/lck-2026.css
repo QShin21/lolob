@@ -1,0 +1,57 @@
+/* Violet to indigo, extended letters, champions in the middle, a title over the table. */
+.cast-container[data-look=lck-2026] .cast-canvas {
+  --k-name-w: 900; --k-name-wd: 125%; --k-name-z: .84;
+  --k-num: 'Archivo Variable'; --k-num-w: 800; --k-num-wd: 104%; --k-num-z: .86;
+  --violet: #4a22b8; --night: #160b40;
+  & .hud { --hud-lead: #120833; --hud-gold: #cfc2ff; }
+  & .ba-global-team { background: linear-gradient(90deg, #5a2ad0, #2b1786 48%, #170c48); box-shadow: inset 0 calc(-3 * var(--u)) #ff5ad0; }
+  & .ba-global-team.red { background: linear-gradient(270deg, #5a2ad0, #2b1786 48%, #170c48); }
+  & .ba-global-objectives svg { color: #b9a6ff; }
+  & .ba-global-series i { height: calc(9 * var(--u)); width: calc(9 * var(--u)); background: #ffffff59; border-radius: 50%; }
+  & .ba-global-series i.won { background: #fff; box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--side); }
+  & .ba-global-center { background: linear-gradient(#fff, #dcd3ff); }
+  & .ba-global-center > small { color: #2b1786; }
+  & .ba-global-center > :is(span, svg) { color: #160b40; }
+  & .ba-global-center > span.blue { color: #1c5fd6; --side: #1c5fd6; }
+  & .ba-global-center > span.red { color: #d81e5b; --side: #d81e5b; }
+
+  & .lb-scoreboard { background: linear-gradient(90deg, #3a1da0, #1d0f5c 38% 62%, #3a1da0); }
+  & .lb-scoreboard::before { background: linear-gradient(90deg, #ff5ad0, #8c5bff 30% 70%, #ff5ad0); }
+  & .lb-items .lb-icon { background: #0d062880; }
+  & .lb-pair + .lb-pair::before { background: #ffffff1f; }
+  & .lb-lead { background: linear-gradient(#120833, #1d0f5c); }
+  & .lb-lead > b { font-size: calc(17 * var(--u)); font-stretch: 88%; }
+  & .lb-patch { background: linear-gradient(120deg, #5a2ad0, #170c48 75%); }
+  & .lb-patch::before { background: linear-gradient(90deg, #ff5ad0, #8c5bff); }
+  & .neutral-objective { background: var(--night); }
+
+  & .cast-draft-team { border-top-color: transparent; border-image: linear-gradient(90deg, var(--cast-side), #8c5bff) 1; }
+  & .cast-draft-center { background: linear-gradient(#5a2ad0, var(--night) 80%); border-top-color: #ff5ad0; }
+  & .arena-draft-center-team > .fit-name { color: #fff; font-size: 1.25cqw; }
+  & .cast-draft-card > .champion-image::after { inset: 55% 0 0; background: linear-gradient(transparent, #1d0f5c); }
+
+  & .arena-opener { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 2cqw; inset: 21% 4% 13%; }
+  & .arena-start { order: 2; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 2.4cqw; background: linear-gradient(90deg, #5a2ad0, #2b1786); padding: 1.4cqw 2.4cqw; }
+  & .arena-start > :is(span, strong, p, div) { margin: 0; padding: 0; }
+  & .arena-start > span { grid-area: 1 / 1; }
+  & .arena-start > strong { grid-area: 2 / 1; }
+  & .arena-start > p { grid-area: 1 / 2 / 3; }
+  & .arena-start > div { grid-area: 1 / 3 / 3; width: auto; border: 0; flex-direction: column; text-align: right; }
+  & .arena-countdown-number { font-size: 5.6cqw; line-height: 1; }
+  & .arena-countdown-message { font-size: 2.8cqw; max-width: none; }
+  & .arena-opponents { grid-template: 1fr / 1fr 1fr; gap: 1.2cqw; }
+  & .arena-opponent { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; align-content: start; gap: .6cqw 1cqw; padding: 1.6cqw 2cqw; border: 0; background: linear-gradient(160deg, #ffffff1c, #ffffff08); box-shadow: inset 0 .3cqw var(--cast-side); }
+  & .arena-opponent > small { writing-mode: horizontal-tb; grid-area: 1 / 1; }
+  & .arena-opponent .cast-team-mark { grid-area: 1 / 2 / 4; width: 11cqw; height: 11cqw; align-self: start; }
+  & .arena-opponent .cast-team-mark > b { font-size: 5cqw; }
+  & .arena-opponent .arena-team-name { grid-area: 2 / 1; }
+  & .arena-opponent .arena-team-name strong { color: #fff; font-size: 4cqw; }
+  & .arena-opponent-score { grid-area: 3 / 1; text-align: left; align-self: end; display: flex; align-items: baseline; gap: 1cqw; }
+  & .rl-card, & .rl-card.red { background: linear-gradient(90deg, #4a22b8, #2b1786); }
+  & .rl-game { background: #fff; color: #2b1786; border-radius: 2cqw; }
+  & .pr-header small { background: #fff; color: #2b1786; }
+  & .arena-economy-summary { background: linear-gradient(160deg, #3f1ba6, #170c48); }
+  & .arena-interview-identity { background: linear-gradient(160deg, #5a2ad0, #2b1786); }
+  & .postgame-report { --dmg-magic: #a5cfff; }
+  & .arena-result, & .cast-team-comparison > div { background: #ffffff14; }
+}

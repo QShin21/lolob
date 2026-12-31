@@ -1,0 +1,45 @@
+/* Black plates, wide slanted names, thin colour on the outer edges, indigo draft plate. */
+.cast-container[data-look=lpl-2026] .cast-canvas {
+  --k-name-w: 900; --k-name-wd: 118%; --k-name-z: .86;
+  --k-num: 'Archivo Variable'; --k-num-w: 800; --k-num-wd: 88%; --k-num-z: .94;
+  --indigo: #0b0f52;
+  & .hud { --hud-lead: #1d1f25; }
+  & :is(.ba-global-team > .fit-name, .rl-tag, .pr-header > strong, .arena-opponent .arena-team-name strong, .arena-header h2) > span,
+  & :is(.arena-opponent .arena-team-name strong, .arena-header h2, .arena-countdown-number, .rl-tag, .pr-header > strong) { font-style: oblique 10deg; }
+
+  & .ba-global-team { clip-path: polygon(0 0, 100% 0, 100% 100%, calc(18 * var(--u)) 100%); padding-left: calc(32 * var(--u)); }
+  & .ba-global-team::before { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(28 * var(--u)); background: var(--side); clip-path: polygon(0 0, calc(10 * var(--u)) 0, 100% 100%, calc(18 * var(--u)) 100%); }
+  & .ba-global-team.red::before { inset: 0 0 0 auto; transform: scaleX(-1); }
+  & .ba-global-team.red { clip-path: polygon(0 0, 100% 0, calc(100% - 18 * var(--u)) 100%, 0 100%); padding: 0 calc(32 * var(--u)) 0 calc(100 * var(--u)); }
+  & .ba-global-series { left: calc(92 * var(--u)); }
+  & .red .ba-global-series { right: calc(92 * var(--u)); }
+  & .ba-global-team:not(:has(> .cast-team-mark)) .ba-global-series { left: calc(44 * var(--u)); }
+  & .ba-global-team.red:not(:has(> .cast-team-mark)) .ba-global-series { left: auto; right: calc(44 * var(--u)); }
+  & .ba-global-series i { transform: skewX(-24deg); }
+  & .ba-global-center { background: linear-gradient(#272a32, #14161a); }
+  & .ba-global-center::before { content: ''; position: absolute; inset: auto 0 0; height: calc(4 * var(--u)); background: linear-gradient(90deg, var(--hud-blue) 50%, var(--hud-red) 50%); }
+
+  & :where(.lb-pair:nth-child(even)) .lb-player-row { background: #101216; }
+  & .lb-lead { box-shadow: inset 1px 0 #000, inset -1px 0 #000; }
+  & .lb-items .lb-icon { background: #1c1f25; }
+  & .lb-patch { background: linear-gradient(115deg, var(--hud-ink) 70%, var(--indigo) 70%); }
+  & .lb-patch::before { background: linear-gradient(90deg, var(--hud-accent) 70%, transparent 70%); }
+
+  & .cast-draft-center { background: linear-gradient(180deg, #171c86, var(--indigo) 46%); border-top-color: var(--cast-accent); }
+  & .arena-draft-center-team > .fit-name { color: #fff; }
+  & .cast-draft-timer > strong { min-width: 5.4cqw; padding: .3cqw .8cqw; background: var(--cast-red); color: #fff; display: block; clip-path: polygon(.7cqw 0, 100% 0, calc(100% - .7cqw) 100%, 0 100%); }
+  & .cast-draft-center.blue .cast-draft-timer > strong { background: #0f8fb0; }
+  & .cast-draft-card > .champion-image::after { inset: 62% 0 0; }
+  & .arena-pick-identity { padding: .25cqw 0; border-top: .14cqw solid var(--cast-side); }
+
+  & .arena-start { background: linear-gradient(160deg, #1a2092, var(--indigo) 60%); clip-path: polygon(0 0, 100% 0, calc(100% - 3cqw) 100%, 0 100%); padding-right: 4cqw; }
+  & .arena-opponent { grid-template-columns: .9cqw 8cqw minmax(0, 1fr) 7cqw; border-bottom: 0; background: linear-gradient(90deg, #ffffff14, #ffffff05 70%); padding: 1.2cqw 2cqw 1.2cqw 0; }
+  & .arena-opponent > small { font-size: 0; align-self: stretch; background: var(--cast-side); }
+  & .rl-card { background: linear-gradient(90deg, transparent 56%, #ffffff12 56%); border-left: .4cqw solid var(--cast-side); }
+  & .rl-card.red { background: linear-gradient(270deg, transparent 56%, #ffffff12 56%); border-left: 0; border-right: .4cqw solid var(--cast-side); }
+  & .rl-game { background: var(--indigo); padding-inline: 1.6cqw; clip-path: polygon(.8cqw 0, 100% 0, calc(100% - .8cqw) 100%, 0 100%); }
+  & .pr-header small { background: var(--indigo); color: #fff; }
+  & .arena-economy-summary { border-left: .5cqw solid var(--cast-accent); }
+  & .cast-schedule-row.live { background: linear-gradient(100deg, var(--indigo) 60%, transparent 60%); }
+  & .arena-economy-summary, & .cast-team-comparison > div, & .arena-interview-identity { background: var(--indigo); }
+}

@@ -1,0 +1,48 @@
+/* Black core, teal and orange ends, spikes like a torn shutter. Sides are teal and orange. */
+.cast-container[data-look=lec-2026] .cast-canvas {
+  --k-name-w: 900; --k-name-wd: 84%; --k-name-z: 1.06; --k-num: 'Archivo Variable'; --k-num-w: 900; --k-num-wd: 68%; --k-num-z: 1.06;
+  --spikes: polygon(0 0, 100% 0, 100% 100%, 95% 30%, 90% 78%, 84% 20%, 77% 96%, 70% 34%, 64% 70%, 57% 18%, 50% 88%, 43% 26%, 36% 72%, 29% 30%, 22% 100%, 15% 22%, 9% 66%, 4% 28%, 0 84%);
+  & .hud { --hud-lead: #141b1a; }
+  /* Colour stays in the torn outer end, so letters always stand on black. */
+  & .ba-global-team { background: linear-gradient(90deg, color-mix(in srgb, var(--side) 26%, #060908), #060908 50%); padding-left: calc(34 * var(--u)); }
+  & .ba-global-team.red { background: linear-gradient(270deg, color-mix(in srgb, var(--side) 26%, #060908), #060908 50%); padding: 0 calc(34 * var(--u)) 0 calc(100 * var(--u)); }
+  & .ba-global-team::before { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(30 * var(--u)); background: var(--side); clip-path: polygon(0 0, 62% 0, 38% 16%, 100% 26%, 44% 42%, 78% 56%, 34% 68%, 92% 82%, 40% 100%, 0 100%); }
+  & .ba-global-team.red::before { inset: 0 0 0 auto; transform: scaleX(-1); }
+  & .ba-global-team > .fit-name { width: calc(112 * var(--u)); color: #fff; }
+  & .ba-global-series { left: calc(94 * var(--u)); }
+  & .red .ba-global-series { right: calc(94 * var(--u)); }
+  & .ba-global-team:not(:has(> .cast-team-mark)) > .fit-name { width: calc(160 * var(--u)); }
+  & .ba-global-team:not(:has(> .cast-team-mark)) .ba-global-series { left: calc(46 * var(--u)); }
+  & .ba-global-team.red:not(:has(> .cast-team-mark)) .ba-global-series { left: auto; right: calc(46 * var(--u)); }
+  & .ba-global-center { background: #060908; box-shadow: inset 0 calc(-4 * var(--u)) var(--hud-accent); }
+
+  & .lb-scoreboard { background: #060908; padding-top: calc(5 * var(--u)); }
+  & .lb-scoreboard::before { height: calc(5 * var(--u)); }
+  & .lb-player-row { background: linear-gradient(90deg, color-mix(in srgb, var(--side) 34%, #060908), #060908 9%); }
+  & .lb-player-row.red { background: linear-gradient(270deg, color-mix(in srgb, var(--side) 34%, #060908), #060908 9%); }
+  & .lb-champion::before { content: ''; height: calc(3 * var(--u)); }
+  & .lb-patch { background: #00e0a8; }
+  & .lb-patch::before { z-index: 0; top: auto; bottom: 0; height: 52%; background: #060908; clip-path: polygon(0 34%, 5% 12%, 9% 30%, 14% 2%, 21% 33%, 27% 14%, 33% 31%, 41% 0, 48% 34%, 55% 10%, 61% 30%, 68% 5%, 76% 34%, 83% 14%, 89% 31%, 95% 3%, 100% 28%, 100% 100%, 0 100%); }
+  & .lb-patch > .lb-event { top: calc(31 * var(--u)); line-height: 1.12; color: #04110d; font-size: calc(22 * var(--u)); text-shadow: none; }
+  & .lb-patch > p { bottom: calc(10 * var(--u)); }
+
+  & .cast-draft-center { background: #060908; }
+  & .cast-draft-center .arena-mark b { color: var(--cast-accent); }
+  & .cast-draft-team { border-top-width: .4cqw; }
+  & .cast-draft-player { font-size: 1.4cqw; text-shadow: 0 0 .4cqw #000; }
+  & .cast-draft-card > .champion-image::after { inset: 0; background: linear-gradient(90deg, #060908e6, transparent 42%), linear-gradient(transparent 78%, color-mix(in srgb, var(--cast-side) 70%, transparent)); }
+
+  & .arena-start { background: #00e0a8; color: #04110d; position: relative; overflow: hidden; }
+  & .arena-start::after { content: ''; position: absolute; inset: auto 0 0; height: 25%; background: #060908; clip-path: polygon(0 30%, 6% 8%, 12% 34%, 19% 0, 27% 36%, 34% 12%, 41% 32%, 50% 2%, 58% 35%, 66% 10%, 73% 33%, 81% 0, 88% 34%, 94% 12%, 100% 30%, 100% 100%, 0 100%); }
+  & .arena-start > div { position: relative; z-index: 1; border: 0; color: #fff; }
+  & .arena-countdown-number { font-size: 8.6cqw; }
+  & .arena-opponent { background: linear-gradient(90deg, color-mix(in srgb, var(--cast-side) 40%, #0b1211), #0b1211 46%); border: 0; padding: 0 2.2cqw 0 1.4cqw; }
+  & .arena-opponent > small, & .arena-opponent .arena-team-name strong { color: #fff; }
+  & .arena-opponent .arena-team-name > span { color: #ffffffd0; }
+  & .rl-card { background: linear-gradient(90deg, #0b1211 60%, color-mix(in srgb, var(--cast-side) 46%, #0b1211)); }
+  & .rl-card.red { background: linear-gradient(270deg, #0b1211 60%, color-mix(in srgb, var(--cast-side) 46%, #0b1211)); }
+  & .rl-game { background: #00e0a8; color: #04110d; }
+  & .pr-header small { background: #00e0a8; color: #04110d; }
+  & .arena-interview-identity { background: #00e0a8; }
+  & .arena-interview-identity * { color: #04110d; }
+}

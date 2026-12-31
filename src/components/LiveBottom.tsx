@@ -1,11 +1,12 @@
 import { displayPatch } from '../../shared/game-patch';
 import { gameLayout, relativeRect } from '../../shared/game-layout';
 import {FitName} from './FitName';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState, type CSSProperties } from 'react';
 import type { BroadcastState, Champion, Player, Side } from '../../shared/types';
 import { runeImage, summonerSpellImage } from '../../shared/player-assets';
 import { hasPlayerFeeds, resolvedPlayerFeed, playerFeedControl } from '../../shared/player-feeds';
 import { bottomGoldDifference, bottomEquipment, bottomItemSlots, bottomPlayers } from '../../server/bottom-scoreboard';
+import { championArtwork } from '../../shared/champion-art';
 import { championFor, getTeam, playerCs, playerKda, playerVision, playerGoldText } from '../lib';
 import { dataDragonItemImage, type ItemAssets } from './useItemCatalog';
 import { useUltimateIcons } from './useUltimateIcons';
@@ -106,7 +107,7 @@ const PlayerRow=memo(function PlayerRow({player,champions,items,version,side,ult
   const gold=useClockValue(clock,()=>playerGoldText(player)),goldParts=gold.match(/^(\d+)\((\d+)\)$/);
   return <div className={`lb-player-row ${side} ${player?.isDead?'is-dead':''}`} aria-label={`${player?.name||'等待选手'} 英雄、状态、装备、视野、剩余金币、总经济、KDA 与补刀`}>
     <Inventory player={player} items={items} version={version} clock={clock} fresh={fresh}/><Runes player={player}/><Spells player={player} version={version} clock={clock} fresh={fresh}/>
-    <div className={`lb-champion ${baron?'has-baron':''} ${elder?'has-elder':''}`} title={`${player?.name||'等待选手'} · ${champion?.name||'英雄待定'}${baron?' · 男爵增益':''}${elder?' · 远古龙增益':''}`}>
+    <div className={`lb-champion ${baron?'has-baron':''} ${elder?'has-elder':''}`} style={champion&&{'--champion-art':`url("${championArtwork(champion,'postgameMatchup')}")`} as CSSProperties} title={`${player?.name||'等待选手'} · ${champion?.name||'英雄待定'}${baron?' · 男爵增益':''}${elder?' · 远古龙增益':''}`}>
       {champion&&<img src={champion.image} alt={champion.name}/>}
       <b className="lb-level">{player?.level&&player.level>0?player.level:'—'}</b>
       {player?.isDead&&<span className="lb-respawn">{respawn!=null&&respawn>0?respawn:'—'}</span>}
@@ -119,8 +120,9 @@ const PlayerRow=memo(function PlayerRow({player,champions,items,version,side,ult
 /** Gold samples expire on their own, so the difference follows the clock even without new data. */
 function Lead({state,blue,red,clock}:{state:BroadcastState;blue?:Player;red?:Player;clock:LiveClock}) {
   const delta=useClockValue(clock,()=>state.overlay.goldDiff?bottomGoldDifference(state.mode,blue,red):null);
-  return <div className={`lb-lead ${delta==null?'unavailable':delta>0?'blue':delta<0?'red':'even'}`} title={delta==null?'等待双方有效累计金币':`双方累计金币差 ${Math.abs(Math.round(delta))} · ${blue?.goldSource==='memory'&&red?.goldSource==='memory'?'只读遥测':'累计经济'}`}>
-    <b>{delta==null?'—':Math.abs(Math.round(delta))}</b>
+  const value=Math.abs(Math.round(delta??0)),memory=blue?.goldSource==='memory'&&red?.goldSource==='memory';
+  return <div className={`lb-lead ${delta==null?'unavailable':delta>0?'blue':delta<0?'red':'even'}`} title={delta==null?'等待双方有效累计金币':`${delta>0?'蓝方领先':delta<0?'红方领先':'双方持平'} · 累计金币差 ${value}${memory?' · 只读遥测':''}`}>
+    <b className={delta?`hud-lead ${delta>0?'blue':'red'}`:undefined}>{delta==null?'—':value<10000?value:`${(value/1000).toFixed(1)}K`}</b>
   </div>;
 }
 const gameLabel=(state:BroadcastState)=>/^BO1$/i.test(state.match.format)?state.match.format:`${state.match.format} · 第 ${state.match.game} 局`;

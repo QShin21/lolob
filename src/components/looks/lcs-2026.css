@@ -1,0 +1,56 @@
+/* Cobalt and white facets, squared letters, a clear triangle grid. */
+.cast-container[data-look=lcs-2026] .cast-canvas {
+  --k-name: 'Chakra Petch'; --k-name-w: 700; --k-name-z: 1.02; --k-num: 'Chakra Petch'; --k-num-w: 700; --k-num-z: .98; --sky: #35d0ff; --cobalt: #0f49d8; --navy: #071336;
+  --tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='24'%3E%3Cpath d='M0 24 14 0 28 24z' fill='none' stroke='%23fff' stroke-opacity='.2'/%3E%3C/svg%3E");
+  --tri-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='24'%3E%3Cpath d='M0 24 14 0 28 24z' fill='none' stroke='%230f49d8' stroke-opacity='.22'/%3E%3C/svg%3E");
+  & .hud { --hud-lead: #0a1a4a; }
+  & .ba-global-team { --block: calc(86 * var(--u)); background: var(--tri) 0 0 / auto, linear-gradient(90deg, #1b5cf5, #0b37b0 52%, var(--navy) 96%); box-shadow: inset 0 calc(-4 * var(--u)) var(--side); }
+  & .ba-global-team.red { background: var(--tri) 0 0 / auto, linear-gradient(270deg, #1b5cf5, #0b37b0 52%, var(--navy) 96%); }
+  & .ba-global-team > .fit-name { width: calc(128 * var(--u)); }
+  & .ba-global-team:not(:has(> .cast-team-mark)) > .fit-name { width: calc(174 * var(--u)); }
+  & .ba-global-series { bottom: calc(9 * var(--u)); }
+  & .ba-global-series i { width: calc(12 * var(--u)); height: calc(10 * var(--u)); background: #ffffff4d; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  & .ba-global-series i.won { background: #fff; }
+  & .ba-global-objectives svg { color: #a9e8ff; }
+  & .ba-global-center { background: var(--tri-dark), linear-gradient(#fff, #dfe8ff); }
+  & .ba-global-center > :is(small, svg, span) { color: var(--navy); }
+  & .ba-global-center > span.blue { color: #0b4fd0; --side: #0b4fd0; }
+  & .ba-global-center > span.red { color: #d3203c; --side: #d3203c; }
+
+  & .lb-scoreboard { background: linear-gradient(90deg, #0d37ac, var(--navy) 34% 66%, #0d37ac); }
+  & .lb-scoreboard::before { background: linear-gradient(90deg, var(--hud-blue) 42%, #fff 42% 58%, var(--hud-red) 58%); }
+  & .lb-items .lb-icon { background: #04103880; }
+  & .lb-cs { color: #a9e8ff; }
+  & .lb-lead { background: #0a1a4a; }
+  & .lb-patch { background: var(--tri) 0 0 / auto, linear-gradient(118deg, #1b5cf5, #0b37b0 60%, var(--navy)); }
+  & .lb-patch::before { background: #fff; }
+  & .lb-patch > p > em { color: #fff; }
+  & .lb-patch-version > small { color: #d5e2ff; }
+
+  & .cast-draft-center { background: var(--tri-dark), linear-gradient(#fff, #dfe8ff); border-top-color: var(--cobalt); }
+  & .cast-draft-center :is(.arena-mark, .arena-mark b, small, .arena-draft-center-team > b, .cast-draft-timer > strong) { color: var(--navy); }
+  & .arena-draft-center-team.blue > .fit-name { color: #0b4fd0; }
+  & .arena-draft-center-team.red > .fit-name { color: #d3203c; }
+  & .cast-draft-card > .champion-image::after { inset: 55% 0 0; background: linear-gradient(transparent, #0a2a8c 84%); }
+  & .arena-pick-identity { padding-bottom: .3cqw; }
+  & .arena-pick-identity::after { content: ''; display: block; width: 1cqw; height: .5cqw; margin: .2cqw auto 0; background: var(--cast-side); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+
+  /* The clock stands on the right, on white. */
+  & .arena-opener { grid-template-columns: minmax(0, 1fr) 32%; gap: 2.4cqw; }
+  & .arena-start { order: 2; background: var(--tri-dark), linear-gradient(200deg, #fff, #d9e4ff); color: var(--navy); clip-path: polygon(4cqw 0, 100% 0, 100% 100%, 0 100%, 0 4cqw); }
+  & .arena-start > strong { color: var(--cobalt); }
+  & .arena-start > div { border-color: #0f49d840; }
+  & .arena-opponent { background: var(--tri) 0 0 / auto, linear-gradient(90deg, #1b5cf5, #0b37b0 60%, var(--navy)); border: 0; box-shadow: inset 0 -.3cqw var(--cast-side); padding: 0 2.2cqw 0 1.4cqw; }
+  & .arena-opponent > small, & .arena-opponent .arena-team-name strong { color: #fff; }
+  & .arena-opponent .arena-team-name > span, & .arena-opponent-score small { color: #d5e2ff; }
+  & .arena-countdown-number { font-size: 6.6cqw; }
+  & .rl-card, & .rl-card.red { background: linear-gradient(90deg, #0b37b0, #0a1f66); box-shadow: inset 0 -.2cqw var(--cast-side); }
+  & .rl-game { background: #fff; color: #0b37b0; }
+  & .pr-header small { background: #fff; color: #0b37b0; }
+  & .cast-schedule-row.live { border-left-color: #fff; background: var(--cobalt); }
+  & .cast-schedule-row.live :is(small, .arena-match-status, .arena-team-name strong, .arena-team-name > span) { color: #fff; }
+  & .arena-economy-summary, & .arena-interview-identity { background: var(--tri-dark), linear-gradient(#fff, #dfe8ff); }
+  & .arena-interview-identity *, & .arena-economy-summary > small, & .arena-economy-summary dd { color: var(--navy); }
+  & .arena-economy-summary .blue, & .arena-economy-summary .blue dt { color: #0b4fd0; }
+  & .arena-economy-summary .red, & .arena-economy-summary .red dt { color: #d3203c; }
+}

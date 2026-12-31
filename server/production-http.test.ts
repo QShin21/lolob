@@ -60,7 +60,9 @@ test('HTTP startup restores unavailable style revisions on preview, program and 
   assert.equal(restored.state.match.title,saved.match.title);
   assert.deepEqual(restored.styles.packs,baseline.styles.packs);
   assert.deepEqual(baseline.styles.warnings,[]);
-  assert.deepEqual(restored.styles.warnings,Array(3).fill(`已保存的风格包暂不可用，已回退到${BUILTIN_STYLE_REF.name}`));
+  assert.equal(restored.styles.warnings.length,1,'three saved buses give one notice');
+  assert.match(restored.styles.warnings[0],/^原来使用的风格“.+”已随新版下线或文件不可用，已换成 .+，可在列表中重新选择$/);
+  assert.ok(restored.styles.warnings[0].includes(BUILTIN_STYLE_REF.name));
 });
 
 test('HTTP seats enforce stale forms, idempotent submissions and explicit ownership transfer',{timeout:20000},async()=>{

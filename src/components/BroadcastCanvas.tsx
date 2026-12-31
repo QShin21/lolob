@@ -7,6 +7,7 @@ import { BroadcastAnalysis, BroadcastEventLayer, LiveLFrame, TopScoreboard } fro
 import { NeutralTimers, TeamfightOverlay } from './CombatOverlay';
 import { useStylePack, stylePackAppearance } from './useStylePack';
 import { mergeAppearance } from '../../shared/style-appearance';
+import { STYLE_LOOKS } from '../../shared/style-packs';
 import { StyleText, StyleTextProvider } from './StyleText';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { BroadcastState, Champion, Scene, BuiltinScene } from '../../shared/types';
@@ -25,6 +26,7 @@ import './program/program-scenes.css';
 import './observer-graphics.css';
 import './style-pack-surfaces.css';
 import './game-layout.css';
+import './looks';
 export { ChampionImage } from './program/ProgramPrimitives';
 export { EconomyChart, economySource } from './EconomyChart';
 
@@ -61,7 +63,7 @@ export function BroadcastCanvas({state:sourceState,champions,scene,output=false,
  const overlayScene=['draft','live','teamfight','gold-ranking','economy','ranking','interview'].includes(scene),selected=state.players.some(p=>p.id===state.selectedPlayerId);
  const feed=scene==='draft'||scene==='lineup'?state.connections.lcu:state.connections.live;
  const sourceIssue=!frozenResult&&state.mode==='live'&&['live','teamfight','gold-ranking','draft','lineup','economy','ranking'].includes(scene)&&feed.status!=='connected';
- return <StyleTextProvider value={{state,appearance:mergeAppearance(look.pack.appearance,look.pack.scenes[scene as BuiltinScene].appearance)}}><div className={`broadcast-container cast-container skin-arena ${output?'is-output':''}`} data-game-hud={gameHud?(game.width/game.height<1.55?'narrow':'fit'):undefined} data-style-pack={look.pack.id} data-style-revision={look.pack.revision} data-style-status={look.error?'error':look.loading?'loading':'ready'} data-pack-background={appearance.background} data-pack-textures={appearance.textures} data-pack-elements={appearance.elements} data-hud-trim={look.pack.trim??'rule'} data-pack-body={look.pack.fonts.body} data-pack-display={look.pack.fonts.display} style={appearance.style}><div className={`broadcast-canvas cast-canvas cast-scene-${scene} ${state.overlay.ticker?'has-ticker':''} ${overlayScene&&output?'transparent cast-transparent':''}`} style={canvasStyle}>
+ return <StyleTextProvider value={{state,appearance:mergeAppearance(look.pack.appearance,look.pack.scenes[scene as BuiltinScene].appearance)}}><div className={`broadcast-container cast-container skin-arena ${output?'is-output':''}`} data-game-hud={gameHud?(game.width/game.height<1.55?'narrow':'fit'):undefined} data-style-pack={look.pack.id} data-style-revision={look.pack.revision} data-style-status={look.error?'error':look.loading?'loading':'ready'} data-pack-background={appearance.background} data-pack-textures={appearance.textures} data-pack-elements={appearance.elements} data-hud-trim={look.pack.trim??'rule'} data-look={look.pack.look} data-roster={look.pack.look&&STYLE_LOOKS[look.pack.look]} data-pack-body={look.pack.fonts.body} data-pack-display={look.pack.fonts.display} style={appearance.style}><div className={`broadcast-canvas cast-canvas cast-scene-${scene} ${state.overlay.ticker?'has-ticker':''} ${overlayScene&&output?'transparent cast-transparent':''}`} style={canvasStyle}>
  {overlayScene&&!output&&<CapturePreview scene={scene}/>}
  {liveScene&&<NativeHudLayer state={state}/>}
  {liveScene&&telemetryReady&&<NeutralTimers state={state}/>}

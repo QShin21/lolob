@@ -1,0 +1,69 @@
+/* Near black with torn red cracks, very wide titles, bracketed mono labels. */
+.cast-container[data-look=msi-2025] .cast-canvas {
+  --k-name-w: 900; --k-name-wd: 125%; --k-name-z: .84;
+  --k-num: 'Archivo Variable'; --k-num-w: 900; --k-num-wd: 78%; --k-num-z: 1;
+  --mono: 'IBM Plex Mono', var(--k-cjk); --violet: #7a3cff;
+  --crack: polygon(0 40%, 9% 52%, 14% 20%, 23% 48%, 36% 30%, 41% 62%, 55% 38%, 63% 58%, 71% 14%, 78% 50%, 90% 34%, 100% 56%, 100% 66%, 89% 52%, 79% 74%, 71% 40%, 62% 80%, 54% 58%, 42% 88%, 35% 54%, 24% 70%, 14% 46%, 9% 76%, 0 58%);
+  & .hud { --hud-lead: #201517; }
+  & .ba-global-team { background: linear-gradient(90deg, #0a0809, #17100f); }
+  & .ba-global-team.red { background: linear-gradient(270deg, #0a0809, #17100f); }
+  & .ba-global-team::before { content: ''; position: absolute; left: 0; right: calc(90 * var(--u)); bottom: calc(-3 * var(--u)); height: calc(16 * var(--u)); background: var(--side); clip-path: var(--crack); }
+  & .ba-global-team.red::before { left: calc(90 * var(--u)); right: 0; transform: scaleX(-1); }
+  /* Wins stand as a column between the badge and the name. */
+  & .ba-global-series { left: calc(75 * var(--u)); bottom: auto; top: calc(9 * var(--u)); flex-direction: column; }
+  & .red .ba-global-series { left: auto; right: calc(75 * var(--u)); flex-direction: column; }
+  & .ba-global-team:not(:has(> .cast-team-mark)) .ba-global-series { left: calc(20 * var(--u)); }
+  & .ba-global-team.red:not(:has(> .cast-team-mark)) .ba-global-series { left: auto; right: calc(20 * var(--u)); }
+  & .ba-global-team > .fit-name { width: calc(110 * var(--u)); margin-left: calc(26 * var(--u)); }
+  & .ba-global-team.red > .fit-name { margin: 0 calc(26 * var(--u)) 0 calc(12 * var(--u)); }
+  & .ba-global-team:not(:has(> .cast-team-mark)) > .fit-name { width: calc(162 * var(--u)); margin-left: calc(22 * var(--u)); }
+  & .ba-global-team.red:not(:has(> .cast-team-mark)) > .fit-name { margin: 0 calc(22 * var(--u)) 0 calc(12 * var(--u)); }
+  & .ba-global-series i { width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
+  /* The red stays on the edges: a red plate would read as a red lead. */
+  & .ba-global-center { background: #0a0809; }
+  & .ba-global-center::before { content: ''; position: absolute; inset: calc(-4 * var(--u)) 0 auto; height: calc(17 * var(--u)); background: var(--hud-accent); clip-path: var(--crack); }
+  & .ba-global-center > small { color: #e9dedc; }
+
+  & .lb-scoreboard::before { background: linear-gradient(90deg, var(--hud-accent), #0a0809 38% 62%, var(--hud-accent)); }
+  & .lb-cs, & .lb-player-gold > small, & .cast-history-game > span { font-family: var(--mono); font-weight: 600; }
+  & .lb-cs { font-size: calc(15 * var(--u)); color: #d8c9c6; }
+  & .lb-player-gold > small { font-size: calc(11 * var(--u)); letter-spacing: -.04em; }
+  & .lb-pair + .lb-pair::before { background: repeating-linear-gradient(90deg, #ffffff38 0 calc(4 * var(--u)), transparent 0 calc(9 * var(--u))); }
+  & .lb-lead { background: none; box-shadow: inset 1px 0 #ffffff24, inset -1px 0 #ffffff24; }
+  & .lb-patch { background: linear-gradient(#120b0b, #0a0809); }
+  & .lb-patch::before { top: 0; height: calc(15 * 100cqh / 121); clip-path: var(--crack); background: var(--hud-accent); }
+  & .lb-patch > p > em { font-family: var(--mono); font-size: calc(16 * var(--u)); letter-spacing: -.06em; }
+  & .lb-patch > p > em::before { content: '['; }
+  & .lb-patch > p > em::after { content: ']'; }
+
+  & .cast-draft-team { border-top-color: var(--cast-ink); }
+  & .cast-draft-team::before { content: ''; position: absolute; z-index: 3; top: -.9cqw; left: 0; right: 0; height: 1.3cqw; background: var(--cast-side); clip-path: var(--crack); }
+  & .cast-draft-center { background: #0a0809; border-top-color: var(--cast-accent); }
+  & .cast-draft-timer > strong { color: var(--cast-accent); }
+  & .cast-draft-center > small { font-family: var(--mono); }
+  & .cast-draft-center > small::before { content: '[ '; }
+  & .cast-draft-center > small::after { content: ' ]'; }
+  & .cast-draft-player { font-size: 1.25cqw; text-shadow: 0 0 .4cqw #000; }
+  & .cast-draft-card > .champion-image::after { inset: 0; background: linear-gradient(90deg, #0a0809e0, transparent 42%); }
+
+  & .arena-start { background: none; padding: 0 2cqw 0 0; }
+  & .arena-start > div { border: 0; font-family: var(--mono); }
+  & .arena-start > span { font-family: var(--mono); color: var(--cast-accent); }
+  & .arena-countdown-number { font-size: 8.4cqw; }
+  & .arena-start > strong { position: relative; }
+  & .arena-start > strong::after { content: ''; position: absolute; left: 0; bottom: -1.6cqw; width: 22cqw; height: 1.8cqw; background: var(--violet); clip-path: var(--crack); }
+  & .arena-opponent { border-bottom: 1px dashed #ffffff40; }
+  & .arena-opponent .arena-team-name strong { color: #fff; }
+  & .arena-opponent > small { font-family: var(--mono); letter-spacing: .1cqw; }
+  & .arena-header h2 { font-size: 2.5cqw; }
+  & .arena-game, & .rl-caption, & .pr-caption, & .arena-footnote, & .rune-lineup footer, & .postgame-report footer { font-family: var(--mono); }
+  & .rl-card, & .rl-card.red { background: #1a1112; box-shadow: inset .3cqw 0 var(--cast-side); }
+  & .rl-card.red { box-shadow: inset -.3cqw 0 var(--cast-side); }
+  & .arena-economy-summary { position: relative; background: #140c0d; padding-top: 2.4cqw; }
+  & .arena-economy-summary::before { content: ''; position: absolute; inset: 0 0 auto; height: 1.5cqw; background: var(--cast-accent); clip-path: var(--crack); }
+  & .arena-economy-summary > small::before { content: '[ '; }
+  & .arena-economy-summary > small::after { content: ' ]'; }
+  & .cast-schedule-row.live { background: #ff2f221f; }
+  & .rl-game { background: var(--cast-accent); color: #140404; }
+  & .pr-header small { background: var(--cast-accent); color: #140404; }
+}

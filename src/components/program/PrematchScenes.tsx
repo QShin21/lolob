@@ -52,7 +52,8 @@ function DraftTeam({ state, champions, side }: { state: BroadcastState; champion
 }
 
 export function DraftOverlay({ state, champions }: { state: BroadcastState; champions: Champion[] }) {
-  return <div className="cast-draft"><div className="arena-draft-history"><DraftHistory state={state} champions={champions} side="blue" /><span className="arena-draft-history-gap" /><DraftHistory state={state} champions={champions} side="red" /></div><div className="arena-draft-tray"><DraftTeam state={state} champions={champions} side="blue" /><aside className={`cast-draft-center ${state.draft.activeTeam}`}>
+  const han = state.players.some(player => /\p{Script=Han}/u.test(player.name ?? ''));
+  return <div className="cast-draft" data-names={han ? 'han' : 'latin'}><div className="arena-draft-history"><DraftHistory state={state} champions={champions} side="blue" /><span className="arena-draft-history-gap" /><DraftHistory state={state} champions={champions} side="red" /></div><div className="arena-draft-tray"><DraftTeam state={state} champions={champions} side="blue" /><aside className={`cast-draft-center ${state.draft.activeTeam}`}>
     <ArenaMark /><div className="arena-draft-match">{(['blue', 'red'] as Side[]).map(side => <div className={`arena-draft-center-team ${side}`} key={side}><TeamMark team={getTeam(state, side)} /><FitName>{getTeam(state, side)?.tag || sideName(side)}</FitName><b>{state.match[`${side}Score`]}</b></div>)}</div>
     {!state.draft.locked && <div className="cast-draft-timer"><strong>{Math.max(0, Math.ceil(state.draft.timer))}</strong></div>}
     <small>{state.match.format} · GAME{state.match.game}</small>

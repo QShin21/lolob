@@ -59,10 +59,12 @@ let state=createSeed();
 try{const saved=JSON.parse(await readFile(stateFile,'utf8'))as BroadcastState;if(saved&&saved.match&&saved.overlay&&saved.settings&&Array.isArray(saved.players)&&Array.isArray(saved.teams)&&['demo','live'].includes(saved.mode))state=normalizeSavedState(saved);}catch{/* first run waits for local client samples */}
 const stylePacks=new StylePackStore(path.join(dataDir,'style-packs'));
 await stylePacks.initialize();
+let styleFallback='';
+const styleWarnings=()=>[...(styleFallback?[styleFallback]:[]),...stylePacks.warnings];
 for(const overlay of [state.overlay,state.production?.program?.overlay,state.production?.previousProgram?.content.overlay]){
   if(!overlay)continue;
   try{const pack=stylePacks.get(styleRef(overlay.stylePack));overlay.stylePack={id:pack.id,revision:pack.revision,name:pack.name};}
-  catch{stylePacks.warnings.push(`已保存的风格包暂不可用，已回退到${BUILTIN_STYLE_REF.name}`);overlay.stylePack={...BUILTIN_STYLE_REF};}
+  catch{styleFallback||=`原来使用的风格“${overlay.stylePack?.name||'未命名'}”已随新版下线或文件不可用，已换成 ${BUILTIN_STYLE_REF.name}，可在列表中重新选择`;overlay.stylePack={...BUILTIN_STYLE_REF};}
 }
 resetRuntimeState(state);
 // Settings nobody has decided yet follow the recommendation; an explicit choice always stands.
@@ -326,7 +328,7 @@ async function runAction(input: unknown, principal: RemotePrincipal | { req: exp
     if(applies||type==='preview-scene')autoDirector.touched();
     if(applies&&state.connections.obs.status!=='connected')throw new ValidationError('请先连接 OBS，再核对预监后切入');
     let installedStyle;
-    if(type==='set-style-pack'){try{const pack=stylePacks.get({id:String(action.id),revision:String(action.revision),name:'lookup'});installedStyle={id:pack.id,revision:pack.revision,name:pack.name};}catch(e){throw new ValidationError(e instanceof Error?e.message:'风格包不可用');}}
+    if(type==='set-style-pack'){try{const pack=stylePacks.get({id:String(action.id),revision:String(action.revision),name:'lookup'});installedStyle={id:pack.id,revision:pack.revision,name:pack.name};styleFallback='';}catch(e){throw new ValidationError(e instanceof Error?e.message:'风格包不可用');}}
     const nextState=applyAction(state,action,installedStyle,seat.name),p=ensureProduction(nextState);
     if(type==='set-settings'){const patch=record(action.patch);if(patch.obsPassword!==undefined)adapters.setPassword(String(patch.obsPassword));}
     if(p.audit.at(-1))p.audit.at(-1)!.actor=seat.name;
@@ -418,7 +420,7 @@ app.post('/api/assets',upload.single('file'),async(req,res)=>{if(!req.file)throw
 app.use('/uploads',express.static(uploadDir,{index:false,dotfiles:'deny',maxAge:'1d',setHeaders:res=>res.setHeader('Content-Security-Policy',"default-src 'none'")}));
 app.get('/api/export',(req,res)=>{const format=req.query.format??'json';if(!['json','csv'].includes(String(format)))throw new ValidationError('导出格式需为 json 或 csv');let recording:Recording|undefined;if(req.query.recordingId){recording=state.recordings.find(r=>r.id===req.query.recordingId)??state.gameResults?.find(r=>r.snapshot.id===req.query.recordingId)?.snapshot??state.production?.invalidAttempts.find(r=>r.result?.snapshot.id===req.query.recordingId)?.result?.snapshot;if(!recording)throw new ValidationError('记录不存在');}else recording=snapshotRecording(state,{id:'current',title:state.match.title});res.setHeader('Content-Disposition',`attachment; filename="GuanLan-${recording.id.replace(/[^a-z0-9-]/gi,'')}.${format}"`);if(format==='csv'){res.type('text/csv; charset=utf-8').send(csvRecording(recording));return;}res.json(recording);});
 // Immutable, independently cached art assets are kept out of high-frequency state broadcasts.
-app.get('/api/style-packs',(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json({packs:stylePacks.list(),warnings:stylePacks.warnings});});
+app.get('/api/style-packs',(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json({packs:stylePacks.list(),warnings:styleWarnings()});});
 const packRef=(req:express.Request)=>({id:String(req.params.id),revision:String(req.params.revision),name:'lookup'});
 app.delete('/api/style-packs/:id/:revision',async(req,res,next)=>{
   // Serialize with TAKE, undo, staging and control claims; recheck live references inside the queue.
@@ -429,7 +431,7 @@ app.delete('/api/style-packs/:id/:revision',async(req,res,next)=>{
     const reason=stylePackDeleteBlock(state,ref);
     if(reason){res.status(409).json({error:reason});return;}
     await stylePacks.remove(ref);
-    res.setHeader('Cache-Control','no-store');res.json({packs:stylePacks.list(),warnings:stylePacks.warnings});
+    res.setHeader('Cache-Control','no-store');res.json({packs:stylePacks.list(),warnings:styleWarnings()});
   });
   actionQueue=run;try{await run;}catch(error){next(error);}
 });

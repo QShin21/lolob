@@ -1,6 +1,6 @@
 {
   "name": "riftcast-director",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "type": "module",
   "description": "观澜 · 英雄联盟赛事导播",
@@ -53,11 +53,16 @@
     "ws": "^8.18.3"
   },
   "devDependencies": {
+    "@fontsource-variable/archivo": "6.0.2",
     "@fontsource-variable/noto-sans-sc": "5.3.1",
     "@fontsource-variable/noto-serif-sc": "5.3.1",
+    "@fontsource-variable/outfit": "6.0.1",
+    "@fontsource/barlow-condensed": "6.0.2",
+    "@fontsource/chakra-petch": "6.0.2",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
     "@fontsource/ibm-plex-sans-condensed": "5.3.0",
+    "@fontsource/sofia-sans-extra-condensed": "6.0.1",
     "@types/archiver": "6.0.4",
     "@types/express": "^5.0.3",
     "@types/multer": "^2.0.0",

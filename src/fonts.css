@@ -10,3 +10,13 @@
 @import '@fontsource/ibm-plex-mono/latin-600.css';
 @import '@fontsource-variable/noto-sans-sc/wght.css';
 @import '@fontsource-variable/noto-serif-sc/wght.css';
+/* Display faces of the tournament looks; each file is fetched only when a look uses it. */
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/outfit/wght.css';
+@import '@fontsource/sofia-sans-extra-condensed/latin-800.css';
+@import '@fontsource/sofia-sans-extra-condensed/latin-900.css';
+@import '@fontsource/barlow-condensed/latin-500.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-800.css';
+@import '@fontsource/chakra-petch/latin-700.css';

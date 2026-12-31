@@ -1,0 +1,82 @@
+/* Charcoal bar with slanted white plates, slanted draft cards and name labels under them. */
+.cast-container[data-look=ewc-2025] .cast-canvas {
+  --k-name: 'Barlow Condensed'; --k-name-w: 800; --k-name-z: 1.2; --k-num: 'Barlow Condensed'; --k-num-w: 800; --k-num-z: 1.08; --coal: #232427; --gold: #d8b35a;
+  & .hud { --hud-lead: #35373b; }
+  /* White plate: name, badge and kills; the counts stay outside on charcoal. */
+  & .ba-global-team { background: var(--coal); padding: 0 calc(100 * var(--u)) 0 calc(12 * var(--u)); }
+  & .ba-global-team.red { background: var(--coal); padding: 0 calc(12 * var(--u)) 0 calc(100 * var(--u)); }
+  & .ba-global-team::before { content: ''; position: absolute; inset: 0 0 0 auto; width: calc(368 * var(--u)); background: #f4f4f2; clip-path: polygon(calc(26 * var(--u)) 0, 100% 0, 100% 100%, 0 100%); }
+  & .ba-global-team.red::before { inset: 0 auto 0 0; clip-path: polygon(0 0, calc(100% - 26 * var(--u)) 0, 100% 100%, 0 100%); }
+  & .ba-global-team > * { position: relative; }
+  & .ba-global-objectives { order: 1; padding: 0 calc(4 * var(--u)) 0 0; }
+  & .ba-global-team > em { order: 2; width: calc(76 * var(--u)); margin-right: calc(34 * var(--u)); }
+  & .ba-global-team > .fit-name { order: 3; width: calc(108 * var(--u)); margin: 0 calc(8 * var(--u)) 0 0; color: #141518; }
+  & .ba-global-team:not(:has(> .cast-team-mark)) > .fit-name { width: calc(156 * var(--u)); }
+  & .ba-global-team > .cast-team-mark { order: 4; }
+  & .ba-global-team > b { order: 5; color: #141518; }
+  & .ba-global-team > .fit-name > span { left: auto; right: 0; transform-origin: right center; }
+  & .ba-global-team.red > .fit-name > span { left: 0; right: auto; transform-origin: left center; }
+  & .ba-global-team.red > em { margin: 0 0 0 calc(34 * var(--u)); }
+  & .ba-global-team.red > .fit-name { margin: 0 0 0 calc(8 * var(--u)); }
+  & .ba-global-objectives svg { color: var(--side); }
+  & .ba-global-team .ba-global-series { position: absolute; left: auto; right: calc(222 * var(--u)); bottom: calc(8 * var(--u)); }
+  & .ba-global-team.red .ba-global-series { right: auto; left: calc(222 * var(--u)); }
+  & .ba-global-series i { background: #14151833; transform: skewX(-20deg); }
+  & .blue .ba-global-series i.won { background: #1766b8; }
+  & .red .ba-global-series i.won { background: #d92b2b; }
+  & .ba-global-team:not(:has(> .cast-team-mark)) .ba-global-series { left: auto; right: calc(174 * var(--u)); }
+  & .ba-global-team.red:not(:has(> .cast-team-mark)) .ba-global-series { right: auto; left: calc(174 * var(--u)); }
+  & .ba-global-center { background: #141518; box-shadow: inset 0 calc(-4 * var(--u)) var(--gold); clip-path: polygon(0 0, 100% 0, 93% 100%, 7% 100%); }
+
+  & .lb-scoreboard { background: var(--coal); }
+  & .lb-scoreboard::before { background: var(--gold); height: calc(3 * var(--u)); }
+  & .lb-pair:nth-child(even) { background: #2c2e32; }
+  & .lb-lead { background: #17181a; }
+  & .lb-items .lb-icon { background: #141518; }
+  & .lb-cs { color: var(--gold); }
+  & .lb-patch { background: linear-gradient(62deg, var(--coal) 85%, #f4f4f2 85% 94%, var(--gold) 94%); }
+  & .lb-patch::before { background: var(--gold); }
+  & .lb-patch > .lb-event { right: 17%; }
+  & .lb-patch > p { right: 7%; gap: calc(6 * var(--u)); }
+
+  & .cast-draft-cards { gap: 0; background: #141518; }
+  /* Cards lean towards their own side; the ones by the centre plate end straight. */
+  & .cast-draft-card { --l: .62cqw; --r: .62cqw; clip-path: polygon(var(--l) 0, 100% 0, calc(100% - var(--r)) 100%, 0 100%); }
+  & .blue .cast-draft-card:last-child { --r: 0cqw; }
+  & .red .cast-draft-card { clip-path: polygon(0 0, calc(100% - var(--r)) 0, 100% 100%, var(--l) 100%); }
+  & .red .cast-draft-card:first-child { --l: 0cqw; }
+  & .cast-draft-cards.has-active-pick > .cast-draft-card { height: 100%; }
+  & .cast-draft-card > .champion-image::after { inset: auto 0 0; height: 2cqw; background: var(--cast-side); }
+  & .arena-pick-identity { inset: auto .75cqw .3cqw; }
+  & .cast-draft-player { color: #0f1012; font-size: 1.2cqw; text-align: center; }
+  & .cast-draft-player > span { left: 50% !important; right: auto !important; translate: -50% 0; transform-origin: center !important; }
+  /* Names arrive once the draft is locked; until then the label is a thin strip. */
+  & .cast-draft-card:has(.cast-draft-player > span:empty) > .champion-image::after { height: .5cqw; }
+  & .cast-draft-card:not(:has(img)) > .champion-image::after { opacity: .35; }
+  & .cast-draft-center { background: #f4f4f2; border-top-color: var(--gold); }
+  & .cast-draft-center :is(.arena-mark, .arena-mark b, .fit-name, small, b, strong) { color: #141518; }
+
+  & .arena-opener { inset: 22% 4% 14%; grid-template-columns: 1fr 26cqw 1fr; gap: 0; }
+  & .arena-opponents { display: contents; }
+  & .arena-start { order: 2; background: #141518; align-items: center; text-align: center; z-index: 1; border-top: .3cqw solid var(--gold); }
+  & .arena-start > div { justify-content: center; }
+  & .arena-start > div b { margin-left: 0; }
+  & .arena-countdown-number { font-size: 7.6cqw; }
+  & .arena-opponent { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 1cqw; background: #f4f4f2; color: #141518; border: 0; margin: 2.4cqw -2cqw 2.4cqw 0; padding: 1.4cqw; clip-path: polygon(3cqw 0, 100% 0, 100% 100%, 0 100%); }
+  & .arena-opponent.red { order: 3; margin: 2.4cqw 0 2.4cqw -2cqw; clip-path: polygon(0 0, calc(100% - 3cqw) 0, 100% 100%, 0 100%); }
+  & .arena-opponent > small { writing-mode: horizontal-tb; background: var(--cast-side); color: #0f1012; padding: .2cqw .6cqw .2cqw 1.2cqw; font-weight: 700; }
+  & .arena-opponent .cast-team-mark { width: 10cqw; height: 10cqw; }
+  & .arena-opponent .cast-team-mark > b { font-size: 5cqw; }
+  & .arena-opponent .arena-team-name { align-items: center; max-width: 88%; }
+  & .arena-opponent .arena-team-name strong { color: #141518; max-width: 100%; }
+  & .arena-opponent .arena-team-name > span, & .arena-opponent-score small { color: #55585e; }
+  & .arena-opponent-score { text-align: center; }
+  & .rl-card { background: #35373b; clip-path: polygon(0 0, 100% 0, calc(100% - 1.4cqw) 100%, 0 100%); }
+  & .rl-card.red { background: #35373b; clip-path: polygon(0 0, 100% 0, 100% 100%, 1.4cqw 100%); }
+  & .rl-card { box-shadow: inset 0 -.24cqw var(--cast-side); }
+  & .rl-game { background: #f4f4f2; color: #141518; }
+  & .pr-header small { background: #f4f4f2; color: #141518; }
+  & .arena-interview-identity, & .arena-economy-summary { background: #f4f4f2; }
+  & .arena-interview-identity *, & .arena-economy-summary > small, & .arena-economy-summary dd { color: #141518; }
+  & .arena-economy-summary > strong, & .arena-economy-summary dt { color: color-mix(in srgb, var(--cast-side, #141518) 62%, #000); }
+}

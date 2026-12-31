@@ -1,8 +1,8 @@
 import { StylePackManager } from './StylePackManager';
 import { styleRef } from '../../shared/style-packs';
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BroadcastState, Champion, Scene, CustomScene, StateContext } from "../../shared/types";
-import { sceneDetails, sceneInfo } from "../lib";
+import { api, sceneDetails, sceneInfo } from "../lib";
 import { ArrowLeft, Layers, Palette, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
 import { CustomSceneEditor } from "./CustomSceneEditor";
 import { TaskTabs } from "./ConsoleUI";
@@ -21,6 +21,8 @@ const phases: Record<string, Scene[]> = {
   live: ["live", "teamfight", "gold-ranking", "economy", "ranking"],
   postgame: ["postgame", "interview"],
 };
+/** Tells the operator once per page that the saved style was replaced at startup. */
+let styleNoticeShown = false;
 export function SceneLibrary(props: {
   state: BroadcastState;
   sampledState: BroadcastState;
@@ -28,6 +30,11 @@ export function SceneLibrary(props: {
   onSelect: (scene: Scene) => void;
 } & Pick<StateContext, 'send' | 'notify' | 'seat' | 'connected'>) {
   const [styleManager, setStyleManager] = useState(false);
+  useEffect(() => {
+    if (styleNoticeShown) return;
+    styleNoticeShown = true;
+    void api<{ warnings: string[] }>('/api/style-packs').then(data => { const notice = data.warnings.find(text => text.startsWith('原来使用的风格')); if (notice) props.notify(notice, 'warning'); }).catch(() => { styleNoticeShown = false; });
+  }, []);
   const [editor, setEditor] = useState<CustomScene | 'new' | null>(null);
   const [deleting, setDeleting] = useState<CustomScene | null>(null);
   const [busy, setBusy] = useState(false);

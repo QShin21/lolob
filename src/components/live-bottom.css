@@ -105,8 +105,6 @@
 
 .lb-lead { position: relative; display: grid; place-items: center; background: var(--hud-raise); }
 .cast-canvas .lb-lead > b { font-size: calc(18 * var(--u)); font-weight: 700; line-height: 1; color: var(--side, var(--hud-dim)); }
-.lb-lead.blue::before, .lb-lead.red::before { content: ''; position: absolute; top: 50%; left: 0; translate: 0 -50%; border: calc(6 * var(--u)) solid transparent; border-left: 0; border-right-color: var(--side); }
-.lb-lead.red::before { left: auto; right: 0; border-right: 0; border-left: calc(6 * var(--u)) solid var(--side); }
 
 .lb-icon.cd-cooldown > img { filter: brightness(.55); }
 .lb-icon.cd-unlearned > img { filter: grayscale(1) brightness(.35); }

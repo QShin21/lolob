@@ -579,6 +579,21 @@
         "bar"
       ]
     },
+    "look": {
+      "description": "Complete appearance drawn by the application, named after the broadcast it follows. Optional; packs without it keep the plain panels.",
+      "enum": [
+        "lpl-2026",
+        "worlds-2026",
+        "worlds-2024",
+        "msi-2025",
+        "first-stand-2026",
+        "lck-2026",
+        "kespa-2026",
+        "ewc-2025",
+        "lec-2026",
+        "lcs-2026"
+      ]
+    },
     "fonts": {
       "type": "object",
       "additionalProperties": false,

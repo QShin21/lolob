@@ -24,6 +24,6 @@ try{
   assert.equal(rows.length,10);rows.forEach((row,i)=>{const runePage=pages[Math.floor(i/2)+(i%2)*5];assert.deepEqual(row.map(r=>r.id),[...runePage.runes,...runePage.shards]);assert.deepEqual(row.map(r=>r.kind),[...Array(6).fill('choice'),...Array(3).fill('shard')]);assert(row.every(r=>r.inside),`${pack.id} ${width} rune clipping`);});
   await page.screenshot({path:path.join(dir,`${pack.id}-${width}.png`)});checks.push(`${pack.id} ${width}: 10 players, 90 local icons, six runes and three stat shards per player, correct order, no clipping`);
  }
- await page.goto(`${origin}?pack=qinghua-celestial&missing=1`);await page.locator('[data-style-status=ready]').waitFor();assert.equal(await page.locator('.rl-runes img').count(),0);assert.equal(await page.locator('.rl-rune-unknown').count(),90);checks.push('Missing rune and shard data: 90 unknown slots, no inferred icons');assert.deepEqual(errors,[]);
+ await page.goto(`${origin}?pack=lpl-2026&missing=1`);await page.locator('[data-style-status=ready]').waitFor();assert.equal(await page.locator('.rl-runes img').count(),0);assert.equal(await page.locator('.rl-rune-unknown').count(),90);checks.push('Missing rune and shard data: 90 unknown slots, no inferred icons');assert.deepEqual(errors,[]);
  await writeFile(path.join(dir,'report.json'),JSON.stringify({status:'passed',version,checks,errors},null,2));console.log(checks);
 }finally{await browser?.close();await vite.close();}

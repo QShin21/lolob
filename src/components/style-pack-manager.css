@@ -39,7 +39,7 @@
 .style-pack-thumb { display: grid; place-items: center; width: 96px; aspect-ratio: 16 / 9; border-radius: 6px; background: #050607; color: var(--gl-text-off); overflow: hidden; }
 .style-pack-thumb > img { width: 100%; height: 100%; object-fit: cover; }
 .style-pack-choice-copy { display: grid; gap: 2px; min-width: 0; line-height: 1.35; }
-.style-pack-choice-copy > strong { overflow: hidden; font-size: var(--gl-fs-md); white-space: nowrap; text-overflow: ellipsis; }
+.style-pack-choice-copy > strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--gl-fs-md); }
 .style-pack-choice-copy > span { overflow: hidden; color: var(--gl-text-3); font-size: var(--gl-fs-xs); white-space: nowrap; text-overflow: ellipsis; }
 .style-pack-choice-use { display: flex; align-items: center; gap: 6px; min-height: 20px; }
 .style-pack-choice-use > small { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -67,7 +67,7 @@
 .style-pack-delete > [role="group"] > .button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--gl-error-solid) 88%, var(--gl-on-signal)); }
 .style-pack-delete > [role="group"] > .button.danger:disabled { background: var(--gl-control); color: var(--gl-text-off); }
 .style-pack-detail > :is(.style-pack-warning, .style-pack-error) { flex: none; margin: 0 20px 10px; padding: 10px 12px; border-radius: var(--gl-r-control); font-size: var(--gl-fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
-.style-pack-detail > .style-pack-warning { background: var(--gl-warn-wash); color: var(--gl-warn); }
+.style-pack-detail > .style-pack-warning { margin-top: 14px; background: var(--gl-warn-wash); color: var(--gl-warn); }
 .style-pack-detail > .style-pack-error { background: var(--gl-error-wash); color: var(--gl-error); }
 .style-pack-detail > footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; flex: none; margin-top: auto; padding: 10px 20px; border-top: 1px solid var(--gl-line); background: var(--gl-panel); }
 .style-pack-detail > footer > .button.primary { min-width: 132px; margin-left: auto; }

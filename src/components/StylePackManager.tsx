@@ -125,6 +125,7 @@ export function StylePackManager({ state, champions, send, notify, seat, connect
         {loading && <p role="status">正在读取已安装风格包…</p>}
       </aside>
       <section className="style-pack-detail">
+        {warnings.map(w => <p className="style-pack-warning" role="status" key={w}>{w}</p>)}
         <div className="style-pack-preview-heading"><div><h3>{selectedInfo?.name ?? selected.name}</h3><p>{selectedInfo?.description}</p></div><label>预览节目<select aria-label="风格包预览节目" value={scene} onChange={e => setScene(e.target.value as BuiltinScene)}>{STYLE_SCENES.map(s => <option key={s} value={s}>{sceneInfo[s].name}</option>)}</select></label></div>
         <div className="style-pack-stage"><div className="style-pack-preview"><BroadcastCanvas state={previewState} champions={champions} scene={scene}/></div></div>
         <div className="style-pack-notes">
@@ -138,7 +139,6 @@ export function StylePackManager({ state, champions, send, notify, seat, connect
           <small>{deleteBlock ?? '删除当前选中的版本，可重新导入原 ZIP 恢复。需要保留素材时请先导出。'}</small>
           {confirmDelete && !deleteBlock && <div role="group" aria-label="删除风格包确认"><p>确认删除“{selected.name}”的 v{selectedInfo?.version}（{selected.revision.slice(0, 10)}）版本？{selectedInfo?.builtin ? '内置原始素材保留在安装目录，重新导入对应风格包可恢复。' : '该版本的本地清单与贴图将被移除。'}</p><button className="button" disabled={busy} onClick={() => setConfirmDelete(false)}>取消删除</button><button className="button danger" disabled={busy || !canEdit} onClick={() => void removeSelected()}>确认删除</button></div>}
         </div>
-        {warnings.map((w, i) => <p className="style-pack-warning" key={i}>{w}</p>)}
         {error && <p className="style-pack-error" role="alert">{error}</p>}
         <footer><a className="button" download href={`/api/style-packs/${selected.id}/${selected.revision}/export`}><Download size={15}/>导出风格包</a><button type="button" className="button" disabled={!canEdit || busy || !ready} onClick={() => setEditing(true)}>可视化编辑</button><button className="button primary" disabled={!canEdit || busy || !ready || sameStyle(active, selected)} onClick={() => void stage()}>{busy ? '处理中…' : !ready ? '贴图加载中…' : sameStyle(active, selected) ? '已是待播风格' : '准备到预监'}</button></footer>
       </section>

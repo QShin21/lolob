@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { BUILTIN_STYLE_RECORDS, BUILTIN_RUNTIME_STYLES, BUILTIN_STYLE_REF, builtinStyle, STYLE_PALETTE_BASE, STYLE_TRIMS, FULL_STYLE_SCENES, STYLE_SCENES, STYLE_SURFACES, styleSummary, validStyleRef } from '../shared/style-packs';
-import type { RuntimeStylePack, StylePack, StylePackRef, StylePackSummary, StyleSurface, StyleTrim } from '../shared/style-packs';
+import { BUILTIN_STYLE_RECORDS, BUILTIN_RUNTIME_STYLES, BUILTIN_STYLE_REF, builtinStyle, STYLE_PALETTE_BASE, STYLE_LOOKS, STYLE_TRIMS, FULL_STYLE_SCENES, STYLE_SCENES, STYLE_SURFACES, styleSummary, validStyleRef } from '../shared/style-packs';
+import type { RuntimeStylePack, StylePack, StylePackRef, StylePackSummary, StyleLook, StyleSurface, StyleTrim } from '../shared/style-packs';
 import { readStyleZip, writeStyleZip } from './style-pack-zip';
 import { writeDurableState } from './durable-state';
 
@@ -41,7 +41,7 @@ function validateAppearance(value: unknown): StyleAppearance {
 /** Whitelist data only. No CSS, JavaScript, HTML, URLs, fonts or filesystem paths from a pack are executed. */
 export function validateStyleManifest(input: unknown): StylePack {
   const m = object(input);
-  keys(m, ['format', 'schemaVersion', 'id', 'name', 'version', 'author', 'description', 'canvas', 'palette', 'fonts', 'textures', 'scenes', 'assets', 'appearance', 'trim']);
+  keys(m, ['format', 'schemaVersion', 'id', 'name', 'version', 'author', 'description', 'canvas', 'palette', 'fonts', 'textures', 'scenes', 'assets', 'appearance', 'trim', 'look']);
   if (m.format !== 'riftcast-style-pack' || m.schemaVersion !== 1) throw new Error('仅支持 riftcast-style-pack 格式第 1 版');
   if (typeof m.id !== 'string' || !identifier.test(m.id)) throw new Error('风格包 id 需为小写英文、数字或连字符，以字母开头，最多 48 字符');
   const version = text(m.version, 40); if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('风格包版本需为 x.y.z');
@@ -78,7 +78,8 @@ export function validateStyleManifest(input: unknown): StylePack {
     result[scene] = { background, frame, textures, ...(Object.hasOwn(value, 'appearance') ? {appearance: validateAppearance(value.appearance)} : {}) };
   }
   if (m.trim !== undefined && !STYLE_TRIMS.includes(m.trim as StyleTrim)) throw new Error('trim 只能是 rule、chamfer 或 bar');
-  return { format: 'riftcast-style-pack', schemaVersion: 1, id: m.id, name: text(m.name, 80), version, author: text(m.author, 80, true), description: text(m.description, 500, true), canvas: { width: 1920, height: 1080 }, palette, fonts: fonts as StylePack['fonts'], ...(m.trim === undefined ? {} : { trim: m.trim as StyleTrim }), textures: surfaces(m.textures, true), scenes: result, assets, ...(Object.hasOwn(m, 'appearance') ? {appearance: validateAppearance(m.appearance)} : {}) };
+  if (m.look !== undefined && (typeof m.look !== 'string' || !Object.hasOwn(STYLE_LOOKS, m.look))) throw new Error('look 不是可用的内置外观');
+  return { format: 'riftcast-style-pack', schemaVersion: 1, id: m.id, name: text(m.name, 80), version, author: text(m.author, 80, true), description: text(m.description, 500, true), canvas: { width: 1920, height: 1080 }, palette, fonts: fonts as StylePack['fonts'], ...(m.trim === undefined ? {} : { trim: m.trim as StyleTrim }), ...(m.look === undefined ? {} : { look: m.look as StyleLook }), textures: surfaces(m.textures, true), scenes: result, assets, ...(Object.hasOwn(m, 'appearance') ? {appearance: validateAppearance(m.appearance)} : {}) };
 }
 
 const applicationRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -102,7 +103,7 @@ export function builtinStyleArchive(ref: StylePackRef = BUILTIN_STYLE_REF): Buff
   const manifest = entry.manifest;
   const files: Record<string, Buffer> = { 'manifest.json': Buffer.from(JSON.stringify(manifest, null, 2) + '\n') };
   for (const [id, file] of Object.entries(manifest.assets)) files[file] = builtinAsset(ref, id);
-  files['README.md'] = Buffer.from(`${manifest.name} / RiftCast 1.1.2\n\nBP 卡片支持当前选人放大浮动，锁定后收回小框。cardBlue/cardRed 底纹逐卡片铺设，高亮使用该侧配色。锁定瞬间展开整侧原画特写，3 秒后收回。英雄小框、放大框和锁定横幅素材由应用独立图库提供，升级应用后即可使用；包内无需重复放入英雄图片。\n\n团战十人状态栏沿用 palette 配色，中立资源使用统一识别色。赛后第三页提供十人共用最大值的镜像伤害条；postgame 的背景、边框与字体继续生效。\n\n内置风格包，可独立导入或用于制作派生美术。派生包请修改 manifest.json 的 id、name 和 version。图片、配色与固定版式共同形成节目外观，赛事数据继续动态绘制。先准备到预监，检查后 TAKE。\n`);
+  files['README.md'] = Buffer.from(`${manifest.name} / RiftCast\n\nBP 卡片支持当前选人放大浮动，锁定后收回小框。cardBlue/cardRed 底纹逐卡片铺设，高亮使用该侧配色。锁定瞬间展开整侧原画特写，3 秒后收回。英雄小框、放大框和锁定横幅素材由应用独立图库提供，升级应用后即可使用；包内无需重复放入英雄图片。\n\n团战十人状态栏沿用 palette 配色，中立资源使用统一识别色。赛后第三页提供十人共用最大值的镜像伤害条；postgame 的背景、边框与字体继续生效。\n\n内置风格包，可独立导入或用于制作派生美术。派生包请修改 manifest.json 的 id、name 和 version。图片、配色与固定版式共同形成节目外观，赛事数据继续动态绘制。先准备到预监，检查后 TAKE。\n`);
   return writeStyleZip(files);
 }
 
@@ -204,7 +205,7 @@ export class StylePackStore {
     const manifest = validateStyleManifest(JSON.parse(raw.toString('utf8')));
     const claimed = new Set(['manifest.json', 'README.md', ...Object.values(manifest.assets)]);
     for (const filename of entries.keys()) if (!claimed.has(filename)) throw new Error(`存在未声明的素材：${filename}`);
-    if (manifest.id === 'jianlou') throw new Error('简陋包已退役，请使用冰川极光或其他风格包');
+    if (manifest.id === 'jianlou') throw new Error('简陋包已退役，请使用其他风格包');
     const files: Record<string, Buffer> = {}, hashes: Record<string, string> = {}; let pixels = 0, bytes = 0;
     for (const [id, file] of Object.entries(manifest.assets)) {
       const input = entries.get(file); if (!input) throw new Error(`缺少贴图：${file}`);

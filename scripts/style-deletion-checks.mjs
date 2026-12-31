@@ -56,7 +56,7 @@ export async function checkStyleDeletion({ page, base, dir, checks }) {
   await imported.waitFor(); await imported.click();
   assert.equal((await (await fetch(base + '/api/style-packs')).json()).packs.find(p => p.id === ref.id).revision, ref.revision);
   await remove.click(); await dialog.getByRole('button', { name: '确认删除', exact: true }).click(); await imported.waitFor({ state: 'detached' });
-  const builtin = list.packs.find(p => p.builtin && p.id === 'regalia'); assert.ok(builtin);
+  const builtin = list.packs.find(p => p.builtin && p.id === 'lck-2026'); assert.ok(builtin);
   const builtinEndpoint = `${base}/api/style-packs/${builtin.id}/${builtin.revision}`;
   const archive = Buffer.from(await (await fetch(builtinEndpoint + '/export')).arrayBuffer());
   const builtinChoice = dialog.locator('.style-pack-choice').filter({ hasText: builtin.name });

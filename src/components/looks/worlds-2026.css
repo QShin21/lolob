@@ -1,0 +1,54 @@
+/* Pure black, team names in their own colour, tall compressed figures. */
+.cast-container[data-look=worlds-2026] .cast-canvas {
+  --k-name: 'Sofia Sans Extra Condensed'; --k-name-w: 900; --k-name-z: 1.2;
+  --k-num-w: 900; --k-num-z: 1.26;
+  & .hud { --hud-lead: #1a1b21; }
+  & .ba-global-team > .fit-name { color: var(--side); translate: 0 calc(-8 * var(--u)); text-transform: uppercase; }
+  & .ba-global-series i { width: calc(14 * var(--u)); height: calc(6 * var(--u)); }
+  & .ba-global-team { height: calc(66 * var(--u)); }
+  & .ba-global-team > b { width: calc(74 * var(--u)); }
+  & .ba-global-objectives svg { color: #fff; }
+  /* A lit arch frames the draft plate; its line stays clear of the letters. */
+  & .ba-global-center { background: radial-gradient(ellipse 70% 90% at 50% 120%, #2348ffb0, transparent), #000; border-inline: 1px solid #ffffff24; }
+  & .ba-global-center::after { content: ''; position: absolute; inset: auto 0 0; height: calc(3 * var(--u)); background: linear-gradient(90deg, var(--hud-blue), #7b3dff, var(--hud-red)); }
+
+  & .lb-scoreboard::before { background: linear-gradient(90deg, var(--hud-blue), #7b3dff 50%, var(--hud-red)); }
+  & .lb-player-row { --edge: inset calc(3 * var(--u)) 0 var(--side); }
+  & .lb-player-row.red { --edge: inset calc(-3 * var(--u)) 0 var(--side); }
+  & .lb-spells, & .lb-runes { grid-template-rows: repeat(2, calc(22 * var(--u))); }
+  & .lb-champion { overflow: visible; background: none; }
+  & .lb-champion > img { box-sizing: border-box; border: calc(3 * var(--u)) solid var(--side); border-radius: 50%; transform: none; }
+  & .lb-kda { color: #fff; }
+  & .lb-champion.has-baron::after, & .lb-champion.has-elder::after { border-radius: 50%; }
+  & .lb-level { bottom: calc(-2 * var(--u)); background: #000; }
+  & .lb-patch { background: radial-gradient(circle at 100% 130%, #2348ff, transparent 58%), #000; }
+  & .lb-patch::before { background: linear-gradient(90deg, var(--hud-blue), #7b3dff, var(--hud-red)); }
+  & .lb-patch > .lb-event { font-size: calc(27 * var(--u)); }
+
+  & .cast-draft-team { border-top-width: .16cqw; }
+  & .cast-draft-center { position: relative; background: radial-gradient(ellipse 80% 70% at 50% 110%, #2348ffa0, transparent), #000; border-top: .16cqw solid #fff; }
+  & .cast-draft-center::before { content: ''; position: absolute; inset: .5cqw .5cqw -1cqw; border: .16cqw solid #6f8bff; border-radius: 50% 50% 0 0 / 34% 34% 0 0; box-shadow: 0 0 1cqw #2348ff, inset 0 0 1cqw #2348ff80; }
+  & .cast-draft-center { overflow: hidden; }
+  & .arena-draft-center-team > b { color: #fff; }
+  & .cast-draft-player { font-size: 1.75cqw; line-height: 1; height: 1em; text-transform: uppercase; text-shadow: 0 0 .4cqw #000; }
+  & .cast-draft-card > .champion-image::after { inset: 0; background: linear-gradient(90deg, #000c, transparent 40%); }
+
+  & .arena-start { background: none; padding: 0; }
+  & .arena-start > div { border: 0; }
+  & .arena-countdown-number { font-size: 14cqw; line-height: .82; }
+  & .arena-countdown-message { font-size: 5.4cqw; line-height: .95; }
+  & .arena-opponents { gap: .3cqw; }
+  & .arena-opponent { border: 0; background: #0d0e13; padding: 0 2cqw 0 0; border-left: .5cqw solid var(--cast-side); }
+  & .arena-opponent > small { display: none; }
+  & .arena-opponent { grid-template-columns: 11cqw minmax(0, 1fr) 8cqw; }
+  & .arena-opponent .cast-team-mark { justify-self: center; }
+  & .arena-header h2, & .arena-analysis-heading h2 { text-transform: uppercase; }
+  & .rl-card, & .rl-card.red { background: #0d0e13; box-shadow: inset 0 -.2cqw var(--cast-side); }
+  & .rl-game { background: #fff; color: #000; }
+  & .pr-header small { background: #fff; color: #000; }
+  & :is(.cast-analysis, .cast-gold-ranking) { border-top: .22cqw solid; border-image: linear-gradient(90deg, var(--cast-blue), #7b3dff, var(--cast-red)) 1; }
+  & .arena-economy-summary { background: radial-gradient(ellipse 90% 80% at 50% 115%, #2348ffc0, transparent), #000; border-right: 1px solid #6f8bff; }
+  & .cast-team-comparison > div { background: #15161c; }
+  & .cast-schedule-row.live :is(.arena-team-name strong, .arena-match-status) { color: #fff; }
+  & .cast-schedule-row.live { border-left-color: #fff; background: linear-gradient(90deg, #2348ff, #2348ff00); }
+}

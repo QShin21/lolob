@@ -24,7 +24,7 @@ fixture.fightSegment = { id: 'fixture', key: productionKey(fixture), active: fal
 fixture.events = [{ id: 'kill', time: 597, type: 'ChampionKill', text: '山岚 击杀 赤霄', actor: '山岚', victim: '赤霄', assistants: ['追风', '星河'], team: 'blue' }, { id: 'multi', time: 598, type: 'Multikill', text: '山岚 三杀', actor: '山岚', streak: 3, team: 'blue' }, { id: 'inhib', time: 580, type: 'InhibKilled', objective: 'Barracks_T2_C1', text: '红方中路水晶被摧毁', team: 'blue' }];
 const dir = path.resolve('verification-output/broadcast-analysis'); await mkdir(dir, { recursive: true });
 await writeFile(path.join(dir, 'index.html'), '<html><head><meta charset="utf-8"/></head><body><div id="root"></div><script type="module" src="./entry.tsx"></script></body></html>');
-await writeFile(path.join(dir, 'entry.tsx'), `import React,{useState} from 'react';import{createRoot}from'react-dom/client';import{BroadcastAnalysis,BroadcastEventLayer,GlobalScoreboard,LiveLFrame}from'/src/components/BroadcastAnalysis';const initial=${JSON.stringify(fixture)};function App(){const[state,setState]=useState(initial),[mode,setMode]=useState('gold-efficiency');window.fixture={mode:setMode,lframe:()=>setState(s=>({...s,overlay:{...s.overlay,lFrame:true}})),stale:()=>setState(s=>({...s,connections:{...s.connections,live:{...s.connections.live,updatedAt:'2000-01-01'}}})),refresh:()=>setState(s=>({...s,connections:{...s.connections,live:{...s.connections.live,updatedAt:new Date().toISOString()}},players:s.players.map(p=>({...p,goldSampledAt:new Date().toISOString()}))}))};return <main style={{position:'relative',containerType:'inline-size',width:1920,height:1080,transformOrigin:'top left',transform:'scale('+innerWidth/1920+')',background:'#243646'}}>{state.overlay.lFrame?<LiveLFrame state={state} champions={[]}/>:<GlobalScoreboard state={state}/>}<BroadcastEventLayer state={state} killFeed announcer inhibitors/><BroadcastAnalysis state={state} champions={[]} mode={mode}/></main>}document.body.style.margin='0';document.body.style.overflow='hidden';createRoot(document.getElementById('root')).render(<App/>);`);
+await writeFile(path.join(dir, 'entry.tsx'), `import React,{useState} from 'react';import{createRoot}from'react-dom/client';import{BroadcastAnalysis,BroadcastEventLayer,GlobalScoreboard,LiveLFrame}from'/src/components/BroadcastAnalysis';const initial=${JSON.stringify(fixture)};function App(){const[state,setState]=useState(initial),[mode,setMode]=useState('gold-efficiency');window.fixture={mode:setMode,swapGold:()=>setState(s=>({...s,players:s.players.map((p,i,all)=>({...p,gold:all[(i+5)%10].gold}))})),lframe:()=>setState(s=>({...s,overlay:{...s.overlay,lFrame:true}})),stale:()=>setState(s=>({...s,connections:{...s.connections,live:{...s.connections.live,updatedAt:'2000-01-01'}}})),refresh:()=>setState(s=>({...s,connections:{...s.connections,live:{...s.connections.live,updatedAt:new Date().toISOString()}},players:s.players.map(p=>({...p,goldSampledAt:new Date().toISOString()}))}))};return <main style={{position:'relative',containerType:'inline-size',width:1920,height:1080,transformOrigin:'top left',transform:'scale('+innerWidth/1920+')',background:'#243646'}}>{state.overlay.lFrame?<LiveLFrame state={state} champions={[]}/>:<GlobalScoreboard state={state}/>}<BroadcastEventLayer state={state} killFeed announcer inhibitors/><BroadcastAnalysis state={state} champions={[]} mode={mode}/></main>}document.body.style.margin='0';document.body.style.overflow='hidden';createRoot(document.getElementById('root')).render(<App/>);`);
 const server = await createServer({ configFile: false, cacheDir: path.join(dir, 'vite-cache'), plugins: [react()], server: { host: '127.0.0.1', port: 0 } }); await server.listen();
 let browser; const errors = [], checks = [];
 try {
@@ -63,6 +63,18 @@ try {
   // The team plates run under the clock; their last figure must stay clear of it.
   const teamEnd = await page.locator('.ba-global-team.blue > b').boundingBox();
   assert(teamEnd.x + teamEnd.width < clock.x + 3 && clock.x + clock.width < board.x + board.width);
+  // The chevron opens towards the side that is ahead and points at the side with less gold.
+  const arrow = () => page.locator('.ba-global-center .hud-lead').evaluate(node => ({
+    side: node.className.replace('hud-lead ', ''), label: node.getAttribute('aria-label'), text: node.textContent,
+    before: getComputedStyle(node, '::before').content, after: getComputedStyle(node, '::after').content, flip: getComputedStyle(node, '::before').transform,
+  }));
+  const red = await arrow();
+  assert.equal(red.side, 'red'); assert.match(red.label, /^红方经济领先 /); assert.match(red.text, /^\+[0-9.]+K$/);
+  assert.equal(red.before, '""'); assert.equal(red.after, 'none'); assert.match(red.flip, /^matrix\(-1/);
+  await page.evaluate(() => window.fixture.swapGold()); await page.locator('.ba-global-center .hud-lead.blue').waitFor();
+  const blue = await arrow();
+  assert.match(blue.label, /^蓝方经济领先 /); assert.equal(blue.after, '""'); assert.equal(blue.before, 'none');
+  checks.push('gold chevron points at the side with less gold, on both leads');
   checks.push('analysis and scoreboard adapt to a real 1280px container without an outer scale');
   await page.evaluate(() => { window.fixture.mode('off'); window.fixture.lframe(); });
   const footer = await page.locator('.llf-footer').boundingBox(), roster = await page.locator('.llf-rosters').boundingBox();

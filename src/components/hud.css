@@ -26,3 +26,9 @@
 .hud { --hud-cut: 0px; --hud-edge: 3; }
 [data-hud-trim=chamfer] .hud { --hud-cut: 18; --hud-edge: 5; }
 [data-hud-trim=bar] .hud { --hud-edge: 2; }
+
+/* Gold lead. The chevron reads as a greater-than sign: it opens towards the side that is
+   ahead, points at the side with less gold, and has the colour of the side that is ahead. */
+.hud-lead::before, .hud-lead::after { display: inline-block; width: .34em; height: .62em; vertical-align: .02em; background: var(--side); clip-path: polygon(0 0, 42% 0, 100% 50%, 42% 100%, 0 100%, 58% 50%); }
+.hud-lead.blue::after { content: ''; margin-left: .26em; }
+.hud-lead.red::before { content: ''; margin-right: .26em; transform: scaleX(-1); }
